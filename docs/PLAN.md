@@ -1,0 +1,529 @@
+# gobb — Implementation Plan
+
+**Status:** Active
+**Last updated:** 2026-12-15
+**Spec:** [docs/SPEC.md](SPEC.md)
+
+This is the working checklist for implementing gobb. It exists so work can resume
+cleanly if a session is lost. Keep it current as you go.
+
+## How to use this plan
+
+1. Read `docs/SPEC.md`, `AGENTS.md`, and `README.md` before starting work.
+2. Work through the current milestone top to bottom unless a dependency forces a
+   different order. Do not start the next milestone until the current milestone's
+   exit criteria have been verified, unless a note says otherwise.
+3. **Check a task box only after the work is actually present and its listed
+   verification has passed.** Do not tick boxes for partial or uncommitted ideas.
+   Use `- [x]` for done, leave `- [ ]` for not done, and add a short
+   `> Note:` line beneath a task when a decision, deviation, or blocker matters.
+4. After completing a **task**:
+   - Run the relevant formatter/tests/build command.
+   - Change its `- [ ]` to `- [x]`.
+   - Update the **Current position** section.
+   - Append a dated line to the **Progress log**.
+5. After completing a **milestone**:
+   - Verify every task in the milestone is checked.
+   - Run the milestone's exit commands.
+   - Check the milestone's completion checkbox.
+   - Update **Current position** to the next milestone/task.
+   - Append a dated summary (what changed, test results, next step) to the
+     **Progress log**.
+6. **On resume after a lost/interrupted session:**
+   - Read **Current position**, the **Progress log**, and `git status` / `git diff`.
+   - Treat checked tasks as done only if the corresponding files exist and tests
+     still pass. If a checked item is missing or broken, uncheck it and note why
+     in the progress log.
+   - Continue from the first unchecked task in the current milestone.
+7. If implementation reveals a gap or change in `docs/SPEC.md`, update the spec
+   first (or in the same change) and note it in the progress log. Do not silently
+   diverge from the spec.
+8. Update `Last updated` at the top whenever you edit this file.
+
+## Current position
+
+- **Completed milestones:** M0
+- **Current milestone:** M1 — Foundation
+- **Next task:** 1.1 — Pin dependencies and tooling
+- **Blocked:** none
+- **Working tree at last update:** only `docs/SPEC.md` and `docs/PLAN.md` exist;
+  no application code or database layer yet.
+
+## Acceptance/verification commands (reference)
+
+These commands are expected to exist or be added by M1:
+
+| Command | Purpose |
+| --- | --- |
+| `make generate` | Regenerate templ (and generated Go files) |
+| `make sqlc` | Regenerate sqlc packages (added in M1) |
+| `make fmt` | Format templ + Go sources |
+| `make test` | Generate + run Go unit/integration tests |
+| `make test-e2e` | Build and smoke-test production binary |
+| `make css` | Rebuild committed Tailwind stylesheet |
+| `TEST_POSTGRES_URL=... go test ./...` | Run store integration tests against PostgreSQL 19+ |
+| `go tool sqlc generate` | Direct sqlc generation check |
+
+---
+
+## M0 — Specification and decisions
+
+**Milestone checkbox:**
+
+- [x] M0 complete — spec written and decisions agreed
+
+### Tasks
+
+- [x] 0.1 Draft `docs/SPEC.md` covering vision, features, routes, domain model,
+  DB architecture, security, testing, and milestones.
+- [x] 0.2 Resolve stack decisions: templ + Datastar, sqlc + pgx + modernc SQLite,
+  goose migrations, `deicod/auth` v1.4.1, Markdown-only v1, single-tenant.
+- [x] 0.3 Resolve product decisions: verification gating default, posts-only
+  reports, PostgreSQL 19+ baseline, CLI-only admin bootstrap.
+- [x] 0.4 Create `docs/PLAN.md` with milestones, checkboxes, and resume
+  instructions.
+
+**Exit criteria:** `docs/SPEC.md` and `docs/PLAN.md` exist and agree with each
+other.
+
+---
+
+## M1 — Foundation
+
+**Goal:** A buildable, tested skeleton with config, dual-database connections,
+migrations/seeding, auth adapter, admin CLI, and base UI/routing.
+
+**Milestone checkbox:**
+
+- [ ] M1 complete — all tasks checked and exit criteria verified
+
+### Tasks
+
+- [ ] **1.1 Pin dependencies and tooling**
+  - Add `github.com/deicod/auth` v1.4.1, `github.com/jackc/pgx/v5`,
+    `modernc.org/sqlite`, `github.com/pressly/goose/v3`, Markdown + sanitizer
+    packages (`yuin/goldmark`, `microcosm-cc/bluemonday`), and pin `sqlc` as a Go
+    tool in `go.mod`.
+  - Add/update `Makefile` targets: `sqlc`, migration-related helper if useful, and
+    ensure `make generate`, `make test`, `make test-e2e` still work.
+  - Verify: `go mod tidy`, `make test`, `make test-e2e`.
+
+- [ ] **1.2 Configuration and startup wiring**
+  - Implement `internal/config` for all `docs/SPEC.md` §9 env vars (`ADDR`,
+    `BASE_URL`, `DATABASE_DRIVER`, `DATABASE_URL`, `DATA_DIR`, `APP_SECRET`,
+    `AUTO_MIGRATE`, SMTP vars, `MAX_UPLOAD_BYTES`, `TRUSTED_PROXIES`,
+    `LOG_LEVEL`).
+  - Fail fast on invalid config, create/validate `DATA_DIR` permissions, generate
+    and persist `APP_SECRET` if absent.
+  - Keep graceful shutdown and close DB/auth resources cleanly in `cmd/server`.
+  - Verify: unit tests for config validation/secret persistence; server starts
+    with defaults.
+
+- [ ] **1.3 Database connections and migrations**
+  - Implement SQLite connection (`modernc.org/sqlite`) with WAL,
+    `foreign_keys=ON`, `busy_timeout=5000`, `synchronous=NORMAL`, default single
+    connection; Postgres connection via `pgxpool` targeting PostgreSQL 19+.
+  - Initialize `deicod/auth` first via `NewManagementServiceWithMailer` so auth
+    tables/migrations exist; then run embedded goose forum migrations after
+    (respect `AUTO_MIGRATE`; add a `migrate` utility/mode if useful).
+  - Add initial `db/schema/{postgres,sqlite}.sql`, `db/queries/{postgres,sqlite}/`,
+    `sqlc.yaml` defining `internal/db/postgres` and `internal/db/sqlite`, plus
+    shared `internal/store` interfaces and `internal/store/{postgres,sqlite}`
+    implementations for the initial schema (system tables needed for seeding:
+    `site_settings`, `groups`, `global_permissions`, `audit_log`; extend as later
+    milestones require).
+  - Add SQLite + Postgres store integration test harness (`TEST_POSTGRES_URL`,
+    shared behavior suite; document Postgres setup, e.g. compose file or env).
+  - Verify: migrations from empty DB on both SQLite and Postgres; `make sqlc`
+    produces clean diff; store integration suite passes on SQLite (and Postgres
+    when URL is provided).
+
+- [ ] **1.4 System seeding**
+  - Idempotent startup seeding of system groups (Guests, Registered, Moderators,
+    Administrators), default global permissions (Guests/Registered defaults),
+    default site settings, and default forum permission defaults.
+  - Ensure seeding runs after auth + forum migrations and is safe on every start.
+  - Verify: integration test runs seed twice with no duplicates; fresh DB has
+    expected system rows.
+
+- [ ] **1.5 Auth adapter (cookies, CSRF, mailer, middleware)**
+  - Implement `internal/auth` around `auth.ManagementService`: cookie session
+    adapter (`HttpOnly`, `SameSite=Lax`, `Secure` when HTTPS, `__Host-` where
+    applicable), logout/clear, viewer middleware, and CSRF signed double-submit
+    cookie + hidden form token using `APP_SECRET`.
+  - Implement custom `email.Sender` with templ email templates; development
+    mailer logs verification/reset links when SMTP is unset; never log tokens in
+    normal/production logging.
+  - Add request middleware to load viewer, enforce bans/verification hooks (full
+    gating in M3), and preserve existing document nonce/CSP.
+  - Verify: tests for cookie flags, CSRF accept/reject, mailer capture/dev
+    behavior, middleware viewer injection.
+
+- [ ] **1.6 `create-admin` CLI**
+  - Add CLI command (e.g. `server create-admin`) with interactive username/email/
+    password prompts (hidden password) and flags/env options for automation.
+  - Uses auth service to create a verified account, promote to `admin`, ensure
+    Administrators group membership, and write an audit entry. Clear errors for
+    duplicate email/username; mark email verified using the auth extension flow.
+  - Verify: CLI integration tests for interactive/flag paths, duplicate failure,
+    role+group+audit state.
+
+- [ ] **1.7 Base layout, navigation, and routes**
+  - Add base templ layout/navigation shell using existing shadcn-templ components
+    and tokens; add needed local components via `make component` (e.g. input,
+    label, alert/card as needed) and rebuild CSS with `make css`.
+  - Wire top-level HTTP server: `/`, `/healthz` (DB ping readiness), static
+    assets, flash messages, 404/500 pages, and route scaffolding for upcoming
+    auth/forum/admin sections.
+  - Verify: `make generate`, `make css`, `make test`, `make test-e2e`; server
+    renders empty board shell and health endpoint.
+
+- [ ] **1.8 Defaults decision pass**
+  - Explore and finalize defaults listed in `docs/SPEC.md` §13 (pagination, ranks,
+    flood/edit windows, upload/avatar/signature limits, locale/timezone, search
+    limits).
+  - Record chosen values in `docs/SPEC.md` and encode defaults in site settings/
+    config seeds as appropriate.
+  - Verify: `docs/SPEC.md` updated; defaults reflected in code/tests.
+
+- [ ] **1.9 Foundation exit verification and handoff**
+  - Run `make fmt`, `make generate`, `make sqlc`, `make css`, `make test`,
+    `make test-e2e`, and Postgres store tests if available.
+  - Ensure `README.md` documents setup/dev/test/config changes introduced in M1.
+  - Append M1 summary to progress log and update **Current position** to M2.
+
+### Exit criteria
+
+- Fresh SQLite database starts with system seed data and no errors.
+- PostgreSQL 19+ test database passes the same migration/store tests.
+- `server create-admin` can bootstrap a verified admin and `/healthz` is healthy.
+- `make test` and `make test-e2e` pass; base layout renders.
+- Defaults are documented in the spec.
+
+---
+
+## M2 — Read board
+
+**Goal:** Browse categories, forums, topics, and posts with permissions and
+pagination; render Markdown safely.
+
+**Milestone checkbox:**
+
+- [ ] M2 complete — all tasks checked and exit criteria verified
+
+### Tasks
+
+- [ ] **2.1 Board schema, migrations, sqlc, and stores**
+  - Add forum-owned tables for board browsing: `user_profiles`/`user_settings`
+    (minimal), `categories`, `forums`, `topics`, `posts`, `post_revisions`,
+    `forum_permissions`, and related indexes/constraints from SPEC §8.
+  - Implement dialect queries/store methods needed for read paths and permission
+    checks (category/forum lists, topic list with pinned/last-post ordering,
+    topic + posts pagination, slug lookup).
+  - Verify: integration tests on SQLite + Postgres; permission fixtures.
+
+- [ ] **2.2 Permission resolution and guards**
+  - Implement effective forum permission resolution (union over viewer groups +
+    Guests anonymous; admin bypass) and central authorization helpers.
+  - Apply `view` filtering to category/forum/topic queries and handlers.
+  - Verify: table-driven permission matrix tests (guest/registered/custom/
+    moderator/admin, private forums).
+
+- [ ] **2.3 Markdown renderer and sanitizer**
+  - Implement `internal/markdown`: Goldmark GFM (raw HTML off) + strict
+    sanitizer allowlist, safe link handling, mention-safe extension point,
+    plain-text extraction for future search.
+  - Render stored/sample post content safely in topic view.
+  - Verify: XSS/HTML sanitization unit tests; allowed constructs render.
+
+- [ ] **2.4 Board index and category/forum pages**
+  - Implement `/` board index showing visible categories/forums, counters, last
+    post summary, breadcrumbs.
+  - Implement category page and `/f/{id}-{slug}` forum topic list with pinned then
+    recent ordering, columns (title, author, replies, views, last post),
+    pagination (`?page=`), canonical slug redirect (301).
+  - Verify: handler tests for visibility, pagination, empty states; browser smoke.
+
+- [ ] **2.5 Topic view and post permalinks**
+  - Implement `/t/{id}-{slug}` topic view with chronological posts, author panel
+    (avatar initials fallback, username, rank placeholder, post count, joined),
+    pagination, post anchors, breadcrumbs, locked/pinned indicators.
+  - Implement `/p/{id}` permalink redirect to canonical topic page + anchor and
+    canonical slug redirects for topics/forums/categories.
+  - Verify: handler tests including permission denied, deleted/hidden content,
+    pagination bounds, redirects.
+
+- [ ] **2.6 M2 verification and handoff**
+  - Add fixtures/test helpers for seeded board content (test-only/dev helpers; no
+    production board seeding).
+  - Run `make fmt`, `make generate`, `make sqlc`, `make css`, `make test`,
+    `make test-e2e`, Postgres store tests if available.
+  - Update progress log and **Current position** to M3.
+
+### Exit criteria
+
+- Guests can browse public categories/forums/topics; private forums return 404/
+  forbidden appropriately.
+- Markdown content renders safely with XSS tests passing.
+- Pagination and canonical redirects work.
+- Both database suites pass.
+
+---
+
+## M3 — Write and identity
+
+**Goal:** Complete account flows and posting/editing basics with verification
+gating, read tracking, and profiles.
+
+**Milestone checkbox:**
+
+- [ ] M3 complete — all tasks checked and exit criteria verified
+
+### Tasks
+
+- [ ] **3.1 Account routes and forms**
+  - Implement HTML form handlers + templates for register, login, logout,
+    verify-email confirmation page/POST, resend-verification, forgot/reset
+    password, email change initiate/confirm, and change password.
+  - Wire `auth.ManagementService` methods, CSRF, rate-limit hooks, flash messages,
+    and safe error rendering (no token leakage).
+  - Apply `require_email_verification` write gating from SPEC §3.4 (unverified
+    can browse/settings/bookmarks/resend; writes/PM/reports/uploads blocked).
+  - Verify: auth integration + handler tests, including cookie/session behavior
+    and password-change session revocation redirect to login.
+
+- [ ] **3.2 Profiles and preferences**
+  - Implement public profile `/u/{id}-{username}` (bio, location, website,
+    signature, counts, join date; recent content respecting permissions) and
+    settings pages (profile/signature, notification prefs, timezone/theme/
+    posts-per-page).
+  - Store sanitized Markdown signatures; render signatures under posts.
+  - Verify: handler/store tests; XSS tests for profile/signature fields.
+
+- [ ] **3.3 Topic and reply write flows**
+  - Implement new topic form (`/new-topic?forum=`) and create topic POST with
+    first post, post numbering, forum/topic counters/last-post pointers in one
+    transaction; reply form/POST with counter/last-post updates, locked/archived
+    checks, quote prefill (`?quote=postID`).
+  - Add `/markdown/preview` sanitized fragment endpoint with CSRF and rate limit.
+  - Enforce verification/permission checks and flood-control hook.
+  - Verify: concurrent/sequential post number tests, counter invariant tests,
+    permission/verification gating tests, browser test for preview/quote.
+
+- [ ] **3.4 Edit, revisions, soft delete**
+  - Implement edit own post (moderator edit hooks later), revision snapshot,
+    edit count/timestamp, and soft-delete own post with counter/last-post
+    recomputation; first-post deletion soft-deletes topic.
+  - Verify: transaction tests for edit/delete/revision/counters; handler tests.
+
+- [ ] **3.5 Read/unread state**
+  - Implement `topic_reads`/`forum_reads` updates on topic view, unread
+    indicators on board/forum lists, mark-forum-read, and mark-all-read actions.
+  - Verify: store/service tests for unread logic and mark-read; handler tests.
+
+- [ ] **3.6 M3 verification and handoff**
+  - Run full formatting/generation/test gates incl. browser tests where available,
+    SQLite + Postgres store suite.
+  - Update progress log and **Current position** to M4.
+
+### Exit criteria
+
+- A new user can register, verify (or resend), log in, complete profile, create a
+  topic/reply, edit, delete, quote, preview Markdown, and track read state.
+- Verification gating matches spec.
+- Auth/store/browser tests pass on both database suites.
+
+---
+
+## M4 — Moderation and administration
+
+**Goal:** Admin panel, groups/ACL management, moderation actions, reports, bans,
+audit logging.
+
+**Milestone checkbox:**
+
+- [ ] M4 complete — all tasks checked and exit criteria verified
+
+### Tasks
+
+- [ ] **4.1 Admin panel shell and access control**
+  - Implement `/admin` layout/navigation and admin authorization (auth role
+    `admin`; audit every admin action).
+  - Verify: non-admin access denied; CSRF enforced; admin layouts render.
+
+- [ ] **4.2 Categories and forums management**
+  - CRUD, reorder, nest subforums, delete guards (non-empty/cycle protection),
+    archive behavior; seed permission defaults on create.
+  - Verify: service/handler tests; browser admin CRUD smoke.
+
+- [ ] **4.3 Groups and permissions management**
+  - Group CRUD/membership, global permissions, per-forum permission matrix UI;
+    sync auth role admin ↔ Administrators group via auth transaction facilities.
+  - Verify: permission resolution tests after changes; transaction tests.
+
+- [ ] **4.4 User administration, ranks, bans**
+  - Admin user search/list/detail, username updates, role updates, session
+    revocation, group assignments, bans/unbans (user/email/optional IP) with
+    session revocation and login/session/post blocking; ban expiry.
+  - Rank CRUD and user rank assignment/display.
+  - Verify: tests for ban enforcement, role/group sync, admin user actions.
+
+- [ ] **4.5 Moderation actions**
+  - Pin/unpin, lock/unlock, move, soft-delete/restore topics/posts, split/merge
+    topics with renumbering/redirect/counter/search updates and audit log.
+  - Verify: transaction tests for move/split/merge counters, post_number rules,
+    permissions; handler/browser tests.
+
+- [ ] **4.6 Reports and audit log**
+  - Post report submit form/endpoint; mod report queue resolve/dismiss; audit log
+    page/filtering; include actor/target/metadata.
+  - Verify: tests for report status transitions and permission checks.
+
+- [ ] **4.7 Site settings and maintenance placeholders**
+  - Admin settings form for site name/tagline, registration toggle, verification
+    requirement, page sizes, upload limits, edit window, flood-control intervals,
+    Markdown options.
+  - Add settings validation/persistence.
+  - Verify: settings change tests take effect in handlers/services.
+
+- [ ] **4.8 M4 verification and handoff**
+  - Run full gates + browser tests for mod dialogs/actions; update docs if admin
+    routes change; update progress log and **Current position** to M5.
+
+### Exit criteria
+
+- Admin can configure board structure, groups, users, settings, ranks, bans.
+- Moderators can perform all listed actions with audit entries and correct
+  counters/permissions.
+- Reports flow works; all tests pass on both DBs.
+
+---
+
+## M5 — Community features
+
+**Goal:** Subscriptions, bookmarks, notifications, PMs, search, attachments,
+avatars, maintenance jobs.
+
+**Milestone checkbox:**
+
+- [ ] M5 complete — all tasks checked and exit criteria verified
+
+### Tasks
+
+- [ ] **5.1 Subscriptions, bookmarks, notifications**
+  - Implement topic/forum subscriptions, bookmarks, `@username` linking/
+    detection, in-app notification creation (reply/quote/mention/PM/moderation),
+    notification list, unread badge, mark-read/mark-all-read; auto-subscribe own
+    preference.
+  - Verify: notification selection/dedup tests, permission filtering, browser
+    badge/toggle tests.
+
+- [ ] **5.2 Private messages**
+  - Implement conversation/message model, inbox/conversation views, compose/reply,
+    participants-only access, unread tracking, message soft-delete, `use_pm`
+    permission, verification gating, PM notifications.
+  - Verify: store/handler tests for participant isolation, unread counts, XSS
+    sanitization.
+
+- [ ] **5.3 Search**
+  - Implement search service + dialect indexes: PostgreSQL `tsvector`/GIN
+    `websearch_to_tsquery`, SQLite FTS5 (verify FTS5 in pinned modernc SQLite; use
+    fallback only if needed), transactional index updates on post write/delete/
+    restore, permission-filtered search, filters (forum/author), relevance/recency
+    sort, pagination, rate limit.
+  - Add rebuild search index maintenance action.
+  - Verify: both-dialect search tests incl. permission filtering/deleted posts;
+    XSS/query bounds.
+
+- [ ] **5.4 Attachments and avatars**
+  - Implement local disk storage (`DATA_DIR`), upload validation (sniffing,
+    allowlist, size/dimension limits, re-encode images where possible, checksum,
+    random keys, orphan cleanup), post attachment binding/download with permission
+    checks, inline image rendering, attachment cards.
+  - Implement avatar upload/process/serve (`/avatars/{userID}`), initials
+    fallback; gated by verification/upload permissions.
+  - Verify: upload security/access-control tests; private-forum attachment denial;
+    browser upload test if feasible.
+
+- [ ] **5.5 Maintenance and counters**
+  - Implement/admin maintenance actions: recount forum/topic/user counters, rebuild
+    search index, clean orphan uploads; verify counters/pointers consistent after
+    moderation flows.
+  - Verify: tests that deliberately corrupt counters/pointers then rebuild.
+
+- [ ] **5.6 M5 verification and handoff**
+  - Run full gates incl. browser tests; update progress log and **Current
+    position** to M6.
+
+### Exit criteria
+
+- Subscriptions/bookmarks/notifications/PMs/search/attachments/avatars work with
+  permission and verification enforcement.
+- Search and uploads are covered by security tests on both database suites.
+
+---
+
+## M6 — Hardening and release readiness
+
+**Goal:** Security/UX polish, rate limiting, accessibility, CI/Postgres coverage,
+docs, final verification.
+
+**Milestone checkbox:**
+
+- [ ] M6 complete — all tasks checked and exit criteria verified
+
+### Tasks
+
+- [ ] **6.1 Rate limiting and abuse controls**
+  - Implement configurable/in-process rate limits for auth sensitive actions,
+    search, posting flood control, uploads, reports; trusted proxy IP handling.
+  - Verify: tests for limits and proxy trust configuration.
+
+- [ ] **6.2 Security review and hardening**
+  - Review CSP/nonce usage, cookie flags, CSRF coverage on every POST, authorization
+    on all fragment/attachment/admin endpoints, upload serving headers, token
+    logging redaction, ban enforcement, open redirect/header injection risks.
+  - Add/fix regression tests for findings.
+  - Verify: security test suite passes; no known high-risk findings.
+
+- [ ] **6.3 UI, responsive, and accessibility polish**
+  - Complete responsive mobile nav/topic cards, light/dark persistence, keyboard/
+    focus/dialog accessibility, error/empty/loading states, reduced motion.
+  - Verify: browser tests; manual/automated accessibility checks where available.
+
+- [ ] **6.4 End-to-end and CI coverage**
+  - Extend production binary e2e smoke (SQLite): create-admin, register/verify,
+    login, create topic/reply/edit, moderate, search, upload/download, settings.
+  - Ensure Postgres 19+ CI/integration job documented and passing.
+  - Verify: `make test`, `make test-e2e`, Postgres suite.
+
+- [ ] **6.5 Documentation and deployment notes**
+  - Update README for configuration, create-admin, SQLite/Postgres requirements
+    (PG 19+), backups, SMTP, uploads, trusted proxies, security notes.
+  - Ensure `docs/SPEC.md` and `docs/PLAN.md` reflect final implementation.
+  - Verify: docs accurate against binary behavior.
+
+- [ ] **6.6 Release verification**
+  - Run every gate: `make fmt`, `make generate`, `make sqlc`, `make css`,
+    `make test`, `make test-e2e`, Postgres store/CI tests, browser tests with
+    Chromium.
+  - Update progress log, check M6 complete, and record release-readiness notes.
+
+### Exit criteria
+
+- All security/rate-limit/accessibility checks completed and documented.
+- Full test matrix (SQLite + Postgres 19+, browser + e2e) passes.
+- Documentation matches behavior; no unchecked tasks remain.
+
+---
+
+## Progress log
+
+Append newest entries at the bottom. Keep entries short: date, session/agent if
+known, what changed, verification run, next step.
+
+- **2026-12-15** — Drafted `docs/SPEC.md`; resolved stack/product decisions
+  (deicod/auth v1.4.1, dual SQLite/Postgres 19+, goose, verification gating,
+  posts-only reports, CLI admin bootstrap). Created `docs/PLAN.md` with milestones
+  M0–M6 and resume instructions. M0 complete. Verification: docs review only; no
+  code yet. Next: M1 task 1.1.
