@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
-	"github.com/dlukt/templ-datastar-starter/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/layouts"
 )
 
 func findChrome(t *testing.T) string {

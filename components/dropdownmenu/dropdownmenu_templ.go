@@ -13,8 +13,8 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/dlukt/templ-datastar-starter/components/icon"
-	"github.com/dlukt/templ-datastar-starter/utils"
+	"github.com/dlukt/gobb/components/icon"
+	"github.com/dlukt/gobb/utils"
 )
 
 type ItemVariant string

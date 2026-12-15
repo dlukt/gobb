@@ -9,7 +9,7 @@ package button
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-import "github.com/dlukt/templ-datastar-starter/utils"
+import "github.com/dlukt/gobb/utils"
 
 type Variant string
 type Size string

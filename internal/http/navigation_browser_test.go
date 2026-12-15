@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
-	"github.com/dlukt/templ-datastar-starter/internal/datastar"
+	"github.com/dlukt/gobb/internal/datastar"
 )
 
 func TestDatastarServerNavigationBrowser(t *testing.T) {

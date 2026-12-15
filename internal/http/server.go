@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	"github.com/a-h/templ"
-	"github.com/dlukt/templ-datastar-starter/assets"
-	"github.com/dlukt/templ-datastar-starter/internal/views/pages"
+	"github.com/dlukt/gobb/assets"
+	"github.com/dlukt/gobb/internal/views/pages"
 )
 
 const healthBody = "ok\n"

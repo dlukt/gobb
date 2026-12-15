@@ -9,7 +9,7 @@ package pages
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-import "github.com/dlukt/templ-datastar-starter/internal/views/layouts"
+import "github.com/dlukt/gobb/internal/views/layouts"
 
 const homeTitle = "My App"
 

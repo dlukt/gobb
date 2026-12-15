@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dlukt/templ-datastar-starter/internal/datastar"
+	"github.com/dlukt/gobb/internal/datastar"
 )
 
 func TestProductionBinary(t *testing.T) {

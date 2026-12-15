@@ -9,7 +9,7 @@ package layouts
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-import "github.com/dlukt/templ-datastar-starter/components"
+import "github.com/dlukt/gobb/components"
 
 func Base(title string, description string, canonical string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {

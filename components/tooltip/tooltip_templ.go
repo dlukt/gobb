@@ -13,7 +13,7 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/dlukt/templ-datastar-starter/utils"
+	"github.com/dlukt/gobb/utils"
 )
 
 type Side string

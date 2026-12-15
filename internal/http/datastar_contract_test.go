@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dlukt/templ-datastar-starter/internal/datastar"
+	"github.com/dlukt/gobb/internal/datastar"
 )
 
 func TestDatastarBundleIsServedByGo(t *testing.T) {
