@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -36,7 +39,8 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 	if err != nil {
 		return err
 	}
-	authSvc, err := auth.OpenService(ctx, cfg)
+	logger := newLogger(cfg.LogLevel, os.Stderr)
+	authSvc, err := auth.OpenServiceWithLogger(ctx, cfg, logger)
 	if err != nil {
 		return err
 	}
@@ -64,7 +68,20 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 		return err
 	}
 
-	handler, err := apphttp.NewHandler(apphttp.Config{BaseURL: cfg.BaseURL})
+	authAdapter, err := auth.NewAdapter(auth.AdapterConfig{
+		Service:   authSvc,
+		BaseURL:   cfg.BaseURL,
+		AppSecret: cfg.AppSecret,
+		Hooks: auth.Hooks{
+			// Ban storage/hooks arrive with the bans table in M4.
+			RequireEmailVerification: requireEmailVerificationHook(st),
+		},
+		Logger: logger,
+	})
+	if err != nil {
+		return err
+	}
+	handler, err := apphttp.NewHandler(apphttp.Config{BaseURL: cfg.BaseURL, Auth: authAdapter})
 	if err != nil {
 		return err
 	}
@@ -118,5 +135,37 @@ func openStore(db *database.DB) (store.Store, error) {
 		return postgresstore.New(db.Postgres), nil
 	default:
 		return nil, fmt.Errorf("unsupported database driver %q", db.Driver)
+	}
+}
+
+func newLogger(level string, w io.Writer) *slog.Logger {
+	var slogLevel slog.Level
+	switch strings.ToLower(level) {
+	case "debug":
+		slogLevel = slog.LevelDebug
+	case "warn":
+		slogLevel = slog.LevelWarn
+	case "error":
+		slogLevel = slog.LevelError
+	default:
+		slogLevel = slog.LevelInfo
+	}
+	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: slogLevel}))
+}
+
+func requireEmailVerificationHook(st store.Store) func(context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		raw, err := st.GetSetting(ctx, "verification.require_email")
+		if errors.Is(err, store.ErrNotFound) {
+			return true, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		required, err := strconv.ParseBool(strings.TrimSpace(raw))
+		if err != nil {
+			return false, fmt.Errorf("invalid verification.require_email setting: %w", err)
+		}
+		return required, nil
 	}
 }

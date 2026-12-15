@@ -1,0 +1,71 @@
+package emails
+
+func siteName(data string) string {
+	if data == "" {
+		return "gobb"
+	}
+	return data
+}
+
+templ Verification(data VerificationData) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<title>Verify your email</title>
+		</head>
+		<body>
+			<p>Hello { data.Username },</p>
+			<p>Please verify your email address for { siteName(data.SiteName) } by opening this link:</p>
+			<p><a href={ data.Link }>{ data.Link }</a></p>
+			<p>If you did not create this account, you can ignore this email.</p>
+		</body>
+	</html>
+}
+
+templ PasswordReset(data PasswordResetData) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<title>Reset your password</title>
+		</head>
+		<body>
+			<p>Hello { data.Username },</p>
+			<p>Use this link to reset your { siteName(data.SiteName) } password:</p>
+			<p><a href={ data.Link }>{ data.Link }</a></p>
+			<p>If you did not request a password reset, you can ignore this email.</p>
+		</body>
+	</html>
+}
+
+templ EmailChange(data EmailChangeData) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<title>Confirm your new email</title>
+		</head>
+		<body>
+			<p>Hello { data.Username },</p>
+			<p>Confirm the email change for your { siteName(data.SiteName) } account to { data.NewEmail }:</p>
+			<p><a href={ data.Link }>{ data.Link }</a></p>
+			<p>If you did not request this change, you can ignore this email.</p>
+		</body>
+	</html>
+}
+
+templ EmailChangeAlert(data EmailChangeAlertData) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<title>Email change requested</title>
+		</head>
+		<body>
+			<p>Hello { data.Username },</p>
+			<p>We received a request to change your { siteName(data.SiteName) } account email to { data.NewEmail }.</p>
+			<p>If this was you, check that address for a confirmation link. If not, reset your password immediately.</p>
+		</body>
+	</html>
+}

@@ -1,12 +1,15 @@
-// Package auth wires the external auth service to gobb's configuration.
+// Package auth wires the external auth service to gobb's configuration and
+// provides its request-facing cookie, CSRF, mailer, and viewer adapter.
 package auth
 
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	authpkg "github.com/deicod/auth"
 	authconfig "github.com/deicod/auth/config"
+	"github.com/deicod/auth/email"
 	"github.com/dlukt/gobb/internal/config"
 	"github.com/dlukt/gobb/internal/database"
 )
@@ -15,6 +18,20 @@ import (
 // Initialization applies the auth package's own embedded migrations, so this
 // must run before forum migrations are applied.
 func OpenService(ctx context.Context, cfg config.Config) (authpkg.ManagementService, error) {
+	return OpenServiceWithLogger(ctx, cfg, slog.Default())
+}
+
+// OpenServiceWithLogger is OpenService with an explicit logger for the
+// development mailer used when SMTP is not configured.
+func OpenServiceWithLogger(ctx context.Context, cfg config.Config, logger *slog.Logger) (authpkg.ManagementService, error) {
+	sender, err := NewSender(cfg, logger)
+	if err != nil {
+		return nil, err
+	}
+	return openService(ctx, cfg, sender)
+}
+
+func openService(ctx context.Context, cfg config.Config, mailer email.Sender) (authpkg.ManagementService, error) {
 	authCfg := authpkg.DefaultConfig()
 	switch cfg.DatabaseDriver {
 	case "sqlite":
@@ -30,7 +47,8 @@ func OpenService(ctx context.Context, cfg config.Config) (authpkg.ManagementServ
 	}
 
 	// Replace the auth package's default placeholder mail configuration with
-	// gobb's settings. An empty host selects the package's NopSender.
+	// gobb's settings. The custom sender renders templ templates and uses a
+	// development logger when SMTP host is empty.
 	authCfg.Email = authconfig.Mail{
 		Host:             cfg.SMTP.Host,
 		Port:             cfg.SMTP.Port,
@@ -42,5 +60,5 @@ func OpenService(ctx context.Context, cfg config.Config) (authpkg.ManagementServ
 		PasswordResetURL: cfg.BaseURL + "/reset-password",
 	}
 
-	return authpkg.NewManagementServiceWithMailer(ctx, authCfg, nil)
+	return authpkg.NewManagementServiceWithMailer(ctx, authCfg, mailer)
 }

@@ -3,12 +3,16 @@ package http
 import (
 	"bytes"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	appauth "github.com/dlukt/gobb/internal/auth"
+	"github.com/dlukt/gobb/internal/testdb"
 )
 
 func TestHealthz(t *testing.T) {
@@ -200,6 +204,49 @@ func TestConfigFromEnvDefaults(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("whitespace ADDR was accepted")
+	}
+}
+
+func TestAuthMiddlewareWithHTTPHandler(t *testing.T) {
+	h := testdb.NewSQLite(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	adapter, err := appauth.NewAdapter(appauth.AdapterConfig{
+		Service:   h.Auth,
+		BaseURL:   "http://127.0.0.1:8080",
+		AppSecret: []byte("0123456789abcdef0123456789abcdef"),
+		Logger:    logger,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := NewHandler(Config{BaseURL: "http://127.0.0.1:8080", Auth: adapter})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := get(t, handler, "/")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / status = %d", rec.Code)
+	}
+	assertDocumentNonce(t, rec)
+	foundCSRF := false
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == adapter.CSRFCookieName() && c.HttpOnly && c.SameSite == http.SameSiteLaxMode && c.Path == "/" {
+			foundCSRF = true
+		}
+	}
+	if !foundCSRF {
+		t.Fatalf("GET / did not issue CSRF cookie: %+v", rec.Result().Cookies())
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/healthz", nil)
+	postRec := httptest.NewRecorder()
+	handler.ServeHTTP(postRec, req)
+	if postRec.Code != http.StatusForbidden {
+		t.Fatalf("POST without CSRF status = %d, want 403", postRec.Code)
+	}
+	if postRec.Header().Get("Content-Security-Policy") == "" {
+		t.Fatal("CSRF rejection lost security headers")
 	}
 }
 

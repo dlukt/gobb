@@ -44,12 +44,13 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0
 - **Current milestone:** M1 — Foundation
-- **Next task:** 1.5 — Auth adapter (cookies, CSRF, mailer, middleware)
+- **Next task:** 1.6 — `create-admin` CLI
 - **Blocked:** none
 - **Working tree at last update:** config/startup, dual-dialect DB connections
   + goose migrations, auth service initialization, initial sqlc-generated sys
-  tables/stores, integration harness, and idempotent system seeding complete;
-  app still renders starter page; auth adapter/cookies/CSRF/mailer remain.
+  tables/stores, integration harness, idempotent system seeding, and auth
+  adapter/cookies/CSRF/mailer/middleware complete; app still renders starter
+  page; `create-admin` CLI remains.
 
 ## Acceptance/verification commands (reference)
 
@@ -167,7 +168,7 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
   > Initial default settings cover site name/tagline, registration/verification
   > toggles, and topics/posts pagination; further defaults land with task 1.8.
 
-- [ ] **1.5 Auth adapter (cookies, CSRF, mailer, middleware)**
+- [x] **1.5 Auth adapter (cookies, CSRF, mailer, middleware)**
   - Implement `internal/auth` around `auth.ManagementService`: cookie session
     adapter (`HttpOnly`, `SameSite=Lax`, `Secure` when HTTPS, `__Host-` where
     applicable), logout/clear, viewer middleware, and CSRF signed double-submit
@@ -179,6 +180,12 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
     gating in M3), and preserve existing document nonce/CSP.
   - Verify: tests for cookie flags, CSRF accept/reject, mailer capture/dev
     behavior, middleware viewer injection.
+  > Note: `__Host-` prefix is used for both session and CSRF cookies when
+  > `BASE_URL` is HTTPS. CSRF accepts hidden `csrf_token` form fields (including
+  > multipart) or `X-CSRF-Token`, validates Origin/Referer when present, and never
+  > accepts query-string tokens. The ban hook is wired through the adapter and
+  > reserved for M4; the verification-required hook reads the seeded
+  > `verification.require_email` setting in `cmd/server`.
 
 - [ ] **1.6 `create-admin` CLI**
   - Add CLI command (e.g. `server create-admin`) with interactive username/email/
@@ -579,3 +586,13 @@ known, what changed, verification run, next step.
   preservation of admin-edited settings. Verification: `make fmt`, `make test`,
   `make test-e2e`, and seed/store/database tests with `TEST_POSTGRES_URL` all
   passed. Next: M1 task 1.5.
+- **2026-12-15** — M1 task 1.5 complete. Added `internal/auth` cookie session
+  adapter, signed double-submit CSRF middleware with hidden form partial and
+  Origin/Referer checks, viewer context/middleware with ban and verification
+  hooks, custom templ transactional mailer with SMTP/dev logging paths, and
+  wired the adapter into `internal/http` and `cmd/server` (including LOG_LEVEL
+  logger and verification setting hook). Added tests for cookie/CSRF flags,
+  accept/reject and multipart flows, mailer templates/dev logging, viewer
+  injection/bans/invalid sessions, logout revocation, and HTTP middleware/CSP
+  preservation. Verification: `make fmt`, `make test`, `make test-e2e`, and
+  `go vet ./...` passed. Next: M1 task 1.6.

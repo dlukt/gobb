@@ -68,11 +68,11 @@ Set `homeTitle` in `internal/views/pages/home.templ` to your project name. Updat
 | `cmd/server` | Server entry point and listener |
 | `internal/config` | Environment configuration, validation, data directory preparation, and secret persistence |
 | `internal/database` | SQLite/PostgreSQL connections and embedded goose migrations |
-| `internal/auth` | Wrapper around the external auth service |
+| `internal/auth` | External auth adapter: cookie sessions, CSRF, templ mailer, and viewer middleware |
 | `internal/store` | Dialect-independent store interfaces and SQLite/PostgreSQL implementations |
 | `db` | Embedded migrations plus sqlc schema and query source files |
 | `internal/http` | Routes, security headers, and asset serving |
-| `internal/views` | templ page and base layout sources |
+| `internal/views` | templ page, layout, partial, and email template sources |
 | `internal/datastar` | Request parsing and HTML/SSE response helpers for Datastar endpoints |
 | `components` | Reusable button, dialog, dropdown menu, tooltip, and icon components |
 | `assets` | Embedded CSS, browser scripts, and optional Datastar extensions |

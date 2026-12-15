@@ -1,0 +1,8 @@
+package partials
+
+import "github.com/dlukt/gobb/internal/auth"
+
+// CSRFInput renders the hidden form token paired with the signed CSRF cookie.
+templ CSRFInput() {
+	<input type="hidden" name="csrf_token" value={ auth.CSRFToken(ctx) }/>
+}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/dlukt/gobb/assets"
+	appauth "github.com/dlukt/gobb/internal/auth"
 	appconfig "github.com/dlukt/gobb/internal/config"
 	"github.com/dlukt/gobb/internal/views/pages"
 )
@@ -24,6 +25,8 @@ type Config struct {
 	// It must be an absolute http(s) URL with a host and no
 	// userinfo, query, fragment, or path prefix.
 	BaseURL string
+	// Auth, when set, installs session viewer and CSRF middleware.
+	Auth *appauth.Adapter
 }
 
 type handler struct {
@@ -42,7 +45,13 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("GET /{$}", h.home)
 	mux.HandleFunc("GET /healthz", h.healthz)
 	mux.Handle("GET /assets/", staticHandler(assets.Files))
-	return withSecurityHeaders(mux), nil
+	var root http.Handler = mux
+	if cfg.Auth != nil {
+		root = cfg.Auth.Middleware(root)
+	}
+	// Security headers and the per-request CSP nonce wrap the auth middleware
+	// so nonce/context propagation remains intact for all pages.
+	return withSecurityHeaders(root), nil
 }
 
 func parseBaseURL(raw string) (*url.URL, error) {
