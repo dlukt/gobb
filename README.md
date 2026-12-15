@@ -4,7 +4,7 @@ A blank-slate Go starter with server-rendered templ views, locally served Datast
 
 ## Quick start
 
-Install Go 1.26 or newer and Make. With Go's default toolchain selection, Go fetches the Go 1.27.4 toolchain pinned in `go.mod` when needed. The templ, shadcn-templ, and Air CLIs are pinned Go tools.
+Install Go 1.27.5 or newer and Make. The templ, shadcn-templ, Air, and sqlc CLIs are pinned Go tools.
 
 For a new project created from this template:
 
@@ -20,9 +20,18 @@ Open [the home page](http://127.0.0.1:8080/) or check `/healthz` for `ok`.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ADDR` | `:8080` | Listen address. Use `127.0.0.1:8080` for a loopback-only server. |
-| `BASE_URL` | `http://127.0.0.1:8080` | Public origin for canonical links. Use an absolute HTTP(S) origin with an optional trailing slash. |
+| `BASE_URL` | `http://127.0.0.1:8080` | Public origin for canonical links. Use an absolute HTTP(S) origin without path, query, fragment, or userinfo. |
+| `DATABASE_DRIVER` | `sqlite` | `sqlite` or `postgres`. |
+| `DATABASE_URL` | `file:./data/gobb.db` | Database DSN. SQLite defaults under `DATA_DIR`; PostgreSQL requires a `postgres://` or `postgresql://` URL (PostgreSQL 19+). |
+| `DATA_DIR` | `./data` | Runtime data root for SQLite, uploads, avatars, and generated secret material. Created with owner-only permissions and verified writable. |
+| `APP_SECRET` | generated in `DATA_DIR` | Secret for signed tokens/CSRF (at least 32 bytes). If unset, a persistent `app_secret` file is created with mode `0600`. |
+| `AUTO_MIGRATE` | `true` | Apply embedded database migrations at startup. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_TLS` | unset / `587` / `false` | Outbound email settings. Empty host disables delivery in favor of development mail logging. |
+| `MAX_UPLOAD_BYTES` | `10485760` | Per-file upload limit. |
+| `TRUSTED_PROXIES` | unset | Comma-separated IPs/CIDRs trusted for client IP headers. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error`. |
 
-Set both variables when changing the local port. For deployment, use the public origin even when a proxy forwards requests to a different listen address.
+Set `ADDR` and `BASE_URL` when changing the local port. For deployment, use the public origin even when a proxy forwards requests to a different listen address.
 
 ```sh
 make build
@@ -57,7 +66,8 @@ Set `homeTitle` in `internal/views/pages/home.templ` to your project name. Updat
 | Path | Purpose |
 | --- | --- |
 | `cmd/server` | Server entry point and listener |
-| `internal/http` | Routes, environment configuration, security headers, and asset serving |
+| `internal/config` | Environment configuration, validation, data directory preparation, and secret persistence |
+| `internal/http` | Routes, security headers, and asset serving |
 | `internal/views` | templ page and base layout sources |
 | `internal/datastar` | Request parsing and HTML/SSE response helpers for Datastar endpoints |
 | `components` | Reusable button, dialog, dropdown menu, tooltip, and icon components |
@@ -112,6 +122,7 @@ The CLI refreshes the component behavior bundle when adding components with Java
 | `make build` | Generate templ and write `bin/server` |
 | `make test-e2e` | Build and HTTP-smoke the production binary |
 | `make generate` | Regenerate committed templ output |
+| `make sqlc` | Regenerate sqlc database query packages |
 | `make fmt` | Format templ and Go sources and regenerate templ output |
 | `make tidy` | Reconcile Go module requirements |
 | `make css` | Rebuild committed Tailwind utilities |

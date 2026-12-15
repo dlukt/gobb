@@ -44,11 +44,11 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0
 - **Current milestone:** M1 — Foundation
-- **Next task:** 1.2 — Configuration and startup wiring
+- **Next task:** 1.3 — Database connections and migrations
 - **Blocked:** none
-- **Working tree at last update:** dependencies and `make sqlc` target pinned
-  (`tools.go` holds placeholder imports until application code imports them);
-  no application code or database layer yet.
+- **Working tree at last update:** dependencies pinned, `internal/config` with
+  env parsing/data-dir/secret preparation, graceful shutdown in `cmd/server`,
+  README env docs updated; database/auth wiring still pending (1.3/1.5).
 
 ## Acceptance/verification commands (reference)
 
@@ -114,7 +114,7 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
   > v1.31.1 is pinned via the `tool` directive and `make sqlc` runs
   > `go tool sqlc generate`. No `sqlc.yaml` yet (task 1.3).
 
-- [ ] **1.2 Configuration and startup wiring**
+- [x] **1.2 Configuration and startup wiring**
   - Implement `internal/config` for all `docs/SPEC.md` §9 env vars (`ADDR`,
     `BASE_URL`, `DATABASE_DRIVER`, `DATABASE_URL`, `DATA_DIR`, `APP_SECRET`,
     `AUTO_MIGRATE`, SMTP vars, `MAX_UPLOAD_BYTES`, `TRUSTED_PROXIES`,
@@ -124,6 +124,10 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
   - Keep graceful shutdown and close DB/auth resources cleanly in `cmd/server`.
   - Verify: unit tests for config validation/secret persistence; server starts
     with defaults.
+  > Note: DB/auth resources do not exist yet; signal-driven graceful shutdown is
+  > implemented now and resource closers are attached when 1.3/1.5 add them.
+  > `DATA_DIR` must be owner-only (0700); startup fails fast otherwise. E2E test
+  > uses an isolated temporary `DATA_DIR`.
 
 - [ ] **1.3 Database connections and migrations**
   - Implement SQLite connection (`modernc.org/sqlite`) with WAL,
@@ -539,3 +543,10 @@ known, what changed, verification run, next step.
   `tools.go` for pre-import dependency pinning. Go version bumped to 1.27.5.
   Verification: `go mod tidy`, `go tool sqlc version`, `make test`,
   `make test-e2e` all passed. Next: M1 task 1.2.
+- **2026-12-15** — M1 task 1.2 complete. Added `internal/config` with full env
+  parsing/validation, `DATA_DIR` creation/writability/permission checks,
+  persistent owner-only `APP_SECRET` generation, and base URL parsing shared
+  with `internal/http`; wired `cmd/server` to config and added signal-driven
+  graceful shutdown; updated README env docs and `.gitignore`; added config and
+  startup tests; made e2e use an isolated data dir. Verification: `make fmt`,
+  `make test`, `make test-e2e` passed. Next: M1 task 1.3.

@@ -5,3 +5,6 @@ coverage.out
 
 # Local Air watcher output (never part of production artifacts)
 /.air-tmp/
+
+# Runtime data (SQLite database, uploads, generated secret)
+/data/

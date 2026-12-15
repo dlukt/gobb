@@ -24,10 +24,15 @@ func TestProductionBinary(t *testing.T) {
 		t.Fatalf("missing %s (run make build): %v", bin, err)
 	}
 
+	dataDir := t.TempDir()
+	if err := os.Chmod(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	cmd := exec.Command(bin)
 	cmd.Env = append(os.Environ(),
 		"ADDR=127.0.0.1:0",
 		"BASE_URL=https://example.com",
+		"DATA_DIR="+dataDir,
 	)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -149,9 +154,7 @@ func waitForListen(t *testing.T, stdout io.Reader, stderr io.Reader) string {
 	errCh := make(chan string, 1)
 	go func() {
 		b, _ := io.ReadAll(stderr)
-		if len(b) > 0 {
-			errCh <- string(b)
-		}
+		errCh <- string(b)
 	}()
 	type result struct {
 		addr string
@@ -172,7 +175,12 @@ func waitForListen(t *testing.T, stdout io.Reader, stderr io.Reader) string {
 	select {
 	case res := <-ch:
 		if res.err != nil || res.addr == "" {
-			t.Fatalf("server did not report a listen address: %v", res.err)
+			select {
+			case msg := <-errCh:
+				t.Fatalf("server did not report a listen address: %v; stderr: %s", res.err, msg)
+			case <-time.After(time.Second):
+				t.Fatalf("server did not report a listen address: %v", res.err)
+			}
 		}
 		return res.addr
 	case <-time.After(10 * time.Second):

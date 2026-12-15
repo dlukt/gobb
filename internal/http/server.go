@@ -3,7 +3,6 @@ package http
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/dlukt/gobb/assets"
+	appconfig "github.com/dlukt/gobb/internal/config"
 	"github.com/dlukt/gobb/internal/views/pages"
 )
 
@@ -46,36 +46,18 @@ func NewHandler(cfg Config) (http.Handler, error) {
 }
 
 func parseBaseURL(raw string) (*url.URL, error) {
-	u, err := url.Parse(raw)
-	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") ||
-		u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(raw, "#") ||
-		(u.Path != "" && u.Path != "/") {
-		return nil, fmt.Errorf("BASE_URL must be an absolute http(s) origin without userinfo, query, fragment, or path")
-	}
-	u.Path = ""
-	u.RawPath = ""
-	return u, nil
+	return appconfig.ParseBaseURL(raw)
 }
 
-// ConfigFromEnv reads BASE_URL and ADDR. Empty values use the local defaults.
-// getenv is injectable so tests do not mutate the process environment.
+// ConfigFromEnv reads BASE_URL and ADDR through the shared config package.
+// Empty values use the local defaults. getenv is injectable so tests do not
+// mutate the process environment.
 func ConfigFromEnv(getenv func(string) string) (Config, string, error) {
-	base := getenv("BASE_URL")
-	if strings.TrimSpace(base) == "" {
-		base = "http://127.0.0.1:8080"
-	}
-	addr := getenv("ADDR")
-	if strings.TrimSpace(addr) == "" {
-		addr = ":8080"
-	}
-	if strings.ContainsAny(addr, " 	\r\n") {
-		return Config{}, "", fmt.Errorf("ADDR must not contain whitespace")
-	}
-	cfg := Config{BaseURL: base}
-	if _, err := parseBaseURL(base); err != nil {
+	full, err := appconfig.FromEnv(getenv)
+	if err != nil {
 		return Config{}, "", err
 	}
-	return cfg, addr, nil
+	return Config{BaseURL: full.BaseURL}, full.Addr, nil
 }
 
 func (h *handler) home(w http.ResponseWriter, r *http.Request) {
