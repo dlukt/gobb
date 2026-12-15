@@ -44,9 +44,10 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0
 - **Current milestone:** M1 — Foundation
-- **Next task:** 1.1 — Pin dependencies and tooling
+- **Next task:** 1.2 — Configuration and startup wiring
 - **Blocked:** none
-- **Working tree at last update:** only `docs/SPEC.md` and `docs/PLAN.md` exist;
+- **Working tree at last update:** dependencies and `make sqlc` target pinned
+  (`tools.go` holds placeholder imports until application code imports them);
   no application code or database layer yet.
 
 ## Acceptance/verification commands (reference)
@@ -99,7 +100,7 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
 
 ### Tasks
 
-- [ ] **1.1 Pin dependencies and tooling**
+- [x] **1.1 Pin dependencies and tooling**
   - Add `github.com/deicod/auth` v1.4.1, `github.com/jackc/pgx/v5`,
     `modernc.org/sqlite`, `github.com/pressly/goose/v3`, Markdown + sanitizer
     packages (`yuin/goldmark`, `microcosm-cc/bluemonday`), and pin `sqlc` as a Go
@@ -107,6 +108,11 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
   - Add/update `Makefile` targets: `sqlc`, migration-related helper if useful, and
     ensure `make generate`, `make test`, `make test-e2e` still work.
   - Verify: `go mod tidy`, `make test`, `make test-e2e`.
+  > Note: `tools.go` (`//go:build tools`) temporarily pins library imports so
+  > `go mod tidy` keeps them before application packages import them. Go module
+  > language version is now 1.27.5 (required by `deicod/auth` v1.4.1); sqlc
+  > v1.31.1 is pinned via the `tool` directive and `make sqlc` runs
+  > `go tool sqlc generate`. No `sqlc.yaml` yet (task 1.3).
 
 - [ ] **1.2 Configuration and startup wiring**
   - Implement `internal/config` for all `docs/SPEC.md` §9 env vars (`ADDR`,
@@ -527,3 +533,9 @@ known, what changed, verification run, next step.
   posts-only reports, CLI admin bootstrap). Created `docs/PLAN.md` with milestones
   M0–M6 and resume instructions. M0 complete. Verification: docs review only; no
   code yet. Next: M1 task 1.1.
+- **2026-12-15** — M1 task 1.1 complete. Added and pinned `deicod/auth` v1.4.1,
+  pgx/v5 v5.13.0, modernc SQLite v1.64.0, goose v3.30.2, goldmark v1.8.7,
+  bluemonday v1.0.27, and sqlc v1.31.1 as a Go tool; added `make sqlc`; added
+  `tools.go` for pre-import dependency pinning. Go version bumped to 1.27.5.
+  Verification: `go mod tidy`, `go tool sqlc version`, `make test`,
+  `make test-e2e` all passed. Next: M1 task 1.2.
