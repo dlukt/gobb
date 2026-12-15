@@ -16,6 +16,10 @@ import (
 	"github.com/dlukt/gobb/internal/config"
 	"github.com/dlukt/gobb/internal/database"
 	apphttp "github.com/dlukt/gobb/internal/http"
+	"github.com/dlukt/gobb/internal/seed"
+	"github.com/dlukt/gobb/internal/store"
+	postgresstore "github.com/dlukt/gobb/internal/store/postgres"
+	sqlitestore "github.com/dlukt/gobb/internal/store/sqlite"
 )
 
 func main() {
@@ -51,6 +55,13 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 		if err := db.MigrateForum(ctx); err != nil {
 			return err
 		}
+	}
+	st, err := openStore(db)
+	if err != nil {
+		return err
+	}
+	if err := seed.Apply(ctx, st); err != nil {
+		return err
 	}
 
 	handler, err := apphttp.NewHandler(apphttp.Config{BaseURL: cfg.BaseURL})
@@ -96,5 +107,16 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 			return err
 		}
 		return nil
+	}
+}
+
+func openStore(db *database.DB) (store.Store, error) {
+	switch db.Driver {
+	case "sqlite":
+		return sqlitestore.New(db.SQLite), nil
+	case "postgres":
+		return postgresstore.New(db.Postgres), nil
+	default:
+		return nil, fmt.Errorf("unsupported database driver %q", db.Driver)
 	}
 }

@@ -44,12 +44,12 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0
 - **Current milestone:** M1 — Foundation
-- **Next task:** 1.4 — System seeding
+- **Next task:** 1.5 — Auth adapter (cookies, CSRF, mailer, middleware)
 - **Blocked:** none
 - **Working tree at last update:** config/startup, dual-dialect DB connections
   + goose migrations, auth service initialization, initial sqlc-generated sys
-  tables/stores and integration harness complete; app still renders starter
-  page; seeding and auth adapter/cookie/CSRF/mailer remain (1.4/1.5+).
+  tables/stores, integration harness, and idempotent system seeding complete;
+  app still renders starter page; auth adapter/cookies/CSRF/mailer remain.
 
 ## Acceptance/verification commands (reference)
 
@@ -154,13 +154,18 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
   > remains 19+ and `compose.yaml` uses `postgres:19`. A separate migrate CLI
   > mode is not added yet; `AUTO_MIGRATE` startup path is wired.
 
-- [ ] **1.4 System seeding**
+- [x] **1.4 System seeding**
   - Idempotent startup seeding of system groups (Guests, Registered, Moderators,
     Administrators), default global permissions (Guests/Registered defaults),
     default site settings, and default forum permission defaults.
   - Ensure seeding runs after auth + forum migrations and is safe on every start.
   - Verify: integration test runs seed twice with no duplicates; fresh DB has
     expected system rows.
+  > Note: default global permissions seeded as Guests=`search`;
+  > Registered/Moderators/Administrators=`view_members`, `search`, `use_pm`.
+  > Default forum permission templates are exported from `internal/seed` for M2.
+  > Initial default settings cover site name/tagline, registration/verification
+  > toggles, and topics/posts pagination; further defaults land with task 1.8.
 
 - [ ] **1.5 Auth adapter (cookies, CSRF, mailer, middleware)**
   - Implement `internal/auth` around `auth.ManagementService`: cookie session
@@ -567,3 +572,10 @@ known, what changed, verification run, next step.
   `make sqlc`, `make test`, `make test-e2e` passed; store/database tests also
   passed against local PostgreSQL 18.7 via `TEST_POSTGRES_URL`. Next: M1 task
   1.4.
+- **2026-12-15** — M1 task 1.4 complete. Added `internal/seed` with idempotent
+  transactional seeding of system groups, global permissions, and default site
+  settings; wired seeding into `cmd/server` after auth + forum migrations;
+  added SQLite/Postgres seed integration tests covering repeat runs and
+  preservation of admin-edited settings. Verification: `make fmt`, `make test`,
+  `make test-e2e`, and seed/store/database tests with `TEST_POSTGRES_URL` all
+  passed. Next: M1 task 1.5.
