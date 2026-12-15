@@ -5,11 +5,6 @@
 package tools
 
 import (
-	_ "github.com/deicod/auth"
-	_ "github.com/deicod/auth/core"
-	_ "github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/microcosm-cc/bluemonday"
-	_ "github.com/pressly/goose/v3"
 	_ "github.com/yuin/goldmark"
-	_ "modernc.org/sqlite"
 )

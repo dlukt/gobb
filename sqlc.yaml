@@ -1,0 +1,23 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    schema: "db/schema/postgres.sql"
+    queries: "db/queries/postgres"
+    gen:
+      go:
+        package: "postgres"
+        out: "internal/db/postgres"
+        sql_package: "pgx/v5"
+        overrides:
+          - db_type: "uuid"
+            go_type: "github.com/google/uuid.UUID"
+          - db_type: "timestamptz"
+            go_type: "time.Time"
+  - engine: "sqlite"
+    schema: "db/schema/sqlite.sql"
+    queries: "db/queries/sqlite"
+    gen:
+      go:
+        package: "sqlite"
+        out: "internal/db/sqlite"
+        sql_package: "database/sql"

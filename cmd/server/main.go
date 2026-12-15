@@ -12,7 +12,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/dlukt/gobb/internal/auth"
 	"github.com/dlukt/gobb/internal/config"
+	"github.com/dlukt/gobb/internal/database"
 	apphttp "github.com/dlukt/gobb/internal/http"
 )
 
@@ -30,6 +32,27 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 	if err != nil {
 		return err
 	}
+	authSvc, err := auth.OpenService(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = authSvc.Close(closeCtx)
+	}()
+
+	db, err := database.Open(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	if cfg.AutoMigrate {
+		if err := db.MigrateForum(ctx); err != nil {
+			return err
+		}
+	}
+
 	handler, err := apphttp.NewHandler(apphttp.Config{BaseURL: cfg.BaseURL})
 	if err != nil {
 		return err

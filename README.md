@@ -67,6 +67,10 @@ Set `homeTitle` in `internal/views/pages/home.templ` to your project name. Updat
 | --- | --- |
 | `cmd/server` | Server entry point and listener |
 | `internal/config` | Environment configuration, validation, data directory preparation, and secret persistence |
+| `internal/database` | SQLite/PostgreSQL connections and embedded goose migrations |
+| `internal/auth` | Wrapper around the external auth service |
+| `internal/store` | Dialect-independent store interfaces and SQLite/PostgreSQL implementations |
+| `db` | Embedded migrations plus sqlc schema and query source files |
 | `internal/http` | Routes, security headers, and asset serving |
 | `internal/views` | templ page and base layout sources |
 | `internal/datastar` | Request parsing and HTML/SSE response helpers for Datastar endpoints |
@@ -130,6 +134,17 @@ The CLI refreshes the component behavior bundle when adding components with Java
 | `make component NAME=--all` | Install all UI components available in the registry and run the same refresh and test workflow |
 
 Browser regression tests run with `make test` when Chromium is available. Set `CHROME` to point to a compatible executable. The HTTP smoke test runs independently of Chromium.
+
+## Database and migrations
+
+SQLite is the zero-config default; PostgreSQL 19+ is supported as the production database. Forum migrations live in `db/migrations/{sqlite,postgres}` and are embedded into the binary; login/auth tables and migrations are owned and applied first by `github.com/deicod/auth`. sqlc definitions are in `sqlc.yaml`; run `make sqlc` after editing `db/schema` or `db/queries`.
+
+Store integration tests always run against SQLite. To run the same suite against PostgreSQL, start a disposable database and set `TEST_POSTGRES_URL`:
+
+```sh
+docker compose up -d postgres
+TEST_POSTGRES_URL='postgres://gobb:gobb@localhost:5432/gobb_test?sslmode=disable' go test ./internal/database ./internal/store/...
+```
 
 For automatic server restart, run `make dev-watch`. Air is pinned as a module tool, so no separate install is needed. Air rebuilds embedded assets and restarts the server. Refresh the browser after the restart.
 

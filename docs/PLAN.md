@@ -44,11 +44,12 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0
 - **Current milestone:** M1 — Foundation
-- **Next task:** 1.3 — Database connections and migrations
+- **Next task:** 1.4 — System seeding
 - **Blocked:** none
-- **Working tree at last update:** dependencies pinned, `internal/config` with
-  env parsing/data-dir/secret preparation, graceful shutdown in `cmd/server`,
-  README env docs updated; database/auth wiring still pending (1.3/1.5).
+- **Working tree at last update:** config/startup, dual-dialect DB connections
+  + goose migrations, auth service initialization, initial sqlc-generated sys
+  tables/stores and integration harness complete; app still renders starter
+  page; seeding and auth adapter/cookie/CSRF/mailer remain (1.4/1.5+).
 
 ## Acceptance/verification commands (reference)
 
@@ -129,7 +130,7 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
   > `DATA_DIR` must be owner-only (0700); startup fails fast otherwise. E2E test
   > uses an isolated temporary `DATA_DIR`.
 
-- [ ] **1.3 Database connections and migrations**
+- [x] **1.3 Database connections and migrations**
   - Implement SQLite connection (`modernc.org/sqlite`) with WAL,
     `foreign_keys=ON`, `busy_timeout=5000`, `synchronous=NORMAL`, default single
     connection; Postgres connection via `pgxpool` targeting PostgreSQL 19+.
@@ -147,6 +148,11 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
   - Verify: migrations from empty DB on both SQLite and Postgres; `make sqlc`
     produces clean diff; store integration suite passes on SQLite (and Postgres
     when URL is provided).
+  > Note: initial migration covers `site_settings`, `groups`,
+  > `global_permissions`, `audit_log` only (no `user_groups` yet). Postgres
+  > integration verified locally against PostgreSQL 18.7; target/CI baseline
+  > remains 19+ and `compose.yaml` uses `postgres:19`. A separate migrate CLI
+  > mode is not added yet; `AUTO_MIGRATE` startup path is wired.
 
 - [ ] **1.4 System seeding**
   - Idempotent startup seeding of system groups (Guests, Registered, Moderators,
@@ -550,3 +556,14 @@ known, what changed, verification run, next step.
   graceful shutdown; updated README env docs and `.gitignore`; added config and
   startup tests; made e2e use an isolated data dir. Verification: `make fmt`,
   `make test`, `make test-e2e` passed. Next: M1 task 1.3.
+- **2026-12-15** — M1 task 1.3 complete. Added dual-dialect SQLite/PG connection
+  code (`internal/database`), auth-first initialization (`internal/auth`),
+  embedded goose migrations (`db`), sqlc config/generated packages and initial
+  system schema (`site_settings`, `groups`, `global_permissions`, `audit_log`),
+  shared store interfaces + SQLite/Postgres implementations with transaction
+  support, shared store behavior suite + `internal/testdb` isolation harness,
+  `compose.yaml` PG19 service and README DB test docs; wired auth/DB/migrations
+  into `cmd/server` with closers. Verification: `go mod tidy`, `make fmt`,
+  `make sqlc`, `make test`, `make test-e2e` passed; store/database tests also
+  passed against local PostgreSQL 18.7 via `TEST_POSTGRES_URL`. Next: M1 task
+  1.4.
