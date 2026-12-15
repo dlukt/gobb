@@ -1,0 +1,13 @@
+package pages
+
+import "github.com/dlukt/templ-datastar-starter/internal/views/layouts"
+
+const homeTitle = "My App"
+
+templ Home(canonical string) {
+	@layouts.Base(homeTitle, "", canonical) {
+		<main id="main">
+			<h1>{ homeTitle }</h1>
+		</main>
+	}
+}

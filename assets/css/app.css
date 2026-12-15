@@ -1,0 +1,52 @@
+/* Page defaults and token overrides for the bundled components. */
+
+html {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+body {
+  margin: 0;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+main {
+  padding: 1rem;
+}
+
+/* Overlay motion follows the shared tokens, including reduced motion. */
+[data-slot="dialog-overlay"],
+[data-slot="dialog-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="tooltip-content"] {
+  --tw-duration: var(--motion-fast);
+  --tw-animation-duration: var(--motion-fast);
+  --tw-ease: var(--motion-ease);
+  animation-duration: var(--motion-fast);
+  animation-timing-function: var(--motion-ease);
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--motion-ease);
+}
+
+[data-slot="dialog-overlay"] {
+  background-color: color-mix(in oklch, var(--foreground) 10%, transparent);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[data-slot="dialog-content"],
+[data-slot="dropdown-menu-content"] {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+}
+
+[data-slot="tooltip-content"] {
+  background-color: var(--foreground);
+  color: var(--background);
+}

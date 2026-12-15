@@ -1,0 +1,26 @@
+package layouts
+
+import "github.com/dlukt/templ-datastar-starter/components"
+
+templ Base(title string, description string, canonical string) {
+	<!DOCTYPE html>
+	<html lang="en" data-nonce={ templ.GetNonce(ctx) }>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title }</title>
+			if description != "" {
+				<meta name="description" content={ description }/>
+			}
+			<link rel="canonical" href={ canonical }/>
+			<link rel="stylesheet" href="/assets/css/tokens.css"/>
+			<link rel="stylesheet" href="/assets/css/ui.css"/>
+			<link rel="stylesheet" href="/assets/css/app.css"/>
+		</head>
+		<body>
+			{ children... }
+			<script type="module" nonce={ templ.GetNonce(ctx) } src="/assets/js/datastar.js"></script>
+			@components.Scripts()
+		</body>
+	</html>
+}

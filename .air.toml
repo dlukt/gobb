@@ -1,0 +1,26 @@
+# Air is an optional local development watcher, not a production dependency.
+# The pinned version comes from the module tool directives in go.mod.
+#
+# Go and templ: regenerate templ and rebuild on each watched source change.
+# Generated *_templ.go files are excluded from watching to avoid rebuild loops.
+# Since assets are embedded by Go, changes to served JS/CSS need a Go rebuild.
+root = "."
+tmp_dir = ".air-tmp"
+
+[build]
+cmd = "go tool templ generate && go build -o ./.air-tmp/server ./cmd/server"
+entrypoint = ["./.air-tmp/server"]
+include_ext = ["go", "templ", "js", "css", "html"]
+include_file = ["go.mod", "go.sum"]
+exclude_dir = [".git", ".air-tmp", "bin", "vendor", "node_modules"]
+exclude_file = ["assets/css/tailwind.css", "assets/css/tw-animate.css"]
+exclude_regex = ["_templ\\.go$", "_test\\.go$"]
+exclude_unchanged = true
+delay = 300
+stop_on_error = true
+
+[proxy]
+# Air injects an inline browser reload script without a CSP nonce.
+# That would violate this starter's strict script-src nonce policy.
+# Automatic Go process restart remains enabled; refresh the browser manually.
+enabled = false

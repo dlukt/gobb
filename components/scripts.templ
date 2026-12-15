@@ -1,0 +1,13 @@
+package components
+
+// Scripts renders the one script tag that loads the component JS bundle.
+// Render it once in the layout. The URL comes from scripts_bundle.go.
+// An empty nonce attribute does not match script-src 'self' and would
+// block the bundle. Emit nonce only when the document has one.
+templ Scripts() {
+	if nonce := templ.GetNonce(ctx); nonce != "" {
+		<script defer nonce={ nonce } src={ bundleSrc }></script>
+	} else {
+		<script defer src={ bundleSrc }></script>
+	}
+}
