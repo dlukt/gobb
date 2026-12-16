@@ -85,6 +85,9 @@ func TestProductionBinary(t *testing.T) {
 	if home.StatusCode != http.StatusOK || !strings.Contains(html, `<main id="main"><h1>`) {
 		t.Fatalf("home status=%d body=%s", home.StatusCode, html)
 	}
+	if !strings.Contains(html, "No forums yet") || !strings.Contains(html, `href="/search"`) {
+		t.Fatalf("home did not render the empty board shell: %s", html)
+	}
 	if !strings.Contains(html, `href="https://example.com/"`) {
 		t.Fatal("binary did not emit the configured canonical URL")
 	}
@@ -146,6 +149,19 @@ func TestProductionBinary(t *testing.T) {
 	}
 	if script.StatusCode != http.StatusOK || len(scriptBody) == 0 {
 		t.Fatalf("behavior script status=%d len=%d", script.StatusCode, len(scriptBody))
+	}
+
+	missing, err := client.Get(base + "/missing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer missing.Body.Close()
+	missingBody, err := io.ReadAll(missing.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing.StatusCode != http.StatusNotFound || !strings.Contains(string(missingBody), "Page not found") {
+		t.Fatalf("missing status=%d body=%s", missing.StatusCode, missingBody)
 	}
 }
 

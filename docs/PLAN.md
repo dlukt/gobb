@@ -44,14 +44,15 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0
 - **Current milestone:** M1 — Foundation
-- **Next task:** 1.7 — Base layout, navigation, and routes
+- **Next task:** 1.8 — Defaults decision pass
 - **Blocked:** none
 - **Working tree at last update:** config/startup, dual-dialect DB connections
   + goose migrations, auth service initialization, initial sqlc-generated sys
   tables/stores, integration harness, idempotent system seeding, auth
-  adapter/cookies/CSRF/mailer/middleware, `user_groups` membership storage, and
-  `server create-admin` CLI complete; app still renders starter page; base
-  layout/navigation/routes remain.
+  adapter/cookies/CSRF/mailer/middleware, `user_groups` membership storage,
+  `server create-admin` CLI, and base layout/navigation/routes with flash
+  messages, DB-ping readiness, custom error pages, and scaffolded section routes
+  complete; defaults decision pass remains.
 
 ## Acceptance/verification commands (reference)
 
@@ -206,7 +207,7 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
   > one auth-bound SQL transaction; failures after registration remove the new
   > account so the command can be retried.
 
-- [ ] **1.7 Base layout, navigation, and routes**
+- [x] **1.7 Base layout, navigation, and routes**
   - Add base templ layout/navigation shell using existing shadcn-templ components
     and tokens; add needed local components via `make component` (e.g. input,
     label, alert/card as needed) and rebuild CSS with `make css`.
@@ -215,6 +216,15 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
     auth/forum/admin sections.
   - Verify: `make generate`, `make css`, `make test`, `make test-e2e`; server
     renders empty board shell and health endpoint.
+  > Note: Added local shadcn-templ `card`, `alert`, `input`, `label` (and the
+  > registry's `aspectratio` dependency) with rebuilt `ui.css`. Base layout has
+  > responsive primary navigation driven by viewer state, signed HttpOnly flash
+  > cookies, and an unverified-email notice. `/healthz` pings the configured
+  > database with a 2s timeout and returns 503 when unavailable. Custom 404/500
+  > error pages and panic recovery are wired. Planned public/account/moderation
+  > and `/admin` routes are registered as 501 placeholders; non-admins receive
+  > 403 from admin stubs. Canonical slug route segments are captured whole for
+  > parsing by later feature handlers.
 
 - [ ] **1.8 Defaults decision pass**
   - Explore and finalize defaults listed in `docs/SPEC.md` §13 (pagination, ranks,
@@ -620,3 +630,14 @@ known, what changed, verification run, next step.
   Verification: `make fmt`, `make generate`, `make sqlc`, `make test`,
   `make test-e2e` passed; admin/store/database/seed tests also passed against
   local PostgreSQL via `TEST_POSTGRES_URL`. Next: M1 task 1.7.
+- **2026-12-16** — M1 task 1.7 complete. Added local shadcn-templ components
+  (`card`, `alert`, `input`, `label`, plus `aspectratio` dependency) and rebuilt
+  Tailwind CSS; replaced the starter page with a base layout/navigation shell
+  (viewer-aware nav, skip link, site settings, unverified notice), empty board
+  shell, signed flash cookie messages, custom 404/500 pages with panic recovery,
+  DB-ping `/healthz` readiness with 503 responses, and scaffolded routes for
+  upcoming public/account/moderation/admin sections (admin stubs guarded by
+  admin role). Added HTTP/layout/readiness/error/flash/route tests and extended
+  the e2e smoke test for the empty board shell and 404 page. Verification:
+  `make fmt`, `make generate`, `make css`, `make test`, `make test-e2e` passed.
+  Next: M1 task 1.8.

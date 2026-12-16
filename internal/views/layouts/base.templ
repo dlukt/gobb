@@ -1,24 +1,118 @@
 package layouts
 
-import "github.com/dlukt/gobb/components"
+import (
+	"github.com/dlukt/gobb/components"
+	"github.com/dlukt/gobb/components/alert"
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
 
-templ Base(title string, description string, canonical string) {
+templ navLink(href string, label string, active bool) {
+	if active {
+		<a href={ templ.SafeURL(href) } class={ NavLinkClass(true) } aria-current="page">{ label }</a>
+	} else {
+		<a href={ templ.SafeURL(href) } class={ NavLinkClass(false) }>{ label }</a>
+	}
+}
+
+templ Base(data Page) {
 	<!DOCTYPE html>
 	<html lang="en" data-nonce={ templ.GetNonce(ctx) }>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
-			<title>{ title }</title>
-			if description != "" {
-				<meta name="description" content={ description }/>
+			<title>{ data.Title }</title>
+			if data.Description != "" {
+				<meta name="description" content={ data.Description }/>
 			}
-			<link rel="canonical" href={ canonical }/>
+			<link rel="canonical" href={ data.Canonical }/>
 			<link rel="stylesheet" href="/assets/css/tokens.css"/>
 			<link rel="stylesheet" href="/assets/css/ui.css"/>
 			<link rel="stylesheet" href="/assets/css/app.css"/>
 		</head>
-		<body>
-			{ children... }
+		<body class="flex min-h-screen flex-col bg-background text-foreground antialiased">
+			<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground">Skip to content</a>
+			<header class="border-b border-border bg-card/80">
+				<div class="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
+					<div class="mr-auto min-w-0">
+						<a href="/" class="block truncate text-lg font-semibold tracking-tight text-foreground hover:underline">{ data.SiteName }</a>
+						if data.Tagline != "" {
+							<p class="truncate text-xs text-muted-foreground">{ data.Tagline }</p>
+						}
+					</div>
+					<nav aria-label="Primary" class="flex flex-wrap items-center gap-1">
+						@navLink("/", "Forums", data.ActivePath == "/")
+						@navLink("/search", "Search", data.ActivePath == "/search")
+						@navLink("/members", "Members", data.ActivePath == "/members")
+						if data.Viewer.Authenticated {
+							@navLink("/notifications", "Notifications", data.ActivePath == "/notifications")
+							@navLink("/messages", "Messages", data.ActivePath == "/messages")
+							if data.Viewer.Admin {
+								@navLink("/admin", "Admin", data.ActivePath == "/admin")
+							}
+							@navLink(data.Viewer.ProfileHref(), data.Viewer.Username, data.ActivePath == data.Viewer.ProfileHref())
+							@navLink("/settings/profile", "Settings", data.ActivePath == "/settings/profile")
+							<form method="post" action="/logout" class="inline-flex">
+								@partials.CSRFInput()
+								@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantGhost, Size: button.SizeSm}) {
+									Log out
+								}
+							</form>
+						} else {
+							@button.Button(button.Props{Href: "/login", Variant: button.VariantGhost, Size: button.SizeSm}) {
+								Log in
+							}
+							@button.Button(button.Props{Href: "/register", Size: button.SizeSm}) {
+								Register
+							}
+						}
+					</nav>
+				</div>
+			</header>
+			if data.Flash != nil {
+				<div class="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6">
+					if data.Flash.Kind == "error" {
+						@alert.Alert(alert.Props{Variant: alert.VariantDestructive}) {
+							@alert.Title() {
+								Notice
+							}
+							@alert.Description() {
+								{ data.Flash.Message }
+							}
+						}
+					} else {
+						@alert.Alert() {
+							@alert.Title() {
+								Notice
+							}
+							@alert.Description() {
+								{ data.Flash.Message }
+							}
+						}
+					}
+				</div>
+			}
+			if data.Viewer.Authenticated && data.Viewer.RequireEmailVerification && !data.Viewer.Verified {
+				<div class="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6">
+					@alert.Alert() {
+						@alert.Title() {
+							Verify your email address
+						}
+						@alert.Description() {
+							Some actions are unavailable until you verify your email. <a href="/resend-verification">Resend verification email</a>
+						}
+					}
+				</div>
+			}
+			<main id="main">
+				{ children... }
+			</main>
+			<footer class="mt-12 border-t border-border">
+				<div class="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-6 text-xs text-muted-foreground sm:px-6">
+					<span>{ data.SiteName }</span>
+					<span>Powered by gobb</span>
+				</div>
+			</footer>
 			<script type="module" nonce={ templ.GetNonce(ctx) } src="/assets/js/datastar.js"></script>
 			@components.Scripts()
 		</body>

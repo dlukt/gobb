@@ -87,6 +87,27 @@ func OpenPostgres(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
+// Ping verifies that the active database connection is reachable.
+func (d *DB) Ping(ctx context.Context) error {
+	if d == nil {
+		return errors.New("database is nil")
+	}
+	switch d.Driver {
+	case "sqlite":
+		if d.SQLite == nil {
+			return errors.New("sqlite database is not open")
+		}
+		return d.SQLite.PingContext(ctx)
+	case "postgres":
+		if d.Postgres == nil {
+			return errors.New("postgres database is not open")
+		}
+		return d.Postgres.Ping(ctx)
+	default:
+		return fmt.Errorf("unsupported database driver %q", d.Driver)
+	}
+}
+
 // Close closes the active connection.
 func (d *DB) Close() error {
 	if d == nil {

@@ -100,7 +100,14 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 	if err != nil {
 		return err
 	}
-	handler, err := apphttp.NewHandler(apphttp.Config{BaseURL: cfg.BaseURL, Auth: authAdapter})
+	handler, err := apphttp.NewHandler(apphttp.Config{
+		BaseURL:   cfg.BaseURL,
+		Auth:      authAdapter,
+		Store:     st,
+		Ping:      db.Ping,
+		AppSecret: cfg.AppSecret,
+		Logger:    logger,
+	})
 	if err != nil {
 		return err
 	}

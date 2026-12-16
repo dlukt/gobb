@@ -1,13 +1,29 @@
 package pages
 
-import "github.com/dlukt/gobb/internal/views/layouts"
+import (
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/internal/views/layouts"
+)
 
-const homeTitle = "My App"
-
-templ Home(canonical string) {
-	@layouts.Base(homeTitle, "", canonical) {
-		<main id="main">
-			<h1>{ homeTitle }</h1>
-		</main>
+templ Home(data layouts.Page) {
+	@layouts.Base(data) {
+		<h1>{ data.SiteName }</h1>
+		if data.Tagline != "" {
+			<p class="mt-1 max-w-2xl text-muted-foreground">{ data.Tagline }</p>
+		}
+		<section aria-labelledby="board-heading" class="mt-8">
+			<div class="mb-3">
+				<h2 id="board-heading" class="text-xl font-semibold tracking-tight">Forums</h2>
+				<p class="text-sm text-muted-foreground">Browse the community board.</p>
+			</div>
+			@card.Card() {
+				@card.Content(card.ContentProps{Class: "py-2"}) {
+					<div class="flex flex-col items-center justify-center gap-1 py-8 text-center">
+						<h3 class="text-base font-medium">No forums yet</h3>
+						<p class="max-w-md text-sm text-muted-foreground">The board is empty. An administrator can create categories and forums after signing in.</p>
+					</div>
+				}
+			}
+		</section>
 	}
 }

@@ -17,7 +17,24 @@ body {
 }
 
 main {
+  width: 100%;
+  max-width: 72rem;
+  flex: 1;
+  margin-inline: auto;
   padding: 1rem;
+}
+
+main > h1 {
+  font-size: 1.875rem;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+@media (min-width: 640px) {
+  main {
+    padding: 1.5rem;
+  }
 }
 
 /* Overlay motion follows the shared tokens, including reduced motion. */

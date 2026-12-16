@@ -1,22 +1,33 @@
 package http
 
 import (
+	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/a-h/templ"
 	"github.com/dlukt/gobb/assets"
 	appauth "github.com/dlukt/gobb/internal/auth"
 	appconfig "github.com/dlukt/gobb/internal/config"
+	"github.com/dlukt/gobb/internal/store"
+	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/pages"
 )
 
-const healthBody = "ok\n"
+const (
+	healthBody       = "ok\n"
+	defaultSiteName  = "gobb"
+	healthCheckLimit = 2 * time.Second
+)
 
 // Config is the process configuration that affects HTTP responses.
 // Addr is accepted by the listener, not by the handler.
@@ -27,31 +38,74 @@ type Config struct {
 	BaseURL string
 	// Auth, when set, installs session viewer and CSRF middleware.
 	Auth *appauth.Adapter
+	// Store supplies site settings for the layout. Nil uses defaults.
+	Store store.Store
+	// Ping is the readiness probe used by GET /healthz. Nil means ready.
+	Ping func(context.Context) error
+	// AppSecret signs flash cookies. When empty, an ephemeral secret is
+	// generated for the process.
+	AppSecret []byte
+	// Logger receives server-side diagnostics. Nil uses slog.Default.
+	Logger *slog.Logger
 }
 
 type handler struct {
-	base *url.URL
+	base   *url.URL
+	mux    *http.ServeMux
+	store  store.Store
+	ping   func(context.Context) error
+	flash  *flashCodec
+	logger *slog.Logger
 }
 
 // NewHandler builds the HTTP handler.
 // A base URL that could leak credentials into canonical links is rejected.
 func NewHandler(cfg Config) (http.Handler, error) {
+	h, err := newHandler(cfg)
+	if err != nil {
+		return nil, err
+	}
+	var root http.Handler = http.HandlerFunc(h.route)
+	if cfg.Auth != nil {
+		root = cfg.Auth.Middleware(root)
+	}
+	root = h.withRecovery(root)
+	// Security headers and the per-request CSP nonce wrap the auth middleware
+	// so nonce/context propagation remains intact for all pages.
+	return withSecurityHeaders(root), nil
+}
+
+func newHandler(cfg Config) (*handler, error) {
 	base, err := parseBaseURL(cfg.BaseURL)
 	if err != nil {
 		return nil, err
 	}
-	h := &handler{base: base}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", h.home)
-	mux.HandleFunc("GET /healthz", h.healthz)
-	mux.Handle("GET /assets/", staticHandler(assets.Files))
-	var root http.Handler = mux
-	if cfg.Auth != nil {
-		root = cfg.Auth.Middleware(root)
+	secure := strings.EqualFold(base.Scheme, "https")
+	secret := cfg.AppSecret
+	if len(secret) == 0 {
+		secret = make([]byte, 32)
+		if _, err := rand.Read(secret); err != nil {
+			return nil, err
+		}
 	}
-	// Security headers and the per-request CSP nonce wrap the auth middleware
-	// so nonce/context propagation remains intact for all pages.
-	return withSecurityHeaders(root), nil
+	flash, err := newFlashCodec(secret, secure)
+	if err != nil {
+		return nil, err
+	}
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	h := &handler{
+		base:   base,
+		mux:    http.NewServeMux(),
+		store:  cfg.Store,
+		ping:   cfg.Ping,
+		flash:  flash,
+		logger: logger,
+	}
+	h.registerRoutes()
+	return h, nil
 }
 
 func parseBaseURL(raw string) (*url.URL, error) {
@@ -66,19 +120,190 @@ func ConfigFromEnv(getenv func(string) string) (Config, string, error) {
 	if err != nil {
 		return Config{}, "", err
 	}
-	return Config{BaseURL: full.BaseURL}, full.Addr, nil
+	return Config{BaseURL: full.BaseURL, AppSecret: full.AppSecret}, full.Addr, nil
+}
+
+func (h *handler) registerRoutes() {
+	h.mux.HandleFunc("GET /{$}", h.home)
+	h.mux.HandleFunc("GET /healthz", h.healthz)
+	h.mux.Handle("GET /assets/", staticHandler(assets.Files))
+	h.registerScaffoldRoutes()
+}
+
+func (h *handler) route(w http.ResponseWriter, r *http.Request) {
+	next, pattern := h.mux.Handler(r)
+	if pattern != "" {
+		next.ServeHTTP(w, r)
+		return
+	}
+	probe := &responseProbe{header: make(http.Header)}
+	next.ServeHTTP(probe, r)
+	if probe.status == http.StatusMethodNotAllowed {
+		for key, values := range probe.header {
+			for _, value := range values {
+				w.Header().Add(key, value)
+			}
+		}
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		_, _ = w.Write(probe.body.Bytes())
+		return
+	}
+	h.renderStatus(w, r, http.StatusNotFound, "Page not found", "The page you requested could not be found.")
+}
+
+type responseProbe struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (p *responseProbe) Header() http.Header { return p.header }
+
+func (p *responseProbe) WriteHeader(status int) {
+	if p.status == 0 {
+		p.status = status
+	}
+}
+
+func (p *responseProbe) Write(b []byte) (int, error) {
+	if p.status == 0 {
+		p.status = http.StatusOK
+	}
+	return p.body.Write(b)
 }
 
 func (h *handler) home(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	if err := pages.Home(h.canonical("/")).Render(r.Context(), w); err != nil {
+	h.renderPage(w, r, http.StatusOK, "", "", "/", func(data layouts.Page) templ.Component {
+		return pages.Home(data)
+	})
+}
+
+func (h *handler) siteSettings(ctx context.Context) (name, tagline string, err error) {
+	name = defaultSiteName
+	if h.store == nil {
+		return name, "", nil
+	}
+	raw, err := h.store.GetSetting(ctx, "site.name")
+	switch {
+	case err == nil:
+		if trimmed := strings.TrimSpace(raw); trimmed != "" {
+			name = trimmed
+		}
+	case errors.Is(err, store.ErrNotFound):
+	default:
+		return "", "", err
+	}
+	raw, err = h.store.GetSetting(ctx, "site.tagline")
+	switch {
+	case err == nil:
+		tagline = strings.TrimSpace(raw)
+	case errors.Is(err, store.ErrNotFound):
+	default:
+		return "", "", err
+	}
+	return name, tagline, nil
+}
+
+func (h *handler) basePage(w http.ResponseWriter, r *http.Request, section, description, canonicalPath string) (layouts.Page, error) {
+	siteName, tagline, err := h.siteSettings(r.Context())
+	if err != nil {
+		return layouts.Page{}, err
+	}
+	title := siteName
+	if section != "" {
+		title = section + " — " + siteName
+	}
+	if description == "" {
+		description = tagline
+	}
+	return layouts.Page{
+		Title:       title,
+		Description: description,
+		Canonical:   h.canonical(canonicalPath),
+		SiteName:    siteName,
+		Tagline:     tagline,
+		ActivePath:  r.URL.Path,
+		Viewer:      viewerForLayout(r),
+		Flash:       h.takeFlash(w, r),
+	}, nil
+}
+
+func (h *handler) fallbackPage(r *http.Request, section, description string) layouts.Page {
+	title := defaultSiteName
+	if section != "" {
+		title = section + " — " + defaultSiteName
+	}
+	return layouts.Page{
+		Title:       title,
+		Description: description,
+		Canonical:   h.canonical(r.URL.Path),
+		SiteName:    defaultSiteName,
+		ActivePath:  r.URL.Path,
+		Viewer:      viewerForLayout(r),
+	}
+}
+
+func (h *handler) renderPage(w http.ResponseWriter, r *http.Request, status int, section, description, canonicalPath string, build func(layouts.Page) templ.Component) {
+	data, err := h.basePage(w, r, section, description, canonicalPath)
+	if err != nil {
+		h.logger.Error("load page data failed", "method", r.Method, "path", r.URL.Path, "error", err)
+		h.renderStatus(w, r, http.StatusInternalServerError, "Something went wrong", "An unexpected error occurred. Please try again.")
+		return
+	}
+	h.renderComponent(w, r, status, build(data))
+}
+
+func (h *handler) renderStatus(w http.ResponseWriter, r *http.Request, status int, heading, message string) {
+	data, err := h.basePage(w, r, heading, "", r.URL.Path)
+	if err != nil {
+		h.logger.Error("load error page data failed", "error", err)
+		status = http.StatusInternalServerError
+		heading = "Something went wrong"
+		message = "An unexpected error occurred. Please try again."
+		data = h.fallbackPage(r, heading, "")
+		data.Canonical = h.canonical(r.URL.Path)
+	}
+	h.renderComponent(w, r, status, pages.StatusPage(data, status, heading, message))
+}
+
+func (h *handler) renderComponent(w http.ResponseWriter, r *http.Request, status int, component templ.Component) {
+	var buf bytes.Buffer
+	if err := component.Render(r.Context(), &buf); err != nil {
+		h.logger.Error("render page failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		http.Error(w, "render failed", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if status >= http.StatusInternalServerError || status == http.StatusNotFound || status == http.StatusForbidden {
+		w.Header().Set("Cache-Control", "no-store")
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
+	w.WriteHeader(status)
+	_, _ = w.Write(buf.Bytes())
+}
+
+func viewerForLayout(r *http.Request) layouts.Viewer {
+	viewer := appauth.ViewerFromContext(r.Context())
+	if !viewer.IsAuthenticated() {
+		return layouts.Viewer{}
+	}
+	return layouts.Viewer{
+		Authenticated:            true,
+		Admin:                    viewer.IsAdmin(),
+		Verified:                 viewer.IsVerified(),
+		CanWrite:                 viewer.CanWrite(),
+		RequireEmailVerification: viewer.RequireEmailVerification(),
+		UserID:                   string(viewer.User.ID),
+		Username:                 viewer.User.Username,
 	}
 }
 
 func (h *handler) canonical(path string) string {
 	u := *h.base
+	if path == "" {
+		path = "/"
+	}
 	u.Path = path
 	return u.String()
 }
@@ -86,8 +311,33 @@ func (h *handler) canonical(path string) string {
 func (h *handler) healthz(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	if h.ping != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), healthCheckLimit)
+		defer cancel()
+		if err := h.ping(ctx); err != nil {
+			h.logger.Warn("readiness check failed", "error", err)
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, "unavailable\n")
+			return
+		}
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(w, healthBody)
+}
+
+func (h *handler) withRecovery(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				if rec == http.ErrAbortHandler {
+					panic(rec)
+				}
+				h.logger.Error("request panic", "method", r.Method, "path", r.URL.Path, "panic", rec)
+				h.renderStatus(w, r, http.StatusInternalServerError, "Something went wrong", "An unexpected error occurred. Please try again.")
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
 }
 
 func staticHandler(files fs.FS) http.Handler {

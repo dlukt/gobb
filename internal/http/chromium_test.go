@@ -313,5 +313,10 @@ func renderBrowserFixture(w io.Writer, r *http.Request, extension, body string) 
 	}
 	ctx := templ.WithChildren(r.Context(), templ.Raw(body))
 	canonical := "http://127.0.0.1:8080" + r.URL.RequestURI()
-	return layouts.Base("Browser fixture", "", canonical).Render(ctx, w)
+	return layouts.Base(layouts.Page{
+		Title:      "Browser fixture",
+		Canonical:  canonical,
+		SiteName:   "gobb",
+		ActivePath: r.URL.Path,
+	}).Render(ctx, w)
 }
