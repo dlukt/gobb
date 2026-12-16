@@ -1,0 +1,172 @@
+-- name: EnsureUserProfile :exec
+INSERT INTO user_profiles (user_id, created_at, updated_at)
+VALUES (?, ?, ?)
+ON CONFLICT (user_id) DO NOTHING;
+
+-- name: GetUserProfile :one
+SELECT user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md,
+       last_active_at, post_count, topic_count, created_at, updated_at
+FROM user_profiles
+WHERE user_id = ?;
+
+-- name: EnsureUserSettings :exec
+INSERT INTO user_settings (user_id, updated_at)
+VALUES (?, ?)
+ON CONFLICT (user_id) DO NOTHING;
+
+-- name: GetUserSettings :one
+SELECT user_id, timezone, theme, posts_per_page, auto_subscribe_own,
+       notify_reply, notify_quote, notify_mention, notify_pm, updated_at
+FROM user_settings
+WHERE user_id = ?;
+
+-- name: CreateCategory :one
+INSERT INTO categories (title, slug, description, position, is_visible, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+RETURNING id, title, slug, description, position, is_visible, created_at, updated_at;
+
+-- name: GetCategoryByID :one
+SELECT id, title, slug, description, position, is_visible, created_at, updated_at
+FROM categories
+WHERE id = ?;
+
+-- name: GetCategoryBySlug :one
+SELECT id, title, slug, description, position, is_visible, created_at, updated_at
+FROM categories
+WHERE slug = ?;
+
+-- name: ListCategories :many
+SELECT id, title, slug, description, position, is_visible, created_at, updated_at
+FROM categories
+ORDER BY position, id;
+
+-- name: CreateForum :one
+INSERT INTO forums (
+    category_id, parent_forum_id, title, slug, description, position, is_archived,
+    topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+    created_at, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, category_id, parent_forum_id, title, slug, description, position, is_archived,
+          topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+          created_at, updated_at;
+
+-- name: GetForumByID :one
+SELECT id, category_id, parent_forum_id, title, slug, description, position, is_archived,
+       topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+       created_at, updated_at
+FROM forums
+WHERE id = ?;
+
+-- name: GetForumByCategoryAndSlug :one
+SELECT id, category_id, parent_forum_id, title, slug, description, position, is_archived,
+       topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+       created_at, updated_at
+FROM forums
+WHERE category_id = ? AND slug = ?;
+
+-- name: ListForumsByCategory :many
+SELECT id, category_id, parent_forum_id, title, slug, description, position, is_archived,
+       topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+       created_at, updated_at
+FROM forums
+WHERE category_id = ?
+ORDER BY position, id;
+
+-- name: ListForums :many
+SELECT forums.id, forums.category_id, forums.parent_forum_id, forums.title, forums.slug,
+       forums.description, forums.position, forums.is_archived, forums.topic_count,
+       forums.post_count, forums.last_topic_id, forums.last_post_id, forums.last_post_at,
+       forums.last_poster_user_id, forums.created_at, forums.updated_at
+FROM forums
+JOIN categories ON categories.id = forums.category_id
+ORDER BY categories.position, categories.id, forums.position, forums.id;
+
+-- name: EnsureForumPermission :exec
+INSERT INTO forum_permissions (forum_id, group_id, permission)
+VALUES (?, ?, ?)
+ON CONFLICT (forum_id, group_id, permission) DO NOTHING;
+
+-- name: HasForumPermission :one
+SELECT 1
+FROM forum_permissions
+WHERE forum_id = ? AND group_id = ? AND permission = ?
+LIMIT 1;
+
+-- name: ListForumPermissions :many
+SELECT forum_id, group_id, permission
+FROM forum_permissions
+WHERE forum_id = ?
+ORDER BY group_id, permission;
+
+-- name: CreateTopic :one
+INSERT INTO topics (
+    forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+    merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+    last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: GetTopicByID :one
+SELECT id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+       merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+       last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+FROM topics
+WHERE id = ?;
+
+-- name: GetTopicBySlug :one
+SELECT id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+       merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+       last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+FROM topics
+WHERE forum_id = ? AND slug = ?;
+
+-- name: ListTopicsByForum :many
+SELECT id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+       merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+       last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+FROM topics
+WHERE forum_id = ? AND deleted_at IS NULL AND merged_into_topic_id IS NULL
+ORDER BY is_pinned DESC, COALESCE(last_post_at, created_at) DESC, id DESC
+LIMIT ? OFFSET ?;
+
+-- name: CountTopicsByForum :one
+SELECT COUNT(*)
+FROM topics
+WHERE forum_id = ? AND deleted_at IS NULL AND merged_into_topic_id IS NULL;
+
+-- name: CreatePost :one
+INSERT INTO posts (
+    topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+    reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+          reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: GetPostByID :one
+SELECT id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+       reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at
+FROM posts
+WHERE id = ?;
+
+-- name: ListPostsByTopic :many
+SELECT id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+       reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at
+FROM posts
+WHERE topic_id = ? AND deleted_at IS NULL
+ORDER BY post_number, id
+LIMIT ? OFFSET ?;
+
+-- name: CountPostsByTopic :one
+SELECT COUNT(*)
+FROM posts
+WHERE topic_id = ? AND deleted_at IS NULL;
+
+-- name: InsertPostRevision :one
+INSERT INTO post_revisions (post_id, editor_user_id, body_md, title, edit_reason, created_at)
+VALUES (?, ?, ?, ?, ?, ?)
+RETURNING id, post_id, editor_user_id, body_md, title, edit_reason, created_at;

@@ -10,6 +10,9 @@ import (
 // ErrNotFound is returned when a requested row does not exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrInvalidPagination is returned when a limit or offset is negative.
+var ErrInvalidPagination = errors.New("invalid pagination")
+
 // Group is a forum permission group.
 type Group struct {
 	ID          int64
@@ -43,6 +46,131 @@ type AuditEntry struct {
 	CreatedAt time.Time
 }
 
+// UserProfile holds forum-specific profile fields for an auth user.
+type UserProfile struct {
+	UserID          string
+	AvatarKey       *string
+	AvatarUpdatedAt *time.Time
+	Bio             string
+	Location        string
+	Website         string
+	SignatureMD     string
+	LastActiveAt    *time.Time
+	PostCount       int64
+	TopicCount      int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+// UserSettings holds per-user forum preferences.
+type UserSettings struct {
+	UserID           string
+	Timezone         string
+	Theme            string
+	PostsPerPage     *int64
+	AutoSubscribeOwn bool
+	NotifyReply      bool
+	NotifyQuote      bool
+	NotifyMention    bool
+	NotifyPM         bool
+	UpdatedAt        time.Time
+}
+
+// Category is a top-level group of forums on the board index.
+type Category struct {
+	ID          int64
+	Title       string
+	Slug        string
+	Description string
+	Position    int64
+	// IsVisible is inserted as given by CreateCategory; false creates a hidden
+	// category. Services default new categories to visible.
+	IsVisible bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Forum is a container of topics within a category.
+type Forum struct {
+	ID               int64
+	CategoryID       int64
+	ParentForumID    *int64
+	Title            string
+	Slug             string
+	Description      string
+	Position         int64
+	IsArchived       bool
+	TopicCount       int64
+	PostCount        int64
+	LastTopicID      *int64
+	LastPostID       *int64
+	LastPostAt       *time.Time
+	LastPosterUserID *string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+// ForumPermission grants a permission on a forum to a group.
+type ForumPermission struct {
+	ForumID    int64
+	GroupID    int64
+	Permission string
+}
+
+// Topic is a thread within a forum.
+type Topic struct {
+	ID                int64
+	ForumID           int64
+	AuthorUserID      string
+	Title             string
+	Slug              string
+	IsPinned          bool
+	PinnedAt          *time.Time
+	IsLocked          bool
+	LockedAt          *time.Time
+	MergedIntoTopicID *int64
+	MovedFromForumID  *int64
+	ReplyCount        int64
+	ViewCount         int64
+	NextPostNumber    int64
+	LastPostID        *int64
+	LastPostAt        *time.Time
+	LastPosterUserID  *string
+	DeletedAt         *time.Time
+	DeletedBy         *string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
+// Post is a message inside a topic.
+type Post struct {
+	ID            int64
+	TopicID       int64
+	ForumID       int64
+	AuthorUserID  string
+	PostNumber    int64
+	BodyMD        string
+	BodyHTML      string
+	ReplyToPostID *int64
+	EditedAt      *time.Time
+	EditCount     int64
+	DeletedAt     *time.Time
+	DeletedBy     *string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+// PostRevision is a snapshot of a post body taken before an edit.
+type PostRevision struct {
+	ID           int64
+	PostID       int64
+	EditorUserID string
+	BodyMD       string
+	Title        *string
+	EditReason   string
+	CreatedAt    time.Time
+}
+
 // Store is the dialect-independent persistence interface. WithTx runs fn with a
 // Store bound to the same transaction; returning an error rolls back.
 type Store interface {
@@ -62,4 +190,36 @@ type Store interface {
 	ListUserGroups(ctx context.Context, userID string) ([]Group, error)
 
 	InsertAudit(ctx context.Context, entry AuditEntry) (AuditEntry, error)
+
+	EnsureUserProfile(ctx context.Context, userID string) (UserProfile, error)
+	GetUserProfile(ctx context.Context, userID string) (UserProfile, error)
+	EnsureUserSettings(ctx context.Context, userID string) (UserSettings, error)
+	GetUserSettings(ctx context.Context, userID string) (UserSettings, error)
+
+	CreateCategory(ctx context.Context, category Category) (Category, error)
+	GetCategoryByID(ctx context.Context, id int64) (Category, error)
+	GetCategoryBySlug(ctx context.Context, slug string) (Category, error)
+	ListCategories(ctx context.Context) ([]Category, error)
+
+	CreateForum(ctx context.Context, forum Forum) (Forum, error)
+	GetForumByID(ctx context.Context, id int64) (Forum, error)
+	GetForumByCategoryAndSlug(ctx context.Context, categoryID int64, slug string) (Forum, error)
+	ListForumsByCategory(ctx context.Context, categoryID int64) ([]Forum, error)
+	ListForums(ctx context.Context) ([]Forum, error)
+
+	EnsureForumPermission(ctx context.Context, forumID, groupID int64, permission string) error
+	HasForumPermission(ctx context.Context, forumID, groupID int64, permission string) (bool, error)
+	ListForumPermissions(ctx context.Context, forumID int64) ([]ForumPermission, error)
+
+	CreateTopic(ctx context.Context, topic Topic) (Topic, error)
+	GetTopicByID(ctx context.Context, id int64) (Topic, error)
+	GetTopicBySlug(ctx context.Context, forumID int64, slug string) (Topic, error)
+	ListTopicsByForum(ctx context.Context, forumID, limit, offset int64) ([]Topic, error)
+	CountTopicsByForum(ctx context.Context, forumID int64) (int64, error)
+
+	CreatePost(ctx context.Context, post Post) (Post, error)
+	GetPostByID(ctx context.Context, id int64) (Post, error)
+	ListPostsByTopic(ctx context.Context, topicID, limit, offset int64) ([]Post, error)
+	CountPostsByTopic(ctx context.Context, topicID int64) (int64, error)
+	InsertPostRevision(ctx context.Context, revision PostRevision) (PostRevision, error)
 }

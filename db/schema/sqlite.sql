@@ -42,3 +42,138 @@ CREATE TABLE audit_log (
 
 CREATE INDEX idx_audit_log_actor_user_id ON audit_log (actor_user_id);
 CREATE INDEX idx_audit_log_created_at ON audit_log (created_at);
+
+CREATE TABLE user_profiles (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    avatar_key TEXT,
+    avatar_updated_at TIMESTAMP,
+    bio TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    website TEXT NOT NULL DEFAULT '',
+    signature_md TEXT NOT NULL DEFAULT '',
+    last_active_at TIMESTAMP,
+    post_count INTEGER NOT NULL DEFAULT 0,
+    topic_count INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE user_settings (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    timezone TEXT NOT NULL DEFAULT 'UTC',
+    theme TEXT NOT NULL DEFAULT 'system',
+    posts_per_page INTEGER,
+    auto_subscribe_own INTEGER NOT NULL DEFAULT 1,
+    notify_reply INTEGER NOT NULL DEFAULT 1,
+    notify_quote INTEGER NOT NULL DEFAULT 1,
+    notify_mention INTEGER NOT NULL DEFAULT 1,
+    notify_pm INTEGER NOT NULL DEFAULT 1,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0,
+    is_visible INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+CREATE INDEX idx_categories_position ON categories (position, id);
+
+CREATE TABLE forums (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+    parent_forum_id INTEGER REFERENCES forums(id) ON DELETE RESTRICT,
+    title TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    topic_count INTEGER NOT NULL DEFAULT 0,
+    post_count INTEGER NOT NULL DEFAULT 0,
+    last_topic_id INTEGER,
+    last_post_id INTEGER,
+    last_post_at TIMESTAMP,
+    last_poster_user_id TEXT,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    UNIQUE (category_id, slug)
+);
+
+CREATE INDEX idx_forums_category_position ON forums (category_id, position, id);
+CREATE INDEX idx_forums_parent_forum_id ON forums (parent_forum_id);
+
+CREATE TABLE forum_permissions (
+    forum_id INTEGER NOT NULL REFERENCES forums(id) ON DELETE CASCADE,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    permission TEXT NOT NULL,
+    PRIMARY KEY (forum_id, group_id, permission)
+);
+
+CREATE INDEX idx_forum_permissions_group_id ON forum_permissions (group_id);
+
+CREATE TABLE topics (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    forum_id INTEGER NOT NULL REFERENCES forums(id) ON DELETE RESTRICT,
+    author_user_id TEXT NOT NULL REFERENCES users(id),
+    title TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    is_pinned INTEGER NOT NULL DEFAULT 0,
+    pinned_at TIMESTAMP,
+    is_locked INTEGER NOT NULL DEFAULT 0,
+    locked_at TIMESTAMP,
+    merged_into_topic_id INTEGER REFERENCES topics(id) ON DELETE SET NULL,
+    moved_from_forum_id INTEGER REFERENCES forums(id) ON DELETE SET NULL,
+    reply_count INTEGER NOT NULL DEFAULT 0,
+    view_count INTEGER NOT NULL DEFAULT 0,
+    next_post_number INTEGER NOT NULL DEFAULT 2,
+    last_post_id INTEGER,
+    last_post_at TIMESTAMP,
+    last_poster_user_id TEXT,
+    deleted_at TIMESTAMP,
+    deleted_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    UNIQUE (forum_id, slug)
+);
+
+CREATE INDEX idx_topics_forum_activity ON topics (forum_id, is_pinned DESC, COALESCE(last_post_at, created_at) DESC, id DESC);
+CREATE INDEX idx_topics_author_user_id ON topics (author_user_id);
+CREATE INDEX idx_topics_merged_into_topic_id ON topics (merged_into_topic_id);
+
+CREATE TABLE posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+    forum_id INTEGER NOT NULL REFERENCES forums(id) ON DELETE RESTRICT,
+    author_user_id TEXT NOT NULL REFERENCES users(id),
+    post_number INTEGER NOT NULL,
+    body_md TEXT NOT NULL,
+    body_html TEXT NOT NULL,
+    reply_to_post_id INTEGER REFERENCES posts(id) ON DELETE SET NULL,
+    edited_at TIMESTAMP,
+    edit_count INTEGER NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP,
+    deleted_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    UNIQUE (topic_id, post_number)
+);
+
+CREATE INDEX idx_posts_forum_id ON posts (forum_id);
+CREATE INDEX idx_posts_author_user_id ON posts (author_user_id);
+
+CREATE TABLE post_revisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+    editor_user_id TEXT NOT NULL REFERENCES users(id),
+    body_md TEXT NOT NULL,
+    title TEXT,
+    edit_reason TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL
+);
+
+CREATE INDEX idx_post_revisions_post_id ON post_revisions (post_id, created_at, id);

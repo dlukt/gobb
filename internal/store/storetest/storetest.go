@@ -228,4 +228,6 @@ func Run(t *testing.T, factory Factory) {
 			t.Fatalf("committed setting = %q, %v", value, err)
 		}
 	})
+
+	runBoard(t, factory)
 }

@@ -20,6 +20,42 @@ type AuditLog struct {
 	CreatedAt   time.Time
 }
 
+type Category struct {
+	ID          int64
+	Title       string
+	Slug        string
+	Description string
+	Position    int64
+	IsVisible   int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type Forum struct {
+	ID               int64
+	CategoryID       int64
+	ParentForumID    sql.NullInt64
+	Title            string
+	Slug             string
+	Description      string
+	Position         int64
+	IsArchived       int64
+	TopicCount       int64
+	PostCount        int64
+	LastTopicID      sql.NullInt64
+	LastPostID       sql.NullInt64
+	LastPostAt       sql.NullTime
+	LastPosterUserID sql.NullString
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type ForumPermission struct {
+	ForumID    int64
+	GroupID    int64
+	Permission string
+}
+
 type GlobalPermission struct {
 	GroupID    int64
 	Permission string
@@ -35,14 +71,93 @@ type Group struct {
 	UpdatedAt   time.Time
 }
 
+type Post struct {
+	ID            int64
+	TopicID       int64
+	ForumID       int64
+	AuthorUserID  string
+	PostNumber    int64
+	BodyMd        string
+	BodyHtml      string
+	ReplyToPostID sql.NullInt64
+	EditedAt      sql.NullTime
+	EditCount     int64
+	DeletedAt     sql.NullTime
+	DeletedBy     sql.NullString
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type PostRevision struct {
+	ID           int64
+	PostID       int64
+	EditorUserID string
+	BodyMd       string
+	Title        sql.NullString
+	EditReason   string
+	CreatedAt    time.Time
+}
+
 type SiteSetting struct {
 	Key       string
 	Value     string
 	UpdatedAt time.Time
 }
 
+type Topic struct {
+	ID                int64
+	ForumID           int64
+	AuthorUserID      string
+	Title             string
+	Slug              string
+	IsPinned          int64
+	PinnedAt          sql.NullTime
+	IsLocked          int64
+	LockedAt          sql.NullTime
+	MergedIntoTopicID sql.NullInt64
+	MovedFromForumID  sql.NullInt64
+	ReplyCount        int64
+	ViewCount         int64
+	NextPostNumber    int64
+	LastPostID        sql.NullInt64
+	LastPostAt        sql.NullTime
+	LastPosterUserID  sql.NullString
+	DeletedAt         sql.NullTime
+	DeletedBy         sql.NullString
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
 type UserGroup struct {
 	UserID    string
 	GroupID   int64
 	CreatedAt time.Time
+}
+
+type UserProfile struct {
+	UserID          string
+	AvatarKey       sql.NullString
+	AvatarUpdatedAt sql.NullTime
+	Bio             string
+	Location        string
+	Website         string
+	SignatureMd     string
+	LastActiveAt    sql.NullTime
+	PostCount       int64
+	TopicCount      int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type UserSetting struct {
+	UserID           string
+	Timezone         string
+	Theme            string
+	PostsPerPage     sql.NullInt64
+	AutoSubscribeOwn int64
+	NotifyReply      int64
+	NotifyQuote      int64
+	NotifyMention    int64
+	NotifyPm         int64
+	UpdatedAt        time.Time
 }

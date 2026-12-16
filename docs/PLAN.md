@@ -44,16 +44,13 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1
 - **Current milestone:** M2 — Read board
-- **Next task:** 2.1 — Board schema, migrations, sqlc, and stores
+- **Next task:** 2.2 — Permission resolution and guards
 - **Blocked:** none
-- **Working tree at last update:** M1 foundation complete and verified:
-  config/startup, dual-dialect DB connections + goose migrations, auth service
-  initialization, initial sqlc-generated system tables/stores, integration
-  harness, idempotent system seeding, auth adapter/cookies/CSRF/mailer/middleware,
-  `user_groups` membership storage, `server create-admin` CLI, base
-  layout/navigation/routes with flash messages, DB-ping readiness, custom error
-  pages, scaffolded section routes, finalized §13 defaults, and updated README
-  setup/database documentation. Ready to start M2 task 2.1.
+- **Working tree at last update:** M2 task 2.1 complete and verified: forum
+  board tables/migrations (`user_profiles`, `user_settings`, `categories`,
+  `forums`, `forum_permissions`, `topics`, `posts`, `post_revisions`) on SQLite
+  and PostgreSQL, sqlc board queries, shared store read/permission methods, and
+  SQLite/PostgreSQL integration coverage. Ready to start M2 task 2.2.
 
 ## Acceptance/verification commands (reference)
 
@@ -271,7 +268,7 @@ pagination; render Markdown safely.
 
 ### Tasks
 
-- [ ] **2.1 Board schema, migrations, sqlc, and stores**
+- [x] **2.1 Board schema, migrations, sqlc, and stores**
   - Add forum-owned tables for board browsing: `user_profiles`/`user_settings`
     (minimal), `categories`, `forums`, `topics`, `posts`, `post_revisions`,
     `forum_permissions`, and related indexes/constraints from SPEC §8.
@@ -279,6 +276,16 @@ pagination; render Markdown safely.
     checks (category/forum lists, topic list with pinned/last-post ordering,
     topic + posts pagination, slug lookup).
   - Verify: integration tests on SQLite + Postgres; permission fixtures.
+  > Note: Added `00003_board.sql` migrations and schema snapshots for both
+  > dialects. Stores cover profile/settings ensure+get, category/forum/topic/post
+  > creation and ID/slug lookups, forum/category/forum-permission lists, topic
+  > pinned-then-last-post pagination and counts, non-deleted chronological post
+  > pagination and counts, post revisions, and forum permission ensure/has/list.
+  > `ListForums` orders by category position then forum position. Shared store
+  > integration suite exercises ordering, pagination, soft-delete/merge
+  > exclusion, slug lookups, uniqueness errors, and guest/registered permission
+  > fixtures. Verified on SQLite and local PostgreSQL 18.7 (baseline remains
+  > PostgreSQL 19+).
 
 - [ ] **2.2 Permission resolution and guards**
   - Implement effective forum permission resolution (union over viewer groups +
@@ -669,3 +676,13 @@ known, what changed, verification run, next step.
   data, e2e smoke covers empty board shell and `create-admin`, `/healthz` is
   healthy, both database suites pass, and §13 defaults are documented. Next:
   M2 task 2.1.
+- **2026-12-16** — M2 task 2.1 complete. Added dual-dialect board migrations and
+  schema snapshots (`user_profiles`, `user_settings`, `categories`, `forums`,
+  `forum_permissions`, `topics`, `posts`, `post_revisions`) with indexes/
+  constraints; added sqlc board queries and shared store methods for profile/
+  settings defaults, category/forum/topic/post creation, ID/slug lookup,
+  pinned-then-last-post topic and chronological post pagination/counts,
+  post revisions, and forum permission checks; extended the shared store suite
+  with board/permission fixtures. Verification: `make fmt`, `make generate`,
+  `make sqlc`, `make test`, `make test-e2e`, and full Postgres-backed store/full
+  test run passed. Next: M2 task 2.2.

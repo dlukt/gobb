@@ -22,6 +22,42 @@ type AuditLog struct {
 	CreatedAt   time.Time
 }
 
+type Category struct {
+	ID          int64
+	Title       string
+	Slug        string
+	Description string
+	Position    int64
+	IsVisible   bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type Forum struct {
+	ID               int64
+	CategoryID       int64
+	ParentForumID    pgtype.Int8
+	Title            string
+	Slug             string
+	Description      string
+	Position         int64
+	IsArchived       bool
+	TopicCount       int64
+	PostCount        int64
+	LastTopicID      pgtype.Int8
+	LastPostID       pgtype.Int8
+	LastPostAt       pgtype.Timestamptz
+	LastPosterUserID pgtype.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type ForumPermission struct {
+	ForumID    int64
+	GroupID    int64
+	Permission string
+}
+
 type GlobalPermission struct {
 	GroupID    int64
 	Permission string
@@ -37,14 +73,93 @@ type Group struct {
 	UpdatedAt   time.Time
 }
 
+type Post struct {
+	ID            int64
+	TopicID       int64
+	ForumID       int64
+	AuthorUserID  uuid.UUID
+	PostNumber    int64
+	BodyMd        string
+	BodyHtml      string
+	ReplyToPostID pgtype.Int8
+	EditedAt      pgtype.Timestamptz
+	EditCount     int64
+	DeletedAt     pgtype.Timestamptz
+	DeletedBy     pgtype.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type PostRevision struct {
+	ID           int64
+	PostID       int64
+	EditorUserID uuid.UUID
+	BodyMd       string
+	Title        pgtype.Text
+	EditReason   string
+	CreatedAt    time.Time
+}
+
 type SiteSetting struct {
 	Key       string
 	Value     string
 	UpdatedAt time.Time
 }
 
+type Topic struct {
+	ID                int64
+	ForumID           int64
+	AuthorUserID      uuid.UUID
+	Title             string
+	Slug              string
+	IsPinned          bool
+	PinnedAt          pgtype.Timestamptz
+	IsLocked          bool
+	LockedAt          pgtype.Timestamptz
+	MergedIntoTopicID pgtype.Int8
+	MovedFromForumID  pgtype.Int8
+	ReplyCount        int64
+	ViewCount         int64
+	NextPostNumber    int64
+	LastPostID        pgtype.Int8
+	LastPostAt        pgtype.Timestamptz
+	LastPosterUserID  pgtype.UUID
+	DeletedAt         pgtype.Timestamptz
+	DeletedBy         pgtype.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
 type UserGroup struct {
 	UserID    uuid.UUID
 	GroupID   int64
 	CreatedAt time.Time
+}
+
+type UserProfile struct {
+	UserID          uuid.UUID
+	AvatarKey       pgtype.Text
+	AvatarUpdatedAt pgtype.Timestamptz
+	Bio             string
+	Location        string
+	Website         string
+	SignatureMd     string
+	LastActiveAt    pgtype.Timestamptz
+	PostCount       int64
+	TopicCount      int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type UserSetting struct {
+	UserID           uuid.UUID
+	Timezone         string
+	Theme            string
+	PostsPerPage     pgtype.Int4
+	AutoSubscribeOwn bool
+	NotifyReply      bool
+	NotifyQuote      bool
+	NotifyMention    bool
+	NotifyPm         bool
+	UpdatedAt        time.Time
 }
