@@ -11,10 +11,8 @@ import (
 
 	"github.com/deicod/auth/core"
 	appauth "github.com/dlukt/gobb/internal/auth"
-	"github.com/dlukt/gobb/internal/forum"
-	"github.com/dlukt/gobb/internal/seed"
 	"github.com/dlukt/gobb/internal/store"
-	sqlitestore "github.com/dlukt/gobb/internal/store/sqlite"
+	"github.com/dlukt/gobb/internal/testboard"
 	"github.com/dlukt/gobb/internal/testdb"
 )
 
@@ -36,215 +34,29 @@ const testBaseURL = "http://127.0.0.1:8080"
 
 func newBoardFixture(t *testing.T) *boardFixture {
 	t.Helper()
-	ctx := context.Background()
 	harness := testdb.NewSQLite(t)
-	st := sqlitestore.New(harness.DB.SQLite)
-	if err := seed.Apply(ctx, st); err != nil {
-		t.Fatalf("seed.Apply: %v", err)
-	}
-	if err := st.SetSetting(ctx, "pagination.topics_per_page", "2"); err != nil {
-		t.Fatalf("SetSetting topics_per_page: %v", err)
-	}
+	fixture := testboard.New(t, harness)
 	handler, err := NewHandler(Config{
 		BaseURL: testBaseURL,
-		Store:   st,
+		Store:   fixture.Store,
 		Logger:  discardTestLogger(),
 	})
 	if err != nil {
 		t.Fatalf("NewHandler: %v", err)
 	}
-	guests, err := st.GetGroupBySlug(ctx, "guests")
-	if err != nil {
-		t.Fatal(err)
-	}
-	registered, err := st.GetGroupBySlug(ctx, "registered")
-	if err != nil {
-		t.Fatal(err)
-	}
-	register := func(username string) string {
-		t.Helper()
-		result, err := harness.Auth.Register(ctx, core.RegisterCommand{
-			Email:    username + "@example.com",
-			Username: username,
-			Password: "TestPassword123!",
-		})
-		if err != nil {
-			t.Fatalf("Register(%q): %v", username, err)
-		}
-		if err := st.EnsureUserGroup(ctx, string(result.User.ID), registered.ID); err != nil {
-			t.Fatalf("EnsureUserGroup(%q): %v", username, err)
-		}
-		return string(result.User.ID)
-	}
-	fx := &boardFixture{
+	return &boardFixture{
 		t:          t,
 		harness:    harness,
-		store:      st,
+		store:      fixture.Store,
 		handler:    handler,
-		aliceID:    register("alice"),
-		bobID:      register("bob"),
-		categories: make(map[string]store.Category),
-		forums:     make(map[string]store.Forum),
-		topics:     make(map[string]store.Topic),
-		posts:      make(map[string]store.Post),
-		base:       time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+		aliceID:    fixture.Users["alice"].ID,
+		bobID:      fixture.Users["bob"].ID,
+		categories: fixture.Categories,
+		forums:     fixture.Forums,
+		topics:     fixture.Topics,
+		posts:      fixture.Posts,
+		base:       fixture.BaseTime,
 	}
-	createCategory := func(key, title, slug string, position int64, visible bool, description string) {
-		t.Helper()
-		category, err := st.CreateCategory(ctx, store.Category{
-			Title:       title,
-			Slug:        slug,
-			Description: description,
-			Position:    position,
-			IsVisible:   visible,
-		})
-		if err != nil {
-			t.Fatalf("CreateCategory(%q): %v", key, err)
-		}
-		fx.categories[key] = category
-	}
-	createCategory("general", "General", "general", 0, true, "General discussion")
-	createCategory("hidden", "Staff area", "staff-area", 1, false, "Hidden category")
-	createCategory("empty", "Empty category", "empty-category", 2, true, "No forums here")
-
-	createForum := func(key, title, slug string, categoryID, position int64, description string) {
-		t.Helper()
-		board, err := st.CreateForum(ctx, store.Forum{
-			CategoryID:  categoryID,
-			Title:       title,
-			Slug:        slug,
-			Description: description,
-			Position:    position,
-		})
-		if err != nil {
-			t.Fatalf("CreateForum(%q): %v", key, err)
-		}
-		fx.forums[key] = board
-	}
-	createForum("announcements", "Announcements", "announcements", fx.categories["general"].ID, 0, "News and updates")
-	createForum("general", "General discussion", "general-discussion", fx.categories["general"].ID, 1, "Talk about anything")
-	createForum("private", "Private lounge", "private-lounge", fx.categories["general"].ID, 2, "Members only")
-	createForum("empty", "Empty forum", "empty-forum", fx.categories["general"].ID, 3, "Nothing here yet")
-	createForum("hidden", "Secret forum", "secret-forum", fx.categories["hidden"].ID, 0, "Hidden from guests")
-
-	allow := func(forumKey string, groupID int64, permissions ...forum.Permission) {
-		t.Helper()
-		for _, permission := range permissions {
-			if err := st.EnsureForumPermission(ctx, fx.forums[forumKey].ID, groupID, string(permission)); err != nil {
-				t.Fatalf("EnsureForumPermission(%s, %s): %v", forumKey, permission, err)
-			}
-		}
-	}
-	allow("announcements", guests.ID, forum.PermissionView)
-	allow("announcements", registered.ID, forum.PermissionView)
-	allow("general", guests.ID, forum.PermissionView)
-	allow("general", registered.ID, forum.PermissionView, forum.PermissionPostTopic, forum.PermissionReply, forum.PermissionAttach)
-	allow("private", registered.ID, forum.PermissionView)
-	allow("empty", guests.ID, forum.PermissionView)
-	allow("empty", registered.ID, forum.PermissionView)
-	allow("hidden", guests.ID, forum.PermissionView)
-	allow("hidden", registered.ID, forum.PermissionView)
-
-	createTopic := func(key, forumKey, title, slug, authorID string, pinned bool, createdAt, lastPostAt time.Time, lastPosterID string, replies, views int64) (store.Topic, store.Post) {
-		t.Helper()
-		topicInput := store.Topic{
-			ForumID:          fx.forums[forumKey].ID,
-			AuthorUserID:     authorID,
-			Title:            title,
-			Slug:             slug,
-			IsPinned:         pinned,
-			ReplyCount:       replies,
-			ViewCount:        views,
-			LastPostAt:       &lastPostAt,
-			LastPosterUserID: &lastPosterID,
-			CreatedAt:        createdAt,
-			UpdatedAt:        lastPostAt,
-		}
-		if pinned {
-			pinnedAt := createdAt
-			topicInput.PinnedAt = &pinnedAt
-		}
-		topic, err := st.CreateTopic(ctx, topicInput)
-		if err != nil {
-			t.Fatalf("CreateTopic(%q): %v", key, err)
-		}
-		post, err := st.CreatePost(ctx, store.Post{
-			TopicID:      topic.ID,
-			ForumID:      fx.forums[forumKey].ID,
-			AuthorUserID: authorID,
-			PostNumber:   1,
-			BodyMD:       "Body for " + title,
-			BodyHTML:     "<p>Body for " + title + "</p>",
-			CreatedAt:    createdAt,
-			UpdatedAt:    lastPostAt,
-		})
-		if err != nil {
-			t.Fatalf("CreatePost(%q): %v", key, err)
-		}
-		fx.topics[key] = topic
-		fx.posts[key+"-1"] = post
-		return topic, post
-	}
-	createTopic("pinned", "general", "Pinned rules", "pinned-rules", fx.aliceID, true,
-		fx.base, fx.base.Add(time.Hour), fx.aliceID, 0, 2)
-	recentTopic, _ := createTopic("recent", "general", "Recent discussion", "recent-discussion", fx.aliceID, false,
-		fx.base.Add(10*time.Minute), fx.base.Add(3*time.Hour), fx.bobID, 2, 10)
-	recentReply, err := st.CreatePost(ctx, store.Post{
-		TopicID:      recentTopic.ID,
-		ForumID:      fx.forums["general"].ID,
-		AuthorUserID: fx.bobID,
-		PostNumber:   2,
-		BodyMD:       "Reply",
-		BodyHTML:     "<p>Reply</p>",
-		CreatedAt:    fx.base.Add(2 * time.Hour),
-		UpdatedAt:    fx.base.Add(3 * time.Hour),
-	})
-	if err != nil {
-		t.Fatalf("CreatePost recent reply: %v", err)
-	}
-	fx.posts["recent-2"] = recentReply
-	createTopic("middle", "general", "Middle topic", "middle-topic", fx.bobID, false,
-		fx.base.Add(20*time.Minute), fx.base.Add(2*time.Hour), fx.bobID, 0, 1)
-	createTopic("old", "general", "Old topic", "old-topic", fx.aliceID, false,
-		fx.base, fx.base.Add(10*time.Minute), fx.aliceID, 0, 0)
-	privateTopic, _ := createTopic("private", "private", "Private topic", "private-topic", fx.aliceID, false,
-		fx.base, fx.base.Add(30*time.Minute), fx.aliceID, 0, 1)
-	createTopic("hidden", "hidden", "Hidden topic", "hidden-topic", fx.aliceID, false,
-		fx.base, fx.base.Add(30*time.Minute), fx.aliceID, 0, 1)
-
-	updateForum := func(forumKey string, topicCount, postCount int64, lastTopicID, lastPostID *int64, lastPostAt *time.Time, lastPosterID *string) {
-		t.Helper()
-		var topicID, postID, at, poster any
-		if lastTopicID != nil {
-			topicID = *lastTopicID
-		}
-		if lastPostID != nil {
-			postID = *lastPostID
-		}
-		if lastPostAt != nil {
-			at = *lastPostAt
-		}
-		if lastPosterID != nil {
-			poster = *lastPosterID
-		}
-		if _, err := harness.DB.SQLite.ExecContext(ctx, `
-			UPDATE forums
-			SET topic_count = ?, post_count = ?, last_topic_id = ?, last_post_id = ?,
-			    last_post_at = ?, last_poster_user_id = ?
-			WHERE id = ?`,
-			topicCount, postCount, topicID, postID, at, poster, fx.forums[forumKey].ID,
-		); err != nil {
-			t.Fatalf("update forum %q stats: %v", forumKey, err)
-		}
-	}
-	lastAt := fx.base.Add(3 * time.Hour)
-	updateForum("general", 4, 6, &recentTopic.ID, &recentReply.ID, &lastAt, &fx.bobID)
-	privateAt := fx.base.Add(30 * time.Minute)
-	updateForum("private", 1, 1, &privateTopic.ID, nil, &privateAt, &fx.aliceID)
-	hiddenAt := fx.base.Add(30 * time.Minute)
-	hiddenID := fx.topics["hidden"].ID
-	updateForum("hidden", 1, 1, &hiddenID, nil, &hiddenAt, &fx.aliceID)
-	return fx
 }
 
 func (fx *boardFixture) viewerFor(userID, username string, role core.Role) *appauth.Viewer {
@@ -314,7 +126,7 @@ func TestBoardIndexVisibilityAndSummary(t *testing.T) {
 		`href="`+generalCategoryHref+`"`,
 		`href="`+generalForumHref+`"`,
 		"4 topics",
-		"6 posts",
+		"5 posts",
 		"Recent discussion",
 		`href="`+recentTopicHref+`"`,
 		"bob",

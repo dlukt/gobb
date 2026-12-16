@@ -111,6 +111,7 @@ Default site settings (site name/tagline, registration and verification toggles,
 | `internal/seed` | Idempotent system groups, permissions, settings, and default definitions |
 | `internal/store` | Dialect-independent store interfaces and SQLite/PostgreSQL implementations |
 | `internal/testdb` | Isolated SQLite/PostgreSQL test database harness |
+| `internal/testboard` | Deterministic seeded board content fixture for tests and development helpers (never used by production seeding) |
 | `db` | Embedded migrations plus sqlc schema and query source files |
 | `internal/http` | Routes, security headers, and asset serving |
 | `internal/views` | templ page, layout, partial, and email template sources |

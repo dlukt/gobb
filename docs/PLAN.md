@@ -42,16 +42,16 @@ cleanly if a session is lost. Keep it current as you go.
 
 ## Current position
 
-- **Completed milestones:** M0, M1
-- **Current milestone:** M2 — Read board
-- **Next task:** 2.6 — M2 verification and handoff
+- **Completed milestones:** M0, M1, M2
+- **Current milestone:** M3 — Write and identity
+- **Next task:** 3.1 — Account routes and forms
 - **Blocked:** none
-- **Working tree at last update:** M2 task 2.5 complete and verified: topic view
-  with chronological posts, author panels, pagination and user posts-per-page
-  overrides, post anchors, breadcrumbs, pinned/locked/edited indicators, and
-  canonical slug redirects; post permalinks redirect to the canonical topic page
-  and anchor; read-only author summary and visible-post-before queries added for
-  both dialects with handler/service/store tests. Ready to start M2 task 2.6.
+- **Working tree at last update:** M2 task 2.6 complete and M2 verified:
+  deterministic board content fixture added under `internal/testboard`
+  (SQLite/PostgreSQL covered), board HTTP tests now reuse it, seed regression
+  test confirms production seeding creates no board content, README layout
+  updated, and all M2 verification gates passed including PostgreSQL 19.0.
+  Ready to start M3 task 3.1.
 
 ## Acceptance/verification commands (reference)
 
@@ -265,7 +265,7 @@ pagination; render Markdown safely.
 
 **Milestone checkbox:**
 
-- [ ] M2 complete — all tasks checked and exit criteria verified
+- [x] M2 complete — all tasks checked and exit criteria verified
 
 ### Tasks
 
@@ -355,12 +355,21 @@ pagination; render Markdown safely.
   > can vary by viewer. Debounced `topics.view_count` increments are deferred to
   > task 3.5 alongside read-state tracking.
 
-- [ ] **2.6 M2 verification and handoff**
+- [x] **2.6 M2 verification and handoff**
   - Add fixtures/test helpers for seeded board content (test-only/dev helpers; no
     production board seeding).
   - Run `make fmt`, `make generate`, `make sqlc`, `make css`, `make test`,
     `make test-e2e`, Postgres store tests if available.
   - Update progress log and **Current position** to M3.
+  > Note: Added test-only `internal/testboard` with deterministic categories,
+  > forums, permissions, users/viewers, topics, posts, and consistent
+  > counters/last-post pointers; board HTTP tests now reuse it. Added SQLite and
+  > PostgreSQL fixture tests plus a seed regression test proving production
+  > seeding creates no categories/forums. No production board seeding added.
+  > Verification included `make fmt`, `make generate`, `make sqlc`,
+  > `make css`, `make test`, `make test-e2e`, `go vet ./...`, and full
+  > `TEST_POSTGRES_URL=... go test -count=1 ./...` on local PostgreSQL 18.7 and
+  > PostgreSQL 19.0.
 
 ### Exit criteria
 
@@ -775,3 +784,15 @@ known, what changed, verification run, next step.
   `make sqlc`, `make css`, `make test`, `make test-e2e`, `go vet ./...`, and
   PostgreSQL-backed `TEST_POSTGRES_URL=... go test ./...` all passed (local
   PostgreSQL 18.7; baseline remains 19+). Next: M2 task 2.6.
+- **2026-12-16** — M2 task 2.6 complete; M2 Read board complete. Added
+  `internal/testboard` deterministic seeded board fixture (users/viewers,
+  categories, forums, permissions, topics, posts, consistent counters and
+  last-post pointers) for tests/dev helpers only, with SQLite/Postgres fixture
+  tests; refactored HTTP board test setup to use the fixture and corrected its
+  general-forum post count expectation to match the five fixture posts. Added
+  seed regression coverage that production seeding creates no board content and
+  documented the fixture package in README. Verification: `make fmt`,
+  `make generate`, `make sqlc`, `make css`, `make test`, `make test-e2e`,
+  `go vet ./...`, and full `TEST_POSTGRES_URL=... go test -count=1 ./...` all
+  passed on SQLite, local PostgreSQL 18.7, and PostgreSQL 19.0; M2 exit criteria
+  verified. Next: M3 task 3.1.

@@ -143,6 +143,23 @@ func testSeed(t *testing.T, h *testdb.Harness) {
 		}
 	}
 
+	// Production seeding stays limited to system data; board content fixtures
+	// live in the test-only internal/testboard package.
+	categories, err := st.ListCategories(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(categories) != 0 {
+		t.Fatalf("seed created %d categories, want 0", len(categories))
+	}
+	forums, err := st.ListForums(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(forums) != 0 {
+		t.Fatalf("seed created %d forums, want 0", len(forums))
+	}
+
 	settings, err := st.ListSettings(ctx)
 	if err != nil {
 		t.Fatal(err)
