@@ -19,6 +19,80 @@ func TestSeedPostgres(t *testing.T) {
 	testSeed(t, testdb.NewPostgres(t))
 }
 
+// expectedDefaults pins the documented defaults from docs/SPEC.md §13.
+var expectedDefaults = map[string]string{
+	"site.name":                          "gobb",
+	"site.tagline":                       "",
+	"registration.enabled":               "true",
+	"verification.require_email":         "true",
+	"pagination.topics_per_page":         "30",
+	"pagination.posts_per_page":          "20",
+	"pagination.min_posts_per_page":      "5",
+	"pagination.max_posts_per_page":      "100",
+	"posting.flood_interval_seconds":     "30",
+	"posting.edit_window_minutes":        "60",
+	"rate_limit.register_per_hour":       "5",
+	"rate_limit.login_per_minute":        "10",
+	"rate_limit.password_reset_per_hour": "5",
+	"rate_limit.report_per_hour":         "5",
+	"rate_limit.pm_per_minute":           "10",
+	"rate_limit.search_per_minute":       "20",
+	"rate_limit.uploads_per_hour":        "30",
+	"uploads.max_attachment_bytes":       "10485760",
+	"uploads.max_attachments_per_post":   "5",
+	"uploads.avatar_max_bytes":           "2097152",
+	"uploads.avatar_max_dimension":       "256",
+	"profile.signature_max_length":       "500",
+	"locale.language":                    "en",
+	"locale.default_timezone":            "UTC",
+	"locale.date_format":                 "2006-01-02 15:04",
+	"search.min_query_length":            "3",
+	"search.max_query_length":            "200",
+	"search.results_per_page":            "20",
+	"search.excerpt_length":              "200",
+}
+
+var expectedRanks = []seed.Rank{
+	{Title: "New Member", MinPosts: 0},
+	{Title: "Junior Member", MinPosts: 25},
+	{Title: "Member", MinPosts: 100},
+	{Title: "Senior Member", MinPosts: 250},
+	{Title: "Veteran", MinPosts: 500},
+	{Title: "Legend", MinPosts: 1000},
+}
+
+func TestDefaultDefinitionsAreConsistent(t *testing.T) {
+	seen := make(map[string]bool, len(seed.DefaultSettings))
+	for _, setting := range seed.DefaultSettings {
+		if setting.Key == "" {
+			t.Fatal("default setting has empty key")
+		}
+		if seen[setting.Key] {
+			t.Fatalf("duplicate default setting key %q", setting.Key)
+		}
+		seen[setting.Key] = true
+		want, ok := expectedDefaults[setting.Key]
+		if !ok {
+			t.Fatalf("unexpected default setting %q = %q", setting.Key, setting.Value)
+		}
+		if setting.Value != want {
+			t.Fatalf("default setting %q = %q, want documented %q", setting.Key, setting.Value, want)
+		}
+	}
+	if len(seen) != len(expectedDefaults) {
+		t.Fatalf("default setting count = %d, want %d", len(seen), len(expectedDefaults))
+	}
+
+	if len(seed.DefaultRanks) != len(expectedRanks) {
+		t.Fatalf("default rank count = %d, want %d", len(seed.DefaultRanks), len(expectedRanks))
+	}
+	for i, rank := range seed.DefaultRanks {
+		if rank != expectedRanks[i] {
+			t.Fatalf("default rank[%d] = %+v, want documented %+v", i, rank, expectedRanks[i])
+		}
+	}
+}
+
 func testSeed(t *testing.T, h *testdb.Harness) {
 	t.Helper()
 	ctx := context.Background()
@@ -73,9 +147,12 @@ func testSeed(t *testing.T, h *testdb.Harness) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, setting := range seed.DefaultSettings {
-		if got, ok := settings[setting.Key]; !ok || got != setting.Value {
-			t.Fatalf("setting %q = %q (present=%v), want %q", setting.Key, got, ok, setting.Value)
+	if len(settings) != len(expectedDefaults) {
+		t.Fatalf("setting count = %d, want %d", len(settings), len(expectedDefaults))
+	}
+	for key, want := range expectedDefaults {
+		if got, ok := settings[key]; !ok || got != want {
+			t.Fatalf("setting %q = %q (present=%v), want %q", key, got, ok, want)
 		}
 	}
 

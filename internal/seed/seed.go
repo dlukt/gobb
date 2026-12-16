@@ -52,13 +52,67 @@ type Setting struct {
 }
 
 // DefaultSettings are inserted only when the key does not already exist.
+// Values and their meanings are documented in docs/SPEC.md §13.
 var DefaultSettings = []Setting{
 	{Key: "site.name", Value: "gobb"},
 	{Key: "site.tagline", Value: ""},
 	{Key: "registration.enabled", Value: "true"},
 	{Key: "verification.require_email", Value: "true"},
+
+	// Pagination (topics per page, and posts per page with user override bounds).
 	{Key: "pagination.topics_per_page", Value: "30"},
 	{Key: "pagination.posts_per_page", Value: "20"},
+	{Key: "pagination.min_posts_per_page", Value: "5"},
+	{Key: "pagination.max_posts_per_page", Value: "100"},
+
+	// Posting flood control and the own-post edit/delete window.
+	{Key: "posting.flood_interval_seconds", Value: "30"},
+	{Key: "posting.edit_window_minutes", Value: "60"},
+
+	// In-process rate limits (windows documented in docs/SPEC.md §13).
+	{Key: "rate_limit.register_per_hour", Value: "5"},
+	{Key: "rate_limit.login_per_minute", Value: "10"},
+	{Key: "rate_limit.password_reset_per_hour", Value: "5"},
+	{Key: "rate_limit.report_per_hour", Value: "5"},
+	{Key: "rate_limit.pm_per_minute", Value: "10"},
+	{Key: "rate_limit.search_per_minute", Value: "20"},
+	{Key: "rate_limit.uploads_per_hour", Value: "30"},
+
+	// Upload, avatar, and profile limits.
+	{Key: "uploads.max_attachment_bytes", Value: "10485760"},
+	{Key: "uploads.max_attachments_per_post", Value: "5"},
+	{Key: "uploads.avatar_max_bytes", Value: "2097152"},
+	{Key: "uploads.avatar_max_dimension", Value: "256"},
+	{Key: "profile.signature_max_length", Value: "500"},
+
+	// Locale and date display.
+	{Key: "locale.language", Value: "en"},
+	{Key: "locale.default_timezone", Value: "UTC"},
+	{Key: "locale.date_format", Value: "2006-01-02 15:04"},
+
+	// Search bounds and presentation.
+	{Key: "search.min_query_length", Value: "3"},
+	{Key: "search.max_query_length", Value: "200"},
+	{Key: "search.results_per_page", Value: "20"},
+	{Key: "search.excerpt_length", Value: "200"},
+}
+
+// Rank describes a default post-count rank.
+type Rank struct {
+	Title    string
+	MinPosts int
+}
+
+// DefaultRanks are the default titles and post-count thresholds, ordered from
+// lowest to highest. Administrators may edit them once ranks are implemented.
+// Consumed when rank seeding/CRUD is implemented in M4.
+var DefaultRanks = []Rank{
+	{Title: "New Member", MinPosts: 0},
+	{Title: "Junior Member", MinPosts: 25},
+	{Title: "Member", MinPosts: 100},
+	{Title: "Senior Member", MinPosts: 250},
+	{Title: "Veteran", MinPosts: 500},
+	{Title: "Legend", MinPosts: 1000},
 }
 
 // DefaultForumPermissions maps group slugs to the permissions granted when a

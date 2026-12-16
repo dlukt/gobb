@@ -44,15 +44,15 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0
 - **Current milestone:** M1 — Foundation
-- **Next task:** 1.8 — Defaults decision pass
+- **Next task:** 1.9 — Foundation exit verification and handoff
 - **Blocked:** none
 - **Working tree at last update:** config/startup, dual-dialect DB connections
   + goose migrations, auth service initialization, initial sqlc-generated sys
   tables/stores, integration harness, idempotent system seeding, auth
   adapter/cookies/CSRF/mailer/middleware, `user_groups` membership storage,
-  `server create-admin` CLI, and base layout/navigation/routes with flash
-  messages, DB-ping readiness, custom error pages, and scaffolded section routes
-  complete; defaults decision pass remains.
+  `server create-admin` CLI, base layout/navigation/routes with flash messages,
+  DB-ping readiness, custom error pages, scaffolded section routes, and finalized
+  §13 defaults complete; foundation exit verification remains.
 
 ## Acceptance/verification commands (reference)
 
@@ -226,13 +226,18 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
   > 403 from admin stubs. Canonical slug route segments are captured whole for
   > parsing by later feature handlers.
 
-- [ ] **1.8 Defaults decision pass**
+- [x] **1.8 Defaults decision pass**
   - Explore and finalize defaults listed in `docs/SPEC.md` §13 (pagination, ranks,
     flood/edit windows, upload/avatar/signature limits, locale/timezone, search
     limits).
   - Record chosen values in `docs/SPEC.md` and encode defaults in site settings/
     config seeds as appropriate.
   - Verify: `docs/SPEC.md` updated; defaults reflected in code/tests.
+  > Note: §13 is now finalized with documented defaults; most are seeded in
+  > `internal/seed.DefaultSettings`, including auth/upload rate limits to cover
+  > §10. Default rank titles/thresholds are exported as
+  > `internal/seed.DefaultRanks` for M4 rank seeding/CRUD. Seed tests pin the
+  > documented settings and pin documented rank titles/thresholds.
 
 - [ ] **1.9 Foundation exit verification and handoff**
   - Run `make fmt`, `make generate`, `make sqlc`, `make css`, `make test`,
@@ -641,3 +646,11 @@ known, what changed, verification run, next step.
   the e2e smoke test for the empty board shell and 404 page. Verification:
   `make fmt`, `make generate`, `make css`, `make test`, `make test-e2e` passed.
   Next: M1 task 1.8.
+- **2026-12-16** — M1 task 1.8 complete. Finalized `docs/SPEC.md` §13 defaults
+  for pagination bounds, default ranks, posting flood/edit windows, auth/
+  upload/report/PM/search rate limits, attachment/avatar/signature limits,
+  locale/timezone/date display, and search bounds/excerpts. Added all default
+  settings to `internal/seed.DefaultSettings` and exported
+  `internal/seed.DefaultRanks`; extended seed tests to pin documented values and
+  check rank/setting consistency. Verification: `make fmt`, `make generate`,
+  `make test`, `make test-e2e` passed. Next: M1 task 1.9.

@@ -1,7 +1,7 @@
 # gobb — Classic Forum Software Specification
 
 **Status:** Draft v0.1
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 **Stack:** Go, templ, Datastar, shadcn-templ, sqlc, pgx/v5, modernc SQLite, goose, `github.com/deicod/auth`
 
 ## 1. Vision and Scope
@@ -133,7 +133,7 @@ All moderation endpoints enforce forum permissions server-side.
 - Sessions are opaque tokens from the auth package, stored in an `HttpOnly`,
   `SameSite=Lax`, `Secure` (when `BASE_URL` is HTTPS) cookie. The database stores
   only the token hash.
-- Registration sends a verification email. `require_email_verification` defaults
+- Registration sends a verification email. `verification.require_email` defaults
   to `true`:
   - Unverified users can browse, manage account settings/profile fields,
     bookmarks/subscriptions, and resend verification.
@@ -790,17 +790,92 @@ alongside them in the same database.
 6. **Hardening:** rate limits, upload security, accessibility/responsive polish,
    browser/e2e coverage, Postgres CI, documentation.
 
-## 13. Defaults Exploration (Open)
+## 13. Defaults
 
-Concrete default values are to be explored and finalized before the relevant
-feature milestones (they do not block foundation work):
+These defaults are seeded into `site_settings` (or exported as defaults for
+features whose tables arrive in later milestones) and are configurable by
+administrators unless noted. Numeric settings are stored as decimal strings;
+booleans are stored as `true`/`false`. Earlier foundation defaults already
+seeded with the same mechanism include `site.name` (`gobb`), `site.tagline`
+(empty), `registration.enabled` (`true`), and `verification.require_email`
+(`true`).
 
-- Pagination defaults: topics per page, posts per page, user override bounds.
-- Default ranks: names and post-count thresholds.
-- Posting flood control, edit window, report/PM/search rate limits.
-- Attachment count/size limits, avatar dimensions/size, signature length.
-- Locale/formatting: English-only UI in v1, per-user timezone/date display.
-- Search limits: minimum query length, result page size, excerpt/highlighting.
+### Pagination
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `pagination.topics_per_page` | `30` | Topics per forum page. |
+| `pagination.posts_per_page` | `20` | Default topic posts per page. |
+| `pagination.min_posts_per_page` | `5` | Minimum authenticated user override. |
+| `pagination.max_posts_per_page` | `100` | Maximum authenticated user override. |
+
+### Ranks
+
+Default ranks are seeded/available in ascending post-count order; a user's rank
+is the highest threshold met. Administrators can edit them in M4.
+
+| Title | Minimum posts |
+| --- | --- |
+| New Member | 0 |
+| Junior Member | 25 |
+| Member | 100 |
+| Senior Member | 250 |
+| Veteran | 500 |
+| Legend | 1000 |
+
+### Posting and rate limits
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `posting.flood_interval_seconds` | `30` | Minimum seconds between a user's posts/topics. |
+| `posting.edit_window_minutes` | `60` | Own-post edit and PM message delete window; `0` means unlimited. Moderators can edit any post. |
+| `rate_limit.register_per_hour` | `5` | Registration attempts per client IP. |
+| `rate_limit.login_per_minute` | `10` | Login attempts per client IP. |
+| `rate_limit.password_reset_per_hour` | `5` | Forgot/reset requests per client IP. |
+| `rate_limit.report_per_hour` | `5` | Reports per user. |
+| `rate_limit.pm_per_minute` | `10` | New PM conversations/replies per user. |
+| `rate_limit.search_per_minute` | `20` | Searches per client. |
+| `rate_limit.uploads_per_hour` | `30` | Attachment/avatar uploads per user. |
+
+Limits apply per user when authenticated and per client IP otherwise; trusted
+proxies participate in client IP extraction.
+
+### Uploads, avatars, profiles
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `uploads.max_attachment_bytes` | `10485760` (10 MiB) | Per-file attachment cap; effective cap is `min(MAX_UPLOAD_BYTES, setting)`. |
+| `uploads.max_attachments_per_post` | `5` | Maximum attachments per post. |
+| `uploads.avatar_max_bytes` | `2097152` (2 MiB) | Avatar upload cap. |
+| `uploads.avatar_max_dimension` | `256` | Stored avatar bounding box in pixels (preserve aspect, no upscaling). |
+| `profile.signature_max_length` | `500` | Maximum signature length in characters of Markdown source. |
+
+Allowed attachment types remain JPEG, PNG, GIF, WebP, PDF, plain text, and ZIP;
+avatars accept JPEG, PNG, GIF, and WebP (content-sniffed and re-encoded).
+
+### Locale and formatting
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `locale.language` | `en` | UI language; v1 ships English only. |
+| `locale.default_timezone` | `UTC` | Default per-user timezone when unset. |
+| `locale.date_format` | `2006-01-02 15:04` | Go reference time layout for displayed timestamps. |
+
+Users may override timezone (IANA name), theme (`system|light|dark`), and posts
+per page within the bounds above.
+
+### Search
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `search.min_query_length` | `3` | Minimum trimmed query length. |
+| `search.max_query_length` | `200` | Maximum trimmed query length; longer input is rejected or bounded. |
+| `search.results_per_page` | `20` | Results per search page. |
+| `search.excerpt_length` | `200` | Target plain-text excerpt length in characters around the match. |
+
+Search default sort is relevance; recency is selectable. Excerpts are plain text
+from sanitized Markdown with matched terms highlighted using escaped HTML
+`<mark>` elements.
 
 ## 14. Future Work
 
