@@ -1,0 +1,18 @@
+package partials
+
+import "github.com/dlukt/gobb/internal/markdown"
+
+// Markdown renders authored Markdown through the sanitizing pipeline.
+templ Markdown(source string) {
+	<div class="markdown-body">
+		@templ.Raw(markdown.Render(source))
+	</div>
+}
+
+// MarkdownHTML renders cached sanitized HTML for a stored post body. The stored
+// value is re-sanitized defensively rather than trusted directly.
+templ MarkdownHTML(stored string) {
+	<div class="markdown-body">
+		@templ.Raw(markdown.Sanitize(stored))
+	</div>
+}

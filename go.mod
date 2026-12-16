@@ -20,6 +20,7 @@ require (
 	github.com/starfederation/datastar-go v1.2.2
 	github.com/wneessen/go-mail v0.8.2
 	github.com/yuin/goldmark v1.8.7
+	golang.org/x/net v0.65.0
 	golang.org/x/term v0.49.0
 	modernc.org/sqlite v1.64.0
 )
@@ -90,7 +91,6 @@ require (
 	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/exp v0.0.0-20261109185158-a52e3aef5920 // indirect
 	golang.org/x/mod v0.44.0 // indirect
-	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect

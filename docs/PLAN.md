@@ -44,13 +44,14 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1
 - **Current milestone:** M2 — Read board
-- **Next task:** 2.3 — Markdown renderer and sanitizer
+- **Next task:** 2.4 — Board index and category/forum pages
 - **Blocked:** none
-- **Working tree at last update:** M2 task 2.2 complete and verified: central
-  forum permission resolution and authorization helpers (`internal/forum`),
-  viewer-filtered category/forum/topic/post read services, HTTP lookup and
-  permission guards, and shared SQLite/PostgreSQL permission-matrix and
-  visibility tests. Ready to start M2 task 2.3.
+- **Working tree at last update:** M2 task 2.3 complete and verified:
+  `internal/markdown` GFM rendering with raw HTML disabled, strict
+  bluemonday allowlist, safe link/image handling, post-sanitization mention
+  resolver hook, and plain-text extraction; defensive Markdown view partials
+  and `.markdown-body` styles ready for topic view rendering. Ready to start M2
+  task 2.4.
 
 ## Acceptance/verification commands (reference)
 
@@ -303,12 +304,21 @@ pagination; render Markdown safely.
   > helpers for upcoming page handlers. Permission-matrix and read-filtering
   > tests run on SQLite and PostgreSQL.
 
-- [ ] **2.3 Markdown renderer and sanitizer**
+- [x] **2.3 Markdown renderer and sanitizer**
   - Implement `internal/markdown`: Goldmark GFM (raw HTML off) + strict
     sanitizer allowlist, safe link handling, mention-safe extension point,
     plain-text extraction for future search.
   - Render stored/sample post content safely in topic view.
   - Verify: XSS/HTML sanitization unit tests; allowed constructs render.
+  > Note: Goldmark table alignment uses `align` attributes rather than inline
+  > styles so the strict allowlist never needs `style`. External links get
+  > `rel="nofollow ugc noopener"` and `target="_blank"`; images allow
+  > http(s)/relative URLs only. Mentions link after sanitization through
+  > `WithMentionResolver` using the auth username rules and validated
+  > site-relative hrefs. `partials.Markdown` renders Markdown source and
+  > `partials.MarkdownHTML` defensively re-sanitizes cached `body_html`; the
+  > topic view route itself lands in task 2.5. Removed the now-redundant
+  > `tools.go` pin file after importing goldmark/bluemonday directly.
 
 - [ ] **2.4 Board index and category/forum pages**
   - Implement `/` board index showing visible categories/forums, counters, last
@@ -704,3 +714,15 @@ known, what changed, verification run, next step.
   SQLite and PostgreSQL, and HTTP lookup/permission guards for page handlers.
   Verification: `make fmt`, `make sqlc`, `make test`, `make test-e2e`, and full
   `TEST_POSTGRES_URL=... go test ./...` passed. Next: M2 task 2.3.
+- **2026-12-16** — M2 task 2.3 complete. Added `internal/markdown` with Goldmark
+  GFM (raw HTML disabled), strict bluemonday allowlist, external-link
+  `rel`/`target` handling, http(s)/relative image policy, post-sanitization
+  mention resolver extension point validated against auth username rules, and
+  plain-text extraction for future search. Added defensive
+  `partials.Markdown`/`partials.MarkdownHTML` components (re-sanitizing cached
+  `body_html`), `.markdown-body` styles, README layout entry, and unit tests for
+  allowed constructs, XSS payloads, stored HTML, mentions, and plain text;
+  removed redundant `tools.go` now that markdown libraries are imported
+  directly. Verification: `make fmt`, `make generate`, `make css` (no
+  generated diff), `make test`, `make test-e2e`, and `go vet ./...` passed.
+  Next: M2 task 2.4.

@@ -107,6 +107,7 @@ Default site settings (site name/tagline, registration and verification toggles,
 | `internal/auth` | External auth adapter: cookie sessions, CSRF, templ mailer, and viewer middleware |
 | `internal/admin` | Administrator bootstrap logic for the `create-admin` CLI |
 | `internal/forum` | Board authorization resolution and viewer-filtered read services |
+| `internal/markdown` | Goldmark GFM rendering, strict HTML sanitization, mention hooks, and plain-text extraction |
 | `internal/seed` | Idempotent system groups, permissions, settings, and default definitions |
 | `internal/store` | Dialect-independent store interfaces and SQLite/PostgreSQL implementations |
 | `internal/testdb` | Isolated SQLite/PostgreSQL test database harness |
