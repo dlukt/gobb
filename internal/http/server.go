@@ -18,6 +18,7 @@ import (
 	"github.com/dlukt/gobb/assets"
 	appauth "github.com/dlukt/gobb/internal/auth"
 	appconfig "github.com/dlukt/gobb/internal/config"
+	"github.com/dlukt/gobb/internal/forum"
 	"github.com/dlukt/gobb/internal/store"
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/pages"
@@ -53,6 +54,7 @@ type handler struct {
 	base   *url.URL
 	mux    *http.ServeMux
 	store  store.Store
+	forums *forum.Service
 	ping   func(context.Context) error
 	flash  *flashCodec
 	logger *slog.Logger
@@ -96,10 +98,15 @@ func newHandler(cfg Config) (*handler, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	var forums *forum.Service
+	if cfg.Store != nil {
+		forums = forum.NewService(cfg.Store)
+	}
 	h := &handler{
 		base:   base,
 		mux:    http.NewServeMux(),
 		store:  cfg.Store,
+		forums: forums,
 		ping:   cfg.Ping,
 		flash:  flash,
 		logger: logger,

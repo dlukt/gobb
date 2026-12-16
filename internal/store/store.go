@@ -210,6 +210,7 @@ type Store interface {
 	EnsureForumPermission(ctx context.Context, forumID, groupID int64, permission string) error
 	HasForumPermission(ctx context.Context, forumID, groupID int64, permission string) (bool, error)
 	ListForumPermissions(ctx context.Context, forumID int64) ([]ForumPermission, error)
+	ListForumPermissionsByGroup(ctx context.Context, groupID int64) ([]ForumPermission, error)
 
 	CreateTopic(ctx context.Context, topic Topic) (Topic, error)
 	GetTopicByID(ctx context.Context, id int64) (Topic, error)

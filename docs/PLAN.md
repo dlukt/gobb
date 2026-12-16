@@ -44,13 +44,13 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1
 - **Current milestone:** M2 — Read board
-- **Next task:** 2.2 — Permission resolution and guards
+- **Next task:** 2.3 — Markdown renderer and sanitizer
 - **Blocked:** none
-- **Working tree at last update:** M2 task 2.1 complete and verified: forum
-  board tables/migrations (`user_profiles`, `user_settings`, `categories`,
-  `forums`, `forum_permissions`, `topics`, `posts`, `post_revisions`) on SQLite
-  and PostgreSQL, sqlc board queries, shared store read/permission methods, and
-  SQLite/PostgreSQL integration coverage. Ready to start M2 task 2.2.
+- **Working tree at last update:** M2 task 2.2 complete and verified: central
+  forum permission resolution and authorization helpers (`internal/forum`),
+  viewer-filtered category/forum/topic/post read services, HTTP lookup and
+  permission guards, and shared SQLite/PostgreSQL permission-matrix and
+  visibility tests. Ready to start M2 task 2.3.
 
 ## Acceptance/verification commands (reference)
 
@@ -287,12 +287,21 @@ pagination; render Markdown safely.
   > fixtures. Verified on SQLite and local PostgreSQL 18.7 (baseline remains
   > PostgreSQL 19+).
 
-- [ ] **2.2 Permission resolution and guards**
+- [x] **2.2 Permission resolution and guards**
   - Implement effective forum permission resolution (union over viewer groups +
     Guests anonymous; admin bypass) and central authorization helpers.
   - Apply `view` filtering to category/forum/topic queries and handlers.
   - Verify: table-driven permission matrix tests (guest/registered/custom/
     moderator/admin, private forums).
+  > Note: Added `internal/forum` with a central `Authorizer` (union of viewer
+  > group permissions, Guests group for anonymous viewers, admin role bypass,
+  > hidden-category exclusion) and a `Service` whose category/forum/topic/post
+  > read methods hide inaccessible resources as `store.ErrNotFound`; deleted
+  > topic/post lookups are hidden from regular viewers and allowed for
+  > moderators/admins (moderator list placeholders remain M4). Added
+  > `ListForumPermissionsByGroup` store queries and HTTP lookup/permission guard
+  > helpers for upcoming page handlers. Permission-matrix and read-filtering
+  > tests run on SQLite and PostgreSQL.
 
 - [ ] **2.3 Markdown renderer and sanitizer**
   - Implement `internal/markdown`: Goldmark GFM (raw HTML off) + strict
@@ -686,3 +695,12 @@ known, what changed, verification run, next step.
   with board/permission fixtures. Verification: `make fmt`, `make generate`,
   `make sqlc`, `make test`, `make test-e2e`, and full Postgres-backed store/full
   test run passed. Next: M2 task 2.2.
+- **2026-12-16** — M2 task 2.2 complete. Added `internal/forum` central
+  authorization with effective forum permission resolution (union of viewer
+  groups, Guests group for anonymous visitors, admin role bypass) and
+  viewer-filtered category/forum/topic/post read services that hide inaccessible
+  and deleted content; added `ListForumPermissionsByGroup` store queries,
+  shared store tests, table-driven permission-matrix and visibility tests on
+  SQLite and PostgreSQL, and HTTP lookup/permission guards for page handlers.
+  Verification: `make fmt`, `make sqlc`, `make test`, `make test-e2e`, and full
+  `TEST_POSTGRES_URL=... go test ./...` passed. Next: M2 task 2.3.

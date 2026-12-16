@@ -240,6 +240,22 @@ func (s *Store) ListForumPermissions(ctx context.Context, forumID int64) ([]stor
 	return permissions, nil
 }
 
+func (s *Store) ListForumPermissionsByGroup(ctx context.Context, groupID int64) ([]store.ForumPermission, error) {
+	rows, err := s.q.ListForumPermissionsByGroup(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	permissions := make([]store.ForumPermission, 0, len(rows))
+	for _, row := range rows {
+		permissions = append(permissions, store.ForumPermission{
+			ForumID:    row.ForumID,
+			GroupID:    row.GroupID,
+			Permission: row.Permission,
+		})
+	}
+	return permissions, nil
+}
+
 func (s *Store) CreateTopic(ctx context.Context, topic store.Topic) (store.Topic, error) {
 	authorID, err := uuid.Parse(topic.AuthorUserID)
 	if err != nil {

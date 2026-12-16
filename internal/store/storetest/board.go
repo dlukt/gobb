@@ -317,6 +317,38 @@ func runBoard(t *testing.T, factory Factory) {
 		if len(privatePermissions) != 0 {
 			t.Fatalf("private forum permissions = %+v, want empty", privatePermissions)
 		}
+
+		guestPermissions, err := s.ListForumPermissionsByGroup(ctx, guests.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(guestPermissions) != 1 || guestPermissions[0] != (store.ForumPermission{
+			ForumID: publicForum.ID, GroupID: guests.ID, Permission: "view",
+		}) {
+			t.Fatalf("ListForumPermissionsByGroup guests = %+v", guestPermissions)
+		}
+		registeredPermissions, err := s.ListForumPermissionsByGroup(ctx, registered.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantRegistered := []store.ForumPermission{
+			{ForumID: publicForum.ID, GroupID: registered.ID, Permission: "attach"},
+			{ForumID: publicForum.ID, GroupID: registered.ID, Permission: "post_topic"},
+			{ForumID: publicForum.ID, GroupID: registered.ID, Permission: "reply"},
+			{ForumID: publicForum.ID, GroupID: registered.ID, Permission: "view"},
+		}
+		if len(registeredPermissions) != len(wantRegistered) {
+			t.Fatalf("ListForumPermissionsByGroup registered = %+v, want %+v", registeredPermissions, wantRegistered)
+		}
+		for i, want := range wantRegistered {
+			if registeredPermissions[i] != want {
+				t.Fatalf("ListForumPermissionsByGroup registered[%d] = %+v, want %+v", i, registeredPermissions[i], want)
+			}
+		}
+		emptyPermissions, err := s.ListForumPermissionsByGroup(ctx, 999999)
+		if err != nil || len(emptyPermissions) != 0 {
+			t.Fatalf("ListForumPermissionsByGroup unknown group = %+v, %v", emptyPermissions, err)
+		}
 	})
 
 	t.Run("topics_and_posts", func(t *testing.T) {

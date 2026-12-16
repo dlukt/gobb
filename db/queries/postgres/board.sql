@@ -99,6 +99,12 @@ FROM forum_permissions
 WHERE forum_id = $1
 ORDER BY group_id, permission;
 
+-- name: ListForumPermissionsByGroup :many
+SELECT forum_id, group_id, permission
+FROM forum_permissions
+WHERE group_id = $1
+ORDER BY forum_id, permission;
+
 -- name: CreateTopic :one
 INSERT INTO topics (
     forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,

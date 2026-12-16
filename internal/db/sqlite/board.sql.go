@@ -742,6 +742,36 @@ func (q *Queries) ListForumPermissions(ctx context.Context, forumID int64) ([]Fo
 	return items, nil
 }
 
+const listForumPermissionsByGroup = `-- name: ListForumPermissionsByGroup :many
+SELECT forum_id, group_id, permission
+FROM forum_permissions
+WHERE group_id = ?
+ORDER BY forum_id, permission
+`
+
+func (q *Queries) ListForumPermissionsByGroup(ctx context.Context, groupID int64) ([]ForumPermission, error) {
+	rows, err := q.db.QueryContext(ctx, listForumPermissionsByGroup, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ForumPermission
+	for rows.Next() {
+		var i ForumPermission
+		if err := rows.Scan(&i.ForumID, &i.GroupID, &i.Permission); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listForums = `-- name: ListForums :many
 SELECT forums.id, forums.category_id, forums.parent_forum_id, forums.title, forums.slug,
        forums.description, forums.position, forums.is_archived, forums.topic_count,
