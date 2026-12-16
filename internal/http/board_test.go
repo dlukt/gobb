@@ -421,6 +421,8 @@ func TestCanonicalSlugRedirects(t *testing.T) {
 	generalForum := fx.forums["general"]
 	privateForum := fx.forums["private"]
 	hiddenCategory := fx.categories["hidden"]
+	recentTopic := fx.topics["recent"]
+	privateTopic := fx.topics["private"]
 
 	cases := []struct {
 		name     string
@@ -433,11 +435,16 @@ func TestCanonicalSlugRedirects(t *testing.T) {
 		{"category_wrong_slug", nil, "/c/" + strconv.FormatInt(generalCategory.ID, 10) + "-wrong?x=1", http.StatusMovedPermanently, categoryHref(generalCategory) + "?x=1"},
 		{"forum_missing_slug", nil, "/f/" + strconv.FormatInt(generalForum.ID, 10) + "?page=2", http.StatusMovedPermanently, forumHref(generalForum) + "?page=2"},
 		{"forum_wrong_slug", nil, "/f/" + strconv.FormatInt(generalForum.ID, 10) + "-wrong?page=2", http.StatusMovedPermanently, forumHref(generalForum) + "?page=2"},
+		{"topic_missing_slug", nil, "/t/" + strconv.FormatInt(recentTopic.ID, 10), http.StatusMovedPermanently, topicHref(recentTopic)},
+		{"topic_wrong_slug", nil, "/t/" + strconv.FormatInt(recentTopic.ID, 10) + "-wrong?page=2", http.StatusMovedPermanently, topicHref(recentTopic) + "?page=2"},
+		{"hidden_topic_guest", nil, "/t/" + strconv.FormatInt(privateTopic.ID, 10) + "-wrong", http.StatusNotFound, ""},
+		{"hidden_topic_admin", fx.adminViewer(), "/t/" + strconv.FormatInt(privateTopic.ID, 10) + "-wrong", http.StatusMovedPermanently, topicHref(privateTopic)},
 		{"hidden_forum_guest", nil, "/f/" + strconv.FormatInt(privateForum.ID, 10) + "-wrong", http.StatusNotFound, ""},
 		{"hidden_forum_admin", fx.adminViewer(), "/f/" + strconv.FormatInt(privateForum.ID, 10) + "-wrong", http.StatusMovedPermanently, forumHref(privateForum)},
 		{"hidden_category_guest", nil, "/c/" + strconv.FormatInt(hiddenCategory.ID, 10) + "-wrong", http.StatusNotFound, ""},
 		{"canonical_category", nil, categoryHref(generalCategory), http.StatusOK, ""},
 		{"canonical_forum", nil, forumHref(generalForum), http.StatusOK, ""},
+		{"canonical_topic", nil, topicHref(recentTopic), http.StatusOK, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

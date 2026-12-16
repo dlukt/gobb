@@ -172,6 +172,14 @@ SELECT COUNT(*)
 FROM posts
 WHERE topic_id = $1 AND deleted_at IS NULL;
 
+-- name: CountVisiblePostsBefore :one
+SELECT COUNT(*)
+FROM posts
+WHERE topic_id = sqlc.arg(topic_id)::bigint
+  AND deleted_at IS NULL
+  AND (post_number < sqlc.arg(post_number)::bigint
+       OR (post_number = sqlc.arg(post_number)::bigint AND id < sqlc.arg(post_id)::bigint));
+
 -- name: InsertPostRevision :one
 INSERT INTO post_revisions (post_id, editor_user_id, body_md, title, edit_reason, created_at)
 VALUES ($1, $2, $3, $4, $5, $6)

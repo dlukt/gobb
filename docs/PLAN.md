@@ -44,14 +44,14 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1
 - **Current milestone:** M2 — Read board
-- **Next task:** 2.5 — Topic view and post permalinks
+- **Next task:** 2.6 — M2 verification and handoff
 - **Blocked:** none
-- **Working tree at last update:** M2 task 2.4 complete and verified: board
-  index, category pages, and forum topic lists with breadcrumbs, counters,
-  last-post summaries, pinned-then-recent ordering, pagination, canonical slug
-  redirects, hidden-content filtering, empty states, and a Chromium smoke test;
-  read-only username lookup queries added for both dialects. Ready to start M2
-  task 2.5.
+- **Working tree at last update:** M2 task 2.5 complete and verified: topic view
+  with chronological posts, author panels, pagination and user posts-per-page
+  overrides, post anchors, breadcrumbs, pinned/locked/edited indicators, and
+  canonical slug redirects; post permalinks redirect to the canonical topic page
+  and anchor; read-only author summary and visible-post-before queries added for
+  both dialects with handler/service/store tests. Ready to start M2 task 2.6.
 
 ## Acceptance/verification commands (reference)
 
@@ -335,7 +335,7 @@ pagination; render Markdown safely.
   > dispatches matched requests through `ServeMux.ServeHTTP` so `Request.PathValue`
   > works for `{idSlug}` handlers.
 
-- [ ] **2.5 Topic view and post permalinks**
+- [x] **2.5 Topic view and post permalinks**
   - Implement `/t/{id}-{slug}` topic view with chronological posts, author panel
     (avatar initials fallback, username, rank placeholder, post count, joined),
     pagination, post anchors, breadcrumbs, locked/pinned indicators.
@@ -343,6 +343,17 @@ pagination; render Markdown safely.
     canonical slug redirects for topics/forums/categories.
   - Verify: handler tests including permission denied, deleted/hidden content,
     pagination bounds, redirects.
+  > Note: Added read-only author summary and visible-posts-before queries for
+  > both dialects. Author rank labels are derived from the documented default
+  > thresholds as a placeholder until M4 rank CRUD; post count comes from
+  > `user_profiles` and joined date from the auth-owned `users` row. Topic
+  > pagination uses `pagination.posts_per_page` and clamps authenticated
+  > `user_settings.posts_per_page` overrides to the configured min/max bounds.
+  > Post permalinks resolve to the canonical topic page (accounting for
+  > non-deleted posts and clamping deleted-post targets to the visible page
+  > range) plus `#post-{id}` with a non-cacheable 302 redirect because page size
+  > can vary by viewer. Debounced `topics.view_count` increments are deferred to
+  > task 3.5 alongside read-state tracking.
 
 - [ ] **2.6 M2 verification and handoff**
   - Add fixtures/test helpers for seeded board content (test-only/dev helpers; no
@@ -408,8 +419,9 @@ gating, read tracking, and profiles.
   - Verify: transaction tests for edit/delete/revision/counters; handler tests.
 
 - [ ] **3.5 Read/unread state**
-  - Implement `topic_reads`/`forum_reads` updates on topic view, unread
-    indicators on board/forum lists, mark-forum-read, and mark-all-read actions.
+  - Implement `topic_reads`/`forum_reads` updates on topic view, debounced
+    `topics.view_count` increments, unread indicators on board/forum lists,
+    mark-forum-read, and mark-all-read actions.
   - Verify: store/service tests for unread logic and mark-read; handler tests.
 
 - [ ] **3.6 M3 verification and handoff**
@@ -747,3 +759,19 @@ known, what changed, verification run, next step.
   `make test-e2e`, `go vet ./...`, and PostgreSQL-backed
   `TEST_POSTGRES_URL=... go test` runs passed (local PostgreSQL 18.7; baseline
   remains 19+). Next: M2 task 2.5.
+- **2026-12-16** — M2 task 2.5 complete. Implemented `/t/{id}-{slug}` topic view
+  with chronological sanitized posts, author panels (initials avatar fallback,
+  username link, default-threshold rank placeholder, post count, joined date),
+  pagination with authenticated posts-per-page override clamping, post anchors,
+  breadcrumbs, and pinned/locked/edited indicators. Implemented `/p/{id}`
+  permalink redirects (non-cacheable 302 because page size is viewer-dependent)
+  to the canonical topic page containing the post plus its `#post-{id}` anchor,
+  clamped to the visible page range for deleted posts, and topic canonical slug
+  redirects preserving query strings. Added dual-dialect read-only author
+  summary and visible-posts-before queries, store/service/handler tests for
+  visibility, deleted/hidden content, pagination bounds, overrides,
+  sanitization, and redirects, plus template helper tests. Debounced view-count
+  increments are noted for task 3.5. Verification: `make fmt`, `make generate`,
+  `make sqlc`, `make css`, `make test`, `make test-e2e`, `go vet ./...`, and
+  PostgreSQL-backed `TEST_POSTGRES_URL=... go test ./...` all passed (local
+  PostgreSQL 18.7; baseline remains 19+). Next: M2 task 2.6.

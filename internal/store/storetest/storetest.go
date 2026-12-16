@@ -248,6 +248,22 @@ func Run(t *testing.T, factory Factory) {
 		if err != nil || len(empty) != 0 {
 			t.Fatalf("LookupUsernames(nil) = %+v, %v", empty, err)
 		}
+
+		summaries, err := s.LookupUserSummaries(ctx, []string{userID, userID, "", "not-a-user"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(summaries) != 1 {
+			t.Fatalf("LookupUserSummaries = %+v, want one summary", summaries)
+		}
+		summary, ok := summaries[userID]
+		if !ok || summary.ID != userID || summary.Username == "" || summary.JoinedAt.IsZero() || summary.PostCount != 0 {
+			t.Fatalf("LookupUserSummaries[%q] = %+v, ok=%t", userID, summary, ok)
+		}
+		emptySummaries, err := s.LookupUserSummaries(ctx, nil)
+		if err != nil || len(emptySummaries) != 0 {
+			t.Fatalf("LookupUserSummaries(nil) = %+v, %v", emptySummaries, err)
+		}
 	})
 
 	runBoard(t, factory)

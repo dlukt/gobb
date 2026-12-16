@@ -376,6 +376,14 @@ func (s *Store) CountPostsByTopic(ctx context.Context, topicID int64) (int64, er
 	return s.q.CountPostsByTopic(ctx, topicID)
 }
 
+func (s *Store) CountVisiblePostsBefore(ctx context.Context, topicID, postNumber, postID int64) (int64, error) {
+	return s.q.CountVisiblePostsBefore(ctx, dbgen.CountVisiblePostsBeforeParams{
+		TopicID:    topicID,
+		PostNumber: postNumber,
+		PostID:     postID,
+	})
+}
+
 func (s *Store) InsertPostRevision(ctx context.Context, revision store.PostRevision) (store.PostRevision, error) {
 	createdAt := revision.CreatedAt
 	if createdAt.IsZero() {

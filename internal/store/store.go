@@ -46,6 +46,14 @@ type AuditEntry struct {
 	CreatedAt time.Time
 }
 
+// UserSummary holds the public author details shown alongside posts.
+type UserSummary struct {
+	ID        string
+	Username  string
+	JoinedAt  time.Time
+	PostCount int64
+}
+
 // UserProfile holds forum-specific profile fields for an auth user.
 type UserProfile struct {
 	UserID          string
@@ -192,6 +200,9 @@ type Store interface {
 	// LookupUsernames returns usernames keyed by auth user ID for the requested
 	// IDs. Unknown or malformed IDs are omitted from the result.
 	LookupUsernames(ctx context.Context, userIDs []string) (map[string]string, error)
+	// LookupUserSummaries returns public author details keyed by auth user ID
+	// for the requested IDs. Unknown or malformed IDs are omitted.
+	LookupUserSummaries(ctx context.Context, userIDs []string) (map[string]UserSummary, error)
 
 	InsertAudit(ctx context.Context, entry AuditEntry) (AuditEntry, error)
 
@@ -226,5 +237,8 @@ type Store interface {
 	GetPostByID(ctx context.Context, id int64) (Post, error)
 	ListPostsByTopic(ctx context.Context, topicID, limit, offset int64) ([]Post, error)
 	CountPostsByTopic(ctx context.Context, topicID int64) (int64, error)
+	// CountVisiblePostsBefore counts non-deleted posts in the topic ordered
+	// before the post identified by postNumber and postID.
+	CountVisiblePostsBefore(ctx context.Context, topicID, postNumber, postID int64) (int64, error)
 	InsertPostRevision(ctx context.Context, revision PostRevision) (PostRevision, error)
 }

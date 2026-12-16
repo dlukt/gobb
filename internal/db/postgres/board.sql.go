@@ -39,6 +39,28 @@ func (q *Queries) CountTopicsByForum(ctx context.Context, forumID int64) (int64,
 	return count, err
 }
 
+const countVisiblePostsBefore = `-- name: CountVisiblePostsBefore :one
+SELECT COUNT(*)
+FROM posts
+WHERE topic_id = $1::bigint
+  AND deleted_at IS NULL
+  AND (post_number < $2::bigint
+       OR (post_number = $2::bigint AND id < $3::bigint))
+`
+
+type CountVisiblePostsBeforeParams struct {
+	TopicID    int64
+	PostNumber int64
+	PostID     int64
+}
+
+func (q *Queries) CountVisiblePostsBefore(ctx context.Context, arg CountVisiblePostsBeforeParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countVisiblePostsBefore, arg.TopicID, arg.PostNumber, arg.PostID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createCategory = `-- name: CreateCategory :one
 INSERT INTO categories (title, slug, description, position, is_visible, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)

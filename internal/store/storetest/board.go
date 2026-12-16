@@ -637,6 +637,28 @@ func runBoard(t *testing.T, factory Factory) {
 		if postCount != 3 {
 			t.Fatalf("CountPostsByTopic = %d, want 3", postCount)
 		}
+		beforeCases := []struct {
+			name       string
+			topicID    int64
+			postNumber int64
+			postID     int64
+			want       int64
+		}{
+			{"first", recentTopic.ID, post1.PostNumber, post1.ID, 0},
+			{"second", recentTopic.ID, post2.PostNumber, post2.ID, 1},
+			{"after_deleted", recentTopic.ID, post4.PostNumber, post4.ID, 2},
+			{"deleted_post_position", recentTopic.ID, deletedPost.PostNumber, deletedPost.ID, 2},
+			{"missing_topic", 999999, 1, 1, 0},
+		}
+		for _, tc := range beforeCases {
+			before, err := s.CountVisiblePostsBefore(ctx, tc.topicID, tc.postNumber, tc.postID)
+			if err != nil {
+				t.Fatalf("CountVisiblePostsBefore(%s): %v", tc.name, err)
+			}
+			if before != tc.want {
+				t.Fatalf("CountVisiblePostsBefore(%s) = %d, want %d", tc.name, before, tc.want)
+			}
+		}
 		if _, err := s.ListPostsByTopic(ctx, recentTopic.ID, -1, 0); !errors.Is(err, store.ErrInvalidPagination) {
 			t.Fatalf("ListPostsByTopic negative limit error = %v, want ErrInvalidPagination", err)
 		}

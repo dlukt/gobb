@@ -134,6 +134,8 @@ func (h *handler) registerRoutes() {
 	h.mux.HandleFunc("GET /{$}", h.home)
 	h.mux.HandleFunc("GET /c/{idSlug}", h.category)
 	h.mux.HandleFunc("GET /f/{idSlug}", h.forum)
+	h.mux.HandleFunc("GET /t/{idSlug}", h.topic)
+	h.mux.HandleFunc("GET /p/{id}", h.postPermalink)
 	h.mux.HandleFunc("GET /healthz", h.healthz)
 	h.mux.Handle("GET /assets/", staticHandler(assets.Files))
 	h.registerScaffoldRoutes()

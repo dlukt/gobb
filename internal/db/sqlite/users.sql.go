@@ -10,6 +10,61 @@ import (
 	"strings"
 )
 
+const listUserCardsByIDs = `-- name: ListUserCardsByIDs :many
+SELECT u.id,
+       u.username,
+       u.created_at AS joined_at,
+       COALESCE(p.post_count, 0) AS post_count
+FROM users u
+LEFT JOIN user_profiles p ON p.user_id = u.id
+WHERE u.id IN (/*SLICE:user_ids*/?)
+`
+
+type ListUserCardsByIDsRow struct {
+	ID        string
+	Username  string
+	JoinedAt  string
+	PostCount int64
+}
+
+func (q *Queries) ListUserCardsByIDs(ctx context.Context, userIds []string) ([]ListUserCardsByIDsRow, error) {
+	query := listUserCardsByIDs
+	var queryParams []interface{}
+	if len(userIds) > 0 {
+		for _, v := range userIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:user_ids*/?", strings.Repeat(",?", len(userIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:user_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUserCardsByIDsRow
+	for rows.Next() {
+		var i ListUserCardsByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.JoinedAt,
+			&i.PostCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsersByIDs = `-- name: ListUsersByIDs :many
 SELECT id, username
 FROM users

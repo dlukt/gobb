@@ -650,6 +650,90 @@ func testForumAuthorization(t *testing.T, h *testdb.Harness) {
 			t.Fatalf("guest GetPost(mismatched forum) = %v, want ErrNotFound", err)
 		}
 	})
+
+	t.Run("topic_view_and_permalinks", func(t *testing.T) {
+		userID := string(fx.viewers["registered"].User.ID)
+		pagedTopic, err := fx.store.CreateTopic(ctx, store.Topic{
+			ForumID:      fx.forums["public"].ID,
+			AuthorUserID: userID,
+			Title:        "Paged topic",
+			Slug:         "paged-topic",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var pagedPosts []store.Post
+		for i := int64(1); i <= 3; i++ {
+			post, err := fx.store.CreatePost(ctx, store.Post{
+				TopicID:      pagedTopic.ID,
+				ForumID:      fx.forums["public"].ID,
+				AuthorUserID: userID,
+				PostNumber:   i,
+				BodyMD:       "Paged body",
+				BodyHTML:     "<p>Paged body</p>",
+			})
+			if err != nil {
+				t.Fatalf("CreatePost paged %d: %v", i, err)
+			}
+			pagedPosts = append(pagedPosts, post)
+		}
+
+		page1, err := fx.service.GetTopicPage(ctx, fx.viewers["guest"], pagedTopic.ID, 1, 2)
+		if err != nil {
+			t.Fatalf("guest GetTopicPage page 1: %v", err)
+		}
+		if page1.Topic.ID != pagedTopic.ID || page1.Forum.ID != fx.forums["public"].ID ||
+			page1.Category.ID != fx.categories["general"].ID ||
+			page1.TotalPosts != 3 || page1.TotalPages != 2 || page1.Page != 1 || page1.PerPage != 2 {
+			t.Fatalf("guest GetTopicPage page 1 = %+v", page1)
+		}
+		if len(page1.Posts) != 2 || page1.Posts[0].Post.ID != pagedPosts[0].ID || page1.Posts[1].Post.ID != pagedPosts[1].ID {
+			t.Fatalf("guest GetTopicPage page 1 posts = %+v", page1.Posts)
+		}
+		for _, listing := range page1.Posts {
+			if listing.Author == nil || listing.Author.User.ID != userID ||
+				listing.Author.User.Username == "" || listing.Author.JoinedAt.IsZero() {
+				t.Fatalf("post author card = %+v", listing.Author)
+			}
+		}
+		page2, err := fx.service.GetTopicPage(ctx, fx.viewers["guest"], pagedTopic.ID, 2, 2)
+		if err != nil {
+			t.Fatalf("guest GetTopicPage page 2: %v", err)
+		}
+		if len(page2.Posts) != 1 || page2.Posts[0].Post.ID != pagedPosts[2].ID {
+			t.Fatalf("guest GetTopicPage page 2 posts = %+v", page2.Posts)
+		}
+		if _, err := fx.service.GetTopicPage(ctx, fx.viewers["guest"], pagedTopic.ID, 3, 2); !errors.Is(err, forum.ErrPageOutOfRange) {
+			t.Fatalf("out-of-range GetTopicPage error = %v, want ErrPageOutOfRange", err)
+		}
+		if _, err := fx.service.GetTopicPage(ctx, fx.viewers["guest"], pagedTopic.ID, 1, 0); !errors.Is(err, store.ErrInvalidPagination) {
+			t.Fatalf("invalid per-page GetTopicPage error = %v, want ErrInvalidPagination", err)
+		}
+		if _, err := fx.service.GetTopicPage(ctx, fx.viewers["guest"], fx.topics["private"].ID, 1, 2); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("guest hidden GetTopicPage error = %v, want ErrNotFound", err)
+		}
+
+		permalink, err := fx.service.GetPostPermalink(ctx, fx.viewers["guest"], pagedPosts[2].ID, 2)
+		if err != nil {
+			t.Fatalf("guest GetPostPermalink: %v", err)
+		}
+		if permalink.Post.ID != pagedPosts[2].ID || permalink.Topic.ID != pagedTopic.ID || permalink.Page != 2 {
+			t.Fatalf("guest GetPostPermalink = %+v", permalink)
+		}
+		firstPermalink, err := fx.service.GetPostPermalink(ctx, fx.viewers["guest"], pagedPosts[0].ID, 2)
+		if err != nil || firstPermalink.Page != 1 {
+			t.Fatalf("guest GetPostPermalink first = %+v, %v", firstPermalink, err)
+		}
+		if _, err := fx.service.GetPostPermalink(ctx, fx.viewers["guest"], fx.deletedPost.ID, 2); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("guest deleted GetPostPermalink error = %v, want ErrNotFound", err)
+		}
+		if _, err := fx.service.GetPostPermalink(ctx, fx.viewers["moderator"], fx.deletedPost.ID, 2); err != nil {
+			t.Fatalf("moderator deleted GetPostPermalink: %v", err)
+		}
+		if _, err := fx.service.GetPostPermalink(ctx, fx.viewers["guest"], fx.posts["private"].ID, 2); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("guest hidden GetPostPermalink error = %v, want ErrNotFound", err)
+		}
+	})
 }
 
 func ptrTime(v time.Time) *time.Time {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	dbgen "github.com/dlukt/gobb/internal/db/sqlite"
@@ -197,6 +198,31 @@ func (s *Store) LookupUsernames(ctx context.Context, userIDs []string) (map[stri
 		usernames[row.ID] = row.Username
 	}
 	return usernames, nil
+}
+
+func (s *Store) LookupUserSummaries(ctx context.Context, userIDs []string) (map[string]store.UserSummary, error) {
+	ids := uniqueNonEmptyStrings(userIDs)
+	summaries := make(map[string]store.UserSummary, len(ids))
+	if len(ids) == 0 {
+		return summaries, nil
+	}
+	rows, err := s.q.ListUserCardsByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		joinedAt, err := time.Parse(time.RFC3339Nano, row.JoinedAt)
+		if err != nil {
+			return nil, fmt.Errorf("parse joined_at for user %q: %w", row.ID, err)
+		}
+		summaries[row.ID] = store.UserSummary{
+			ID:        row.ID,
+			Username:  row.Username,
+			JoinedAt:  joinedAt.UTC(),
+			PostCount: row.PostCount,
+		}
+	}
+	return summaries, nil
 }
 
 func uniqueNonEmptyStrings(values []string) []string {

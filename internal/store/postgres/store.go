@@ -233,6 +233,43 @@ func (s *Store) LookupUsernames(ctx context.Context, userIDs []string) (map[stri
 	return usernames, nil
 }
 
+func (s *Store) LookupUserSummaries(ctx context.Context, userIDs []string) (map[string]store.UserSummary, error) {
+	seen := make(map[uuid.UUID]struct{}, len(userIDs))
+	ids := make([]uuid.UUID, 0, len(userIDs))
+	for _, raw := range userIDs {
+		if raw == "" {
+			continue
+		}
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	summaries := make(map[string]store.UserSummary, len(ids))
+	if len(ids) == 0 {
+		return summaries, nil
+	}
+	rows, err := s.q.ListUserCardsByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		id := row.ID.String()
+		summaries[id] = store.UserSummary{
+			ID:        id,
+			Username:  row.Username,
+			JoinedAt:  row.JoinedAt.UTC(),
+			PostCount: row.PostCount,
+		}
+	}
+	return summaries, nil
+}
+
 func convertGroup(group dbgen.Group) store.Group {
 	return store.Group{
 		ID:          group.ID,

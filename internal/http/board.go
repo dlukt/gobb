@@ -20,8 +20,11 @@ import (
 )
 
 const (
-	defaultTopicsPerPage int64 = 30
-	defaultDateFormat          = "2006-01-02 15:04"
+	defaultTopicsPerPage   int64 = 30
+	defaultPostsPerPage    int64 = 20
+	defaultMinPostsPerPage int64 = 5
+	defaultMaxPostsPerPage int64 = 100
+	defaultDateFormat            = "2006-01-02 15:04"
 )
 
 func (h *handler) home(w http.ResponseWriter, r *http.Request) {
@@ -218,21 +221,60 @@ func (h *handler) dateLayout(ctx context.Context) (string, error) {
 }
 
 func (h *handler) topicsPerPage(ctx context.Context) (int64, error) {
-	perPage := defaultTopicsPerPage
+	return h.positiveIntSetting(ctx, "pagination.topics_per_page", defaultTopicsPerPage)
+}
+
+func (h *handler) positiveIntSetting(ctx context.Context, key string, fallback int64) (int64, error) {
 	if h.store == nil {
-		return perPage, nil
+		return fallback, nil
 	}
-	raw, err := h.store.GetSetting(ctx, "pagination.topics_per_page")
+	raw, err := h.store.GetSetting(ctx, key)
 	switch {
 	case err == nil:
 		if n, parseErr := strconv.ParseInt(strings.TrimSpace(raw), 10, 64); parseErr == nil && n > 0 {
-			perPage = n
+			return n, nil
 		}
 	case errors.Is(err, store.ErrNotFound):
 	default:
 		return 0, err
 	}
-	return perPage, nil
+	return fallback, nil
+}
+
+func (h *handler) postsPerPage(ctx context.Context, viewer *appauth.Viewer) (int64, error) {
+	perPage, err := h.positiveIntSetting(ctx, "pagination.posts_per_page", defaultPostsPerPage)
+	if err != nil {
+		return 0, err
+	}
+	if h.store == nil || viewer == nil || !viewer.IsAuthenticated() {
+		return perPage, nil
+	}
+	settings, err := h.store.GetUserSettings(ctx, string(viewer.User.ID))
+	if errors.Is(err, store.ErrNotFound) {
+		return perPage, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if settings.PostsPerPage == nil || *settings.PostsPerPage <= 0 {
+		return perPage, nil
+	}
+	override := *settings.PostsPerPage
+	minPerPage, err := h.positiveIntSetting(ctx, "pagination.min_posts_per_page", defaultMinPostsPerPage)
+	if err != nil {
+		return 0, err
+	}
+	maxPerPage, err := h.positiveIntSetting(ctx, "pagination.max_posts_per_page", defaultMaxPostsPerPage)
+	if err != nil {
+		return 0, err
+	}
+	if override < minPerPage {
+		override = minPerPage
+	}
+	if maxPerPage >= minPerPage && override > maxPerPage {
+		override = maxPerPage
+	}
+	return override, nil
 }
 
 func parseIDSlug(segment string) (int64, string, bool) {
