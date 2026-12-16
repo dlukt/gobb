@@ -1,0 +1,327 @@
+package http
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/a-h/templ"
+	appauth "github.com/dlukt/gobb/internal/auth"
+	"github.com/dlukt/gobb/internal/forum"
+	"github.com/dlukt/gobb/internal/store"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/pages"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+const (
+	defaultTopicsPerPage int64 = 30
+	defaultDateFormat          = "2006-01-02 15:04"
+)
+
+func (h *handler) home(w http.ResponseWriter, r *http.Request) {
+	viewer := appauth.ViewerFromContext(r.Context())
+	var groups []forum.CategoryGroup
+	if h.forums != nil {
+		var err error
+		groups, err = h.forums.ListCategoryGroups(r.Context(), viewer)
+		if err != nil {
+			h.renderBoardError(w, r, err)
+			return
+		}
+	}
+	dateLayout, err := h.dateLayout(r.Context())
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
+	sections := make([]pages.CategorySection, 0, len(groups))
+	for _, group := range groups {
+		forums := make([]pages.ForumSummary, 0, len(group.Forums))
+		for _, listing := range group.Forums {
+			forums = append(forums, forumSummary(listing, dateLayout))
+		}
+		sections = append(sections, pages.CategorySection{
+			HeadingID:   fmt.Sprintf("category-%d", group.Category.ID),
+			Title:       group.Category.Title,
+			Href:        categoryHref(group.Category),
+			Description: group.Category.Description,
+			Forums:      forums,
+		})
+	}
+	h.renderPage(w, r, http.StatusOK, "", "", "/", func(page layouts.Page) templ.Component {
+		return pages.Home(pages.HomeData{
+			Page:        page,
+			Breadcrumbs: []partials.Breadcrumb{{Label: "Forums"}},
+			Categories:  sections,
+		})
+	})
+}
+
+func (h *handler) category(w http.ResponseWriter, r *http.Request) {
+	id, _, ok := parseIDSlug(r.PathValue("idSlug"))
+	if !ok {
+		h.renderStatus(w, r, http.StatusNotFound, "Page not found", "The page you requested could not be found.")
+		return
+	}
+	category, ok := h.requireVisibleCategory(w, r, id)
+	if !ok {
+		return
+	}
+	canonical := categoryHref(category)
+	if r.URL.Path != canonical {
+		redirectCanonical(w, r, canonical)
+		return
+	}
+	viewer := appauth.ViewerFromContext(r.Context())
+	group, err := h.forums.GetCategoryGroup(r.Context(), viewer, category.ID)
+	if err != nil {
+		h.renderLookupError(w, r, err)
+		return
+	}
+	dateLayout, err := h.dateLayout(r.Context())
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
+	forums := make([]pages.ForumSummary, 0, len(group.Forums))
+	for _, listing := range group.Forums {
+		forums = append(forums, forumSummary(listing, dateLayout))
+	}
+	breadcrumbs := []partials.Breadcrumb{
+		{Label: "Forums", Href: "/"},
+		{Label: group.Category.Title},
+	}
+	h.renderPage(w, r, http.StatusOK, group.Category.Title, group.Category.Description, canonical, func(page layouts.Page) templ.Component {
+		return pages.Category(pages.CategoryData{
+			Page:                page,
+			Breadcrumbs:         breadcrumbs,
+			CategoryTitle:       group.Category.Title,
+			CategoryDescription: group.Category.Description,
+			Forums:              forums,
+		})
+	})
+}
+
+func (h *handler) forum(w http.ResponseWriter, r *http.Request) {
+	id, _, ok := parseIDSlug(r.PathValue("idSlug"))
+	if !ok {
+		h.renderStatus(w, r, http.StatusNotFound, "Page not found", "The page you requested could not be found.")
+		return
+	}
+	board, ok := h.requireVisibleForum(w, r, id)
+	if !ok {
+		return
+	}
+	canonical := forumHref(board)
+	if r.URL.Path != canonical {
+		redirectCanonical(w, r, canonical)
+		return
+	}
+	pageNumber := parsePageNumber(r.URL.Query().Get("page"))
+	perPage, err := h.topicsPerPage(r.Context())
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
+	viewer := appauth.ViewerFromContext(r.Context())
+	result, err := h.forums.GetForumTopicsPage(r.Context(), viewer, board.ID, pageNumber, perPage)
+	if err != nil {
+		if errors.Is(err, forum.ErrPageOutOfRange) || errors.Is(err, store.ErrNotFound) {
+			h.renderStatus(w, r, http.StatusNotFound, "Page not found", "The page you requested could not be found.")
+			return
+		}
+		h.renderBoardError(w, r, err)
+		return
+	}
+	dateLayout, err := h.dateLayout(r.Context())
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
+	topics := make([]pages.TopicRow, 0, len(result.Topics))
+	for _, listing := range result.Topics {
+		row := pages.TopicRow{
+			Title:    listing.Topic.Title,
+			Href:     topicHref(listing.Topic),
+			IsPinned: listing.Topic.IsPinned,
+			IsLocked: listing.Topic.IsLocked,
+			Replies:  listing.Topic.ReplyCount,
+			Views:    listing.Topic.ViewCount,
+		}
+		if listing.Author != nil {
+			row.AuthorName = listing.Author.Username
+			row.AuthorHref = userHref(*listing.Author)
+		}
+		if listing.LastPoster != nil {
+			row.LastPosterName = listing.LastPoster.Username
+			row.LastPosterHref = userHref(*listing.LastPoster)
+		}
+		lastPostAt := listing.Topic.LastPostAt
+		if lastPostAt == nil {
+			created := listing.Topic.CreatedAt
+			lastPostAt = &created
+		}
+		row.LastPostTime = formatTime(lastPostAt, dateLayout)
+		topics = append(topics, row)
+	}
+	canonicalPath := canonical
+	if result.Page > 1 {
+		canonicalPath = fmt.Sprintf("%s?page=%d", canonical, result.Page)
+	}
+	breadcrumbs := []partials.Breadcrumb{
+		{Label: "Forums", Href: "/"},
+		{Label: result.Category.Title, Href: categoryHref(result.Category)},
+		{Label: result.Forum.Title},
+	}
+	pagination := paginationData(canonical, result.Page, result.TotalPages)
+	h.renderPage(w, r, http.StatusOK, result.Forum.Title, result.Forum.Description, canonicalPath, func(page layouts.Page) templ.Component {
+		return pages.Forum(pages.ForumData{
+			Page:             page,
+			Breadcrumbs:      breadcrumbs,
+			ForumTitle:       result.Forum.Title,
+			ForumDescription: result.Forum.Description,
+			TotalTopics:      result.TotalTopics,
+			Topics:           topics,
+			Pagination:       pagination,
+			HasTopics:        len(topics) > 0,
+		})
+	})
+}
+
+func (h *handler) renderBoardError(w http.ResponseWriter, r *http.Request, err error) {
+	h.logger.Error("load board page failed", "method", r.Method, "path", r.URL.Path, "error", err)
+	h.renderStatus(w, r, http.StatusInternalServerError, "Something went wrong", "An unexpected error occurred. Please try again.")
+}
+
+func (h *handler) dateLayout(ctx context.Context) (string, error) {
+	layout := defaultDateFormat
+	if h.store == nil {
+		return layout, nil
+	}
+	raw, err := h.store.GetSetting(ctx, "locale.date_format")
+	switch {
+	case err == nil:
+		if trimmed := strings.TrimSpace(raw); trimmed != "" {
+			layout = trimmed
+		}
+	case errors.Is(err, store.ErrNotFound):
+	default:
+		return "", err
+	}
+	return layout, nil
+}
+
+func (h *handler) topicsPerPage(ctx context.Context) (int64, error) {
+	perPage := defaultTopicsPerPage
+	if h.store == nil {
+		return perPage, nil
+	}
+	raw, err := h.store.GetSetting(ctx, "pagination.topics_per_page")
+	switch {
+	case err == nil:
+		if n, parseErr := strconv.ParseInt(strings.TrimSpace(raw), 10, 64); parseErr == nil && n > 0 {
+			perPage = n
+		}
+	case errors.Is(err, store.ErrNotFound):
+	default:
+		return 0, err
+	}
+	return perPage, nil
+}
+
+func parseIDSlug(segment string) (int64, string, bool) {
+	rawID, slug, _ := strings.Cut(segment, "-")
+	id, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, "", false
+	}
+	return id, slug, true
+}
+
+func parsePageNumber(raw string) int64 {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 1
+	}
+	page, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || page < 1 {
+		return 1
+	}
+	return page
+}
+
+func redirectCanonical(w http.ResponseWriter, r *http.Request, canonical string) {
+	if r.URL.RawQuery != "" {
+		canonical += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, canonical, http.StatusMovedPermanently)
+}
+
+func paginationData(base string, page, totalPages int64) partials.PaginationData {
+	data := partials.PaginationData{Page: page, TotalPages: totalPages}
+	if page > 1 {
+		data.PrevHref = pageHref(base, page-1)
+	}
+	if page < totalPages {
+		data.NextHref = pageHref(base, page+1)
+	}
+	return data
+}
+
+func pageHref(base string, page int64) string {
+	if page <= 1 {
+		return base
+	}
+	return fmt.Sprintf("%s?page=%d", base, page)
+}
+
+func forumSummary(listing forum.ForumListing, dateLayout string) pages.ForumSummary {
+	summary := pages.ForumSummary{
+		Title:       listing.Forum.Title,
+		Href:        forumHref(listing.Forum),
+		Description: listing.Forum.Description,
+		TopicCount:  listing.Forum.TopicCount,
+		PostCount:   listing.Forum.PostCount,
+		IsArchived:  listing.Forum.IsArchived,
+	}
+	if listing.LastPost != nil {
+		summary.HasLastPost = true
+		summary.LastTopicTitle = listing.LastPost.TopicTitle
+		summary.LastTopicHref = fmt.Sprintf("/t/%d-%s", listing.LastPost.TopicID, url.PathEscape(listing.LastPost.TopicSlug))
+		summary.LastPostTime = formatTime(listing.LastPost.At, dateLayout)
+		if listing.LastPost.Author != nil {
+			summary.LastPosterName = listing.LastPost.Author.Username
+			summary.LastPosterHref = userHref(*listing.LastPost.Author)
+		}
+	}
+	return summary
+}
+
+func formatTime(value *time.Time, layout string) string {
+	if value == nil {
+		return ""
+	}
+	return value.UTC().Format(layout)
+}
+
+func categoryHref(category store.Category) string {
+	return fmt.Sprintf("/c/%d-%s", category.ID, url.PathEscape(category.Slug))
+}
+
+func forumHref(board store.Forum) string {
+	return fmt.Sprintf("/f/%d-%s", board.ID, url.PathEscape(board.Slug))
+}
+
+func topicHref(topic store.Topic) string {
+	return fmt.Sprintf("/t/%d-%s", topic.ID, url.PathEscape(topic.Slug))
+}
+
+func userHref(user forum.UserSummary) string {
+	return fmt.Sprintf("/u/%s-%s", url.PathEscape(user.ID), url.PathEscape(user.Username))
+}

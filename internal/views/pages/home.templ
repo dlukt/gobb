@@ -3,25 +3,47 @@ package pages
 import (
 	"github.com/dlukt/gobb/components/card"
 	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
 )
 
-templ Home(data layouts.Page) {
-	@layouts.Base(data) {
-		<h1>{ data.SiteName }</h1>
-		if data.Tagline != "" {
-			<p class="mt-1 max-w-2xl text-muted-foreground">{ data.Tagline }</p>
+templ Home(data HomeData) {
+	@layouts.Base(data.Page) {
+		<h1>{ data.Page.SiteName }</h1>
+		if data.Page.Tagline != "" {
+			<p class="mt-1 max-w-2xl text-muted-foreground">{ data.Page.Tagline }</p>
 		}
+		@partials.Breadcrumbs(data.Breadcrumbs)
 		<section aria-labelledby="board-heading" class="mt-8">
 			<div class="mb-3">
 				<h2 id="board-heading" class="text-xl font-semibold tracking-tight">Forums</h2>
 				<p class="text-sm text-muted-foreground">Browse the community board.</p>
 			</div>
-			@card.Card() {
-				@card.Content(card.ContentProps{Class: "py-2"}) {
-					<div class="flex flex-col items-center justify-center gap-1 py-8 text-center">
-						<h3 class="text-base font-medium">No forums yet</h3>
-						<p class="max-w-md text-sm text-muted-foreground">The board is empty. An administrator can create categories and forums after signing in.</p>
-					</div>
+			if len(data.Categories) == 0 {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "py-2"}) {
+						<div class="flex flex-col items-center justify-center gap-1 py-8 text-center">
+							<h3 class="text-base font-medium">No forums yet</h3>
+							<p class="max-w-md text-sm text-muted-foreground">The board is empty. An administrator can create categories and forums after signing in.</p>
+						</div>
+					}
+				}
+			} else {
+				for _, category := range data.Categories {
+					<section aria-labelledby={ category.HeadingID } class="mb-8">
+						<div class="mb-2">
+							<h3 id={ category.HeadingID } class="text-lg font-semibold tracking-tight">
+								if category.Href != "" {
+									<a href={ templ.SafeURL(category.Href) } class="hover:underline">{ category.Title }</a>
+								} else {
+									{ category.Title }
+								}
+							</h3>
+							if category.Description != "" {
+								<p class="mt-0.5 text-sm text-muted-foreground">{ category.Description }</p>
+							}
+						</div>
+						@forumList(category.Forums)
+					</section>
 				}
 			}
 		</section>

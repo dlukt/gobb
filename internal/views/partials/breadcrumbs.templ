@@ -1,0 +1,22 @@
+package partials
+
+templ Breadcrumbs(items []Breadcrumb) {
+	<nav aria-label="Breadcrumb" class="mt-3 text-sm text-muted-foreground">
+		<ol class="flex flex-wrap items-center gap-1.5">
+			for i, item := range items {
+				if i > 0 {
+					<li aria-hidden="true" class="text-border">/</li>
+				}
+				<li class="min-w-0">
+					if item.Href != "" && i < len(items)-1 {
+						<a href={ templ.SafeURL(item.Href) } class="hover:text-foreground hover:underline">{ item.Label }</a>
+					} else if i == len(items)-1 {
+						<span aria-current="page" class="font-medium text-foreground">{ item.Label }</span>
+					} else {
+						<span>{ item.Label }</span>
+					}
+				</li>
+			}
+		</ol>
+	</nav>
+}

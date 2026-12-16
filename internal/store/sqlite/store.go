@@ -183,6 +183,38 @@ func (s *Store) InsertAudit(ctx context.Context, entry store.AuditEntry) (store.
 	return convertAudit(row), nil
 }
 
+func (s *Store) LookupUsernames(ctx context.Context, userIDs []string) (map[string]string, error) {
+	ids := uniqueNonEmptyStrings(userIDs)
+	usernames := make(map[string]string, len(ids))
+	if len(ids) == 0 {
+		return usernames, nil
+	}
+	rows, err := s.q.ListUsersByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		usernames[row.ID] = row.Username
+	}
+	return usernames, nil
+}
+
+func uniqueNonEmptyStrings(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	unique := make([]string, 0, len(values))
+	for _, value := range values {
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		unique = append(unique, value)
+	}
+	return unique
+}
+
 func convertGroup(group dbgen.Group) store.Group {
 	return store.Group{
 		ID:          group.ID,

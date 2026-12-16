@@ -1,0 +1,97 @@
+package pages
+
+import (
+	"strconv"
+
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ Forum(data ForumData) {
+	@layouts.Base(data.Page) {
+		<h1>{ data.ForumTitle }</h1>
+		if data.ForumDescription != "" {
+			<p class="mt-1 max-w-2xl text-muted-foreground">{ data.ForumDescription }</p>
+		}
+		@partials.Breadcrumbs(data.Breadcrumbs)
+		<section aria-labelledby="topics-heading" class="mt-8">
+			<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+				<h2 id="topics-heading" class="text-xl font-semibold tracking-tight">Topics</h2>
+				if data.HasTopics {
+					<p class="text-sm text-muted-foreground">{ topicCountLabel(data.TotalTopics) }</p>
+				}
+			</div>
+			if !data.HasTopics {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "py-2"}) {
+						<div class="flex flex-col items-center justify-center gap-1 py-8 text-center">
+							<h3 class="text-base font-medium">No topics yet</h3>
+							<p class="max-w-md text-sm text-muted-foreground">This forum has no topics yet.</p>
+						</div>
+					}
+				}
+			} else {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "p-0"}) {
+						<div class="overflow-x-auto">
+							<table class="w-full text-left text-sm">
+								<thead class="border-b border-border bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
+									<tr>
+										<th scope="col" class="px-4 py-2.5 font-medium">Topic</th>
+										<th scope="col" class="px-4 py-2.5 font-medium">Author</th>
+										<th scope="col" class="px-4 py-2.5 text-right font-medium">Replies</th>
+										<th scope="col" class="px-4 py-2.5 text-right font-medium">Views</th>
+										<th scope="col" class="px-4 py-2.5 font-medium">Last post</th>
+									</tr>
+								</thead>
+								<tbody class="divide-y divide-border">
+									for _, topic := range data.Topics {
+										<tr>
+											<td class="px-4 py-3 align-top">
+												<div class="flex flex-wrap items-center gap-1.5">
+													if topic.IsPinned {
+														<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">Pinned</span>
+													}
+													if topic.IsLocked {
+														<span class="rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-muted-foreground">Locked</span>
+													}
+													<a href={ templ.SafeURL(topic.Href) } class="font-medium hover:underline">{ topic.Title }</a>
+												</div>
+											</td>
+											<td class="px-4 py-3 align-top">
+												if topic.AuthorHref != "" {
+													<a href={ templ.SafeURL(topic.AuthorHref) } class="hover:underline">{ topic.AuthorName }</a>
+												} else {
+													{ topic.AuthorName }
+												}
+											</td>
+											<td class="px-4 py-3 text-right align-top tabular-nums">{ strconv.FormatInt(topic.Replies, 10) }</td>
+											<td class="px-4 py-3 text-right align-top tabular-nums">{ strconv.FormatInt(topic.Views, 10) }</td>
+											<td class="px-4 py-3 align-top">
+												if topic.LastPosterName != "" {
+													if topic.LastPosterHref != "" {
+														<a href={ templ.SafeURL(topic.LastPosterHref) } class="hover:underline">{ topic.LastPosterName }</a>
+													} else {
+														<span>{ topic.LastPosterName }</span>
+													}
+												}
+												if topic.LastPostTime != "" {
+													<div class="text-xs text-muted-foreground">{ topic.LastPostTime }</div>
+												}
+												if topic.LastPosterName == "" && topic.LastPostTime == "" {
+													<span class="text-muted-foreground">—</span>
+												}
+											</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					}
+				}
+				@partials.Pagination(data.Pagination)
+			}
+		</section>
+	}
+}

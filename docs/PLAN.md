@@ -44,14 +44,14 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1
 - **Current milestone:** M2 — Read board
-- **Next task:** 2.4 — Board index and category/forum pages
+- **Next task:** 2.5 — Topic view and post permalinks
 - **Blocked:** none
-- **Working tree at last update:** M2 task 2.3 complete and verified:
-  `internal/markdown` GFM rendering with raw HTML disabled, strict
-  bluemonday allowlist, safe link/image handling, post-sanitization mention
-  resolver hook, and plain-text extraction; defensive Markdown view partials
-  and `.markdown-body` styles ready for topic view rendering. Ready to start M2
-  task 2.4.
+- **Working tree at last update:** M2 task 2.4 complete and verified: board
+  index, category pages, and forum topic lists with breadcrumbs, counters,
+  last-post summaries, pinned-then-recent ordering, pagination, canonical slug
+  redirects, hidden-content filtering, empty states, and a Chromium smoke test;
+  read-only username lookup queries added for both dialects. Ready to start M2
+  task 2.5.
 
 ## Acceptance/verification commands (reference)
 
@@ -320,13 +320,20 @@ pagination; render Markdown safely.
   > topic view route itself lands in task 2.5. Removed the now-redundant
   > `tools.go` pin file after importing goldmark/bluemonday directly.
 
-- [ ] **2.4 Board index and category/forum pages**
+- [x] **2.4 Board index and category/forum pages**
   - Implement `/` board index showing visible categories/forums, counters, last
     post summary, breadcrumbs.
   - Implement category page and `/f/{id}-{slug}` forum topic list with pinned then
     recent ordering, columns (title, author, replies, views, last post),
     pagination (`?page=`), canonical slug redirect (301).
   - Verify: handler tests for visibility, pagination, empty states; browser smoke.
+  > Note: Added `LookupUsernames` store/sqlc read-only queries (auth-owned
+  > `users` table now mirrored in schema snapshots for codegen only) to render
+  > author/last-poster names. Canonical category/forum redirects preserve query
+  > strings and run only after visibility checks. Missing/invalid `?page=` values
+  > normalize to page 1; positive out-of-range pages return 404. The router now
+  > dispatches matched requests through `ServeMux.ServeHTTP` so `Request.PathValue`
+  > works for `{idSlug}` handlers.
 
 - [ ] **2.5 Topic view and post permalinks**
   - Implement `/t/{id}-{slug}` topic view with chronological posts, author panel
@@ -726,3 +733,17 @@ known, what changed, verification run, next step.
   directly. Verification: `make fmt`, `make generate`, `make css` (no
   generated diff), `make test`, `make test-e2e`, and `go vet ./...` passed.
   Next: M2 task 2.4.
+- **2026-12-16** — M2 task 2.4 complete. Implemented the `/` board index,
+  `/c/{id}-{slug}` category pages, and `/f/{id}-{slug}` forum topic lists with
+  visibility filtering, breadcrumbs, counters, last-post summaries, pinned-then
+  recent topic ordering, columns for author/replies/views/last post,
+  prev/next pagination, canonical slug 301 redirects preserving query strings,
+  and empty states. Added read-only `LookupUsernames` sqlc/store queries for
+  both dialects (with shared store coverage) and fixed router path-value
+  dispatch for `{idSlug}` handlers. Added handler tests for visibility,
+  redirects, pagination bounds, empty states, and HTML escaping plus a Chromium
+  browser smoke test covering board → forum → page 2 → category navigation.
+  Verification: `make fmt`, `make sqlc`, `make css`, `make test`,
+  `make test-e2e`, `go vet ./...`, and PostgreSQL-backed
+  `TEST_POSTGRES_URL=... go test` runs passed (local PostgreSQL 18.7; baseline
+  remains 19+). Next: M2 task 2.5.

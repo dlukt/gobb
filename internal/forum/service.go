@@ -80,7 +80,7 @@ func (s *Service) ListForums(ctx context.Context, viewer *auth.Viewer) ([]store.
 	if err != nil {
 		return nil, err
 	}
-	if viewer.IsAdmin() {
+	if len(forums) == 0 || viewer.IsAdmin() {
 		return forums, nil
 	}
 	visibility, err := s.access.ViewableForums(ctx, viewer)
@@ -105,7 +105,7 @@ func (s *Service) ListForumsByCategory(ctx context.Context, viewer *auth.Viewer,
 	if err != nil {
 		return nil, err
 	}
-	if viewer.IsAdmin() {
+	if len(forums) == 0 || viewer.IsAdmin() {
 		return forums, nil
 	}
 	visibility, err := s.access.ViewableForums(ctx, viewer)

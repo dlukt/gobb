@@ -130,6 +130,19 @@ type Topic struct {
 	UpdatedAt         time.Time
 }
 
+type User struct {
+	ID           uuid.UUID
+	Email        string
+	Username     string
+	PasswordHash string
+	Role         string
+	IsVerified   bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	VerifiedAt   pgtype.Timestamptz
+	LastLoginAt  pgtype.Timestamptz
+}
+
 type UserGroup struct {
 	UserID    uuid.UUID
 	GroupID   int64

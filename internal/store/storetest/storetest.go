@@ -229,5 +229,26 @@ func Run(t *testing.T, factory Factory) {
 		}
 	})
 
+	t.Run("username_lookup", func(t *testing.T) {
+		s, userID := factory(t)
+		usernames, err := s.LookupUsernames(ctx, []string{userID, userID, "", "not-a-user"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(usernames) != 1 {
+			t.Fatalf("LookupUsernames = %+v, want one username", usernames)
+		}
+		if usernames[userID] == "" {
+			t.Fatalf("LookupUsernames missing username for %q", userID)
+		}
+		if _, ok := usernames["not-a-user"]; ok {
+			t.Fatalf("LookupUsernames returned malformed ID entry: %+v", usernames)
+		}
+		empty, err := s.LookupUsernames(ctx, nil)
+		if err != nil || len(empty) != 0 {
+			t.Fatalf("LookupUsernames(nil) = %+v, %v", empty, err)
+		}
+	})
+
 	runBoard(t, factory)
 }

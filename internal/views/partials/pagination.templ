@@ -1,0 +1,25 @@
+package partials
+
+import "strconv"
+
+templ Pagination(data PaginationData) {
+	if data.TotalPages > 1 {
+		<nav aria-label="Pagination" class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+			<div>
+				if data.PrevHref != "" {
+					<a href={ templ.SafeURL(data.PrevHref) } rel="prev" class="inline-flex h-8 items-center rounded-lg border border-border bg-background px-2.5 font-medium hover:bg-muted">Previous</a>
+				} else {
+					<span aria-disabled="true" class="inline-flex h-8 items-center rounded-lg border border-border px-2.5 text-muted-foreground opacity-60">Previous</span>
+				}
+			</div>
+			<p class="text-muted-foreground">Page { strconv.FormatInt(data.Page, 10) } of { strconv.FormatInt(data.TotalPages, 10) }</p>
+			<div>
+				if data.NextHref != "" {
+					<a href={ templ.SafeURL(data.NextHref) } rel="next" class="inline-flex h-8 items-center rounded-lg border border-border bg-background px-2.5 font-medium hover:bg-muted">Next</a>
+				} else {
+					<span aria-disabled="true" class="inline-flex h-8 items-center rounded-lg border border-border px-2.5 text-muted-foreground opacity-60">Next</span>
+				}
+			</div>
+		</nav>
+	}
+}

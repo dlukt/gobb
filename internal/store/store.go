@@ -189,6 +189,10 @@ type Store interface {
 	EnsureUserGroup(ctx context.Context, userID string, groupID int64) error
 	ListUserGroups(ctx context.Context, userID string) ([]Group, error)
 
+	// LookupUsernames returns usernames keyed by auth user ID for the requested
+	// IDs. Unknown or malformed IDs are omitted from the result.
+	LookupUsernames(ctx context.Context, userIDs []string) (map[string]string, error)
+
 	InsertAudit(ctx context.Context, entry AuditEntry) (AuditEntry, error)
 
 	EnsureUserProfile(ctx context.Context, userID string) (UserProfile, error)

@@ -132,6 +132,8 @@ func ConfigFromEnv(getenv func(string) string) (Config, string, error) {
 
 func (h *handler) registerRoutes() {
 	h.mux.HandleFunc("GET /{$}", h.home)
+	h.mux.HandleFunc("GET /c/{idSlug}", h.category)
+	h.mux.HandleFunc("GET /f/{idSlug}", h.forum)
 	h.mux.HandleFunc("GET /healthz", h.healthz)
 	h.mux.Handle("GET /assets/", staticHandler(assets.Files))
 	h.registerScaffoldRoutes()
@@ -140,7 +142,9 @@ func (h *handler) registerRoutes() {
 func (h *handler) route(w http.ResponseWriter, r *http.Request) {
 	next, pattern := h.mux.Handler(r)
 	if pattern != "" {
-		next.ServeHTTP(w, r)
+		// ServeMux.ServeHTTP populates Request path values for patterns such as
+		// /f/{idSlug}; ServeMux.Handler does not mutate the request.
+		h.mux.ServeHTTP(w, r)
 		return
 	}
 	probe := &responseProbe{header: make(http.Header)}
@@ -177,12 +181,6 @@ func (p *responseProbe) Write(b []byte) (int, error) {
 		p.status = http.StatusOK
 	}
 	return p.body.Write(b)
-}
-
-func (h *handler) home(w http.ResponseWriter, r *http.Request) {
-	h.renderPage(w, r, http.StatusOK, "", "", "/", func(data layouts.Page) templ.Component {
-		return pages.Home(data)
-	})
 }
 
 func (h *handler) siteSettings(ctx context.Context) (name, tagline string, err error) {
@@ -310,6 +308,13 @@ func (h *handler) canonical(path string) string {
 	u := *h.base
 	if path == "" {
 		path = "/"
+	}
+	if ref, err := url.Parse(path); err == nil && strings.HasPrefix(path, "/") && ref.Host == "" && !ref.IsAbs() {
+		u.Path = ref.Path
+		u.RawPath = ref.RawPath
+		u.RawQuery = ref.RawQuery
+		u.Fragment = ""
+		return u.String()
 	}
 	u.Path = path
 	return u.String()

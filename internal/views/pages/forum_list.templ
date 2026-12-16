@@ -1,0 +1,57 @@
+package pages
+
+import "github.com/dlukt/gobb/components/card"
+
+templ forumList(forums []ForumSummary) {
+	@card.Card() {
+		@card.Content(card.ContentProps{Class: "p-0"}) {
+			<ul class="divide-y divide-border">
+				for _, forum := range forums {
+					<li class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between">
+						<div class="min-w-0 flex-1">
+							<div class="flex flex-wrap items-center gap-2">
+								<h4 class="text-base font-medium">
+									<a href={ templ.SafeURL(forum.Href) } class="hover:underline">{ forum.Title }</a>
+								</h4>
+								if forum.IsArchived {
+									<span class="rounded-md border border-border px-1.5 py-0.5 text-xs text-muted-foreground">Archived</span>
+								}
+							</div>
+							if forum.Description != "" {
+								<p class="mt-1 max-w-2xl text-sm text-muted-foreground">{ forum.Description }</p>
+							}
+							<p class="mt-2 text-xs text-muted-foreground">{ topicCountLabel(forum.TopicCount) } · { postCountLabel(forum.PostCount) }</p>
+						</div>
+						<div class="shrink-0 text-sm sm:max-w-xs sm:text-right">
+							if forum.HasLastPost {
+								<p class="text-xs text-muted-foreground">Last post</p>
+								<p class="mt-0.5">
+									<a href={ templ.SafeURL(forum.LastTopicHref) } class="font-medium hover:underline">{ forum.LastTopicTitle }</a>
+								</p>
+								if forum.LastPosterName != "" || forum.LastPostTime != "" {
+									<p class="mt-0.5 text-xs text-muted-foreground">
+										if forum.LastPosterName != "" {
+											if forum.LastPosterHref != "" {
+												<a href={ templ.SafeURL(forum.LastPosterHref) } class="hover:text-foreground hover:underline">{ forum.LastPosterName }</a>
+											} else {
+												<span>{ forum.LastPosterName }</span>
+											}
+										}
+										if forum.LastPosterName != "" && forum.LastPostTime != "" {
+											<span>· </span>
+										}
+										if forum.LastPostTime != "" {
+											<span>{ forum.LastPostTime }</span>
+										}
+									</p>
+								}
+							} else {
+								<p class="text-xs text-muted-foreground">No posts yet</p>
+							}
+						</div>
+					</li>
+				}
+			</ul>
+		}
+	}
+}

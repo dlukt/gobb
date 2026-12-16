@@ -33,6 +33,14 @@ func (s stubSettings) GetSetting(_ context.Context, key string) (string, error) 
 	return value, nil
 }
 
+func (stubSettings) ListCategories(context.Context) ([]store.Category, error) {
+	return nil, nil
+}
+
+func (stubSettings) ListForums(context.Context) ([]store.Forum, error) {
+	return nil, nil
+}
+
 func discardTestLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
@@ -350,8 +358,6 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	}
 	routeHandler := http.HandlerFunc(h.route)
 	for _, path := range []string{
-		"/c/1-general",
-		"/f/1-general",
 		"/t/1-hello",
 		"/p/42",
 		"/new-topic?forum=1",
@@ -380,6 +386,13 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), "Not implemented yet") {
 			t.Errorf("GET %s missing placeholder page", path)
+		}
+	}
+
+	for _, path := range []string{"/c/1-general", "/f/1-general"} {
+		rec := get(t, routeHandler, path)
+		if rec.Code != http.StatusInternalServerError {
+			t.Errorf("GET %s without store status = %d, want 500", path, rec.Code)
 		}
 	}
 

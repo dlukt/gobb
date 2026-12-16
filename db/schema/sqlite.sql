@@ -1,3 +1,18 @@
+-- Auth-owned table (managed by deicod/auth); defined here for read-only sqlc
+-- lookups of usernames on board pages.
+CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL,
+    is_verified INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    verified_at TEXT,
+    last_login_at TEXT
+);
+
 CREATE TABLE site_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,

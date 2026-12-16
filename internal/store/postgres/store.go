@@ -202,6 +202,37 @@ func (s *Store) InsertAudit(ctx context.Context, entry store.AuditEntry) (store.
 	return convertAudit(row), nil
 }
 
+func (s *Store) LookupUsernames(ctx context.Context, userIDs []string) (map[string]string, error) {
+	seen := make(map[uuid.UUID]struct{}, len(userIDs))
+	ids := make([]uuid.UUID, 0, len(userIDs))
+	for _, raw := range userIDs {
+		if raw == "" {
+			continue
+		}
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	usernames := make(map[string]string, len(ids))
+	if len(ids) == 0 {
+		return usernames, nil
+	}
+	rows, err := s.q.ListUsersByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		usernames[row.ID.String()] = row.Username
+	}
+	return usernames, nil
+}
+
 func convertGroup(group dbgen.Group) store.Group {
 	return store.Group{
 		ID:          group.ID,

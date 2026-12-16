@@ -128,6 +128,19 @@ type Topic struct {
 	UpdatedAt         time.Time
 }
 
+type User struct {
+	ID           string
+	Email        string
+	Username     string
+	PasswordHash string
+	Role         string
+	IsVerified   int64
+	CreatedAt    string
+	UpdatedAt    string
+	VerifiedAt   sql.NullString
+	LastLoginAt  sql.NullString
+}
+
 type UserGroup struct {
 	UserID    string
 	GroupID   int64
