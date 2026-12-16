@@ -42,17 +42,18 @@ cleanly if a session is lost. Keep it current as you go.
 
 ## Current position
 
-- **Completed milestones:** M0
-- **Current milestone:** M1 — Foundation
-- **Next task:** 1.9 — Foundation exit verification and handoff
+- **Completed milestones:** M0, M1
+- **Current milestone:** M2 — Read board
+- **Next task:** 2.1 — Board schema, migrations, sqlc, and stores
 - **Blocked:** none
-- **Working tree at last update:** config/startup, dual-dialect DB connections
-  + goose migrations, auth service initialization, initial sqlc-generated sys
-  tables/stores, integration harness, idempotent system seeding, auth
-  adapter/cookies/CSRF/mailer/middleware, `user_groups` membership storage,
-  `server create-admin` CLI, base layout/navigation/routes with flash messages,
-  DB-ping readiness, custom error pages, scaffolded section routes, and finalized
-  §13 defaults complete; foundation exit verification remains.
+- **Working tree at last update:** M1 foundation complete and verified:
+  config/startup, dual-dialect DB connections + goose migrations, auth service
+  initialization, initial sqlc-generated system tables/stores, integration
+  harness, idempotent system seeding, auth adapter/cookies/CSRF/mailer/middleware,
+  `user_groups` membership storage, `server create-admin` CLI, base
+  layout/navigation/routes with flash messages, DB-ping readiness, custom error
+  pages, scaffolded section routes, finalized §13 defaults, and updated README
+  setup/database documentation. Ready to start M2 task 2.1.
 
 ## Acceptance/verification commands (reference)
 
@@ -100,7 +101,7 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
 
 **Milestone checkbox:**
 
-- [ ] M1 complete — all tasks checked and exit criteria verified
+- [x] M1 complete — all tasks checked and exit criteria verified
 
 ### Tasks
 
@@ -239,11 +240,15 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
   > `internal/seed.DefaultRanks` for M4 rank seeding/CRUD. Seed tests pin the
   > documented settings and pin documented rank titles/thresholds.
 
-- [ ] **1.9 Foundation exit verification and handoff**
+- [x] **1.9 Foundation exit verification and handoff**
   - Run `make fmt`, `make generate`, `make sqlc`, `make css`, `make test`,
     `make test-e2e`, and Postgres store tests if available.
   - Ensure `README.md` documents setup/dev/test/config changes introduced in M1.
   - Append M1 summary to progress log and update **Current position** to M2.
+  > Note: README updated with the M1 foundation overview, system seeding and
+  > migration startup behavior, PostgreSQL test invocation, and project layout
+  > entries. Verification passed on SQLite and against local PostgreSQL 18.7
+  > (`TEST_POSTGRES_URL`); CI/production baseline remains PostgreSQL 19+.
 
 ### Exit criteria
 
@@ -654,3 +659,13 @@ known, what changed, verification run, next step.
   `internal/seed.DefaultRanks`; extended seed tests to pin documented values and
   check rank/setting consistency. Verification: `make fmt`, `make generate`,
   `make test`, `make test-e2e` passed. Next: M1 task 1.9.
+- **2026-12-16** — M1 task 1.9 complete; M1 Foundation complete. Ran full
+  verification: `make fmt`, `make generate`, `make sqlc`, `make css` (no
+  generated diff), `make test`, `make test-e2e`, and
+  `TEST_POSTGRES_URL=... go test ./...` all passed (PostgreSQL 18.7 locally;
+  baseline remains 19+). Extended README with foundation overview, migration/
+  seeding startup behavior, PostgreSQL test commands, and project layout
+  entries. Foundation exit criteria verified: fresh SQLite startup seeds system
+  data, e2e smoke covers empty board shell and `create-admin`, `/healthz` is
+  healthy, both database suites pass, and §13 defaults are documented. Next:
+  M2 task 2.1.

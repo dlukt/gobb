@@ -1,10 +1,21 @@
-# templ + Datastar starter
+# gobb
 
-A blank-slate Go starter with server-rendered templ views, locally served Datastar, and reusable shadcn-templ components. It starts with a single home page and a health endpoint. Go embeds the browser assets into one binary.
+gobb is a self-hosted, single-tenant community forum built with server-rendered templ views, progressive Datastar enhancements, reusable shadcn-templ components, sqlc, and SQLite/PostgreSQL storage. Go embeds the views, migrations, and browser assets into one binary.
+
+The M1 foundation includes validated environment configuration, dual-dialect database connections and migrations, idempotent system seeding, an auth adapter (cookie sessions, CSRF, templ mailer, viewer middleware), the `server create-admin` CLI, and a base layout with navigation, flash messages, readiness, and error pages.
 
 ## Quick start
 
 Install Go 1.27.5 or newer and Make. The templ, shadcn-templ, Air, and sqlc CLIs are pinned Go tools.
+
+Run the local server with the zero-config SQLite defaults:
+
+```sh
+make test
+make dev
+```
+
+Open [the home page](http://127.0.0.1:8080/) or check `/healthz` for `ok`.
 
 For a new project created from this template:
 
@@ -12,10 +23,6 @@ For a new project created from this template:
 make init
 make dev
 ```
-
-To try the starter without changing its module path, run `make test` and `make dev` instead.
-
-Open [the home page](http://127.0.0.1:8080/) or check `/healthz` for `ok`.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -88,7 +95,7 @@ The GitHub shorthand expands to `github.com/your-org/your-project`. The initiali
 
 The Make target then regenerates templ output, reconciles Go dependencies, runs the Go tests and production HTTP smoke test, and prints a Git diff summary. No Git remotes are changed and nothing is committed. If a build or test fails after the module path has been replaced, fix the error and rerun `make init` with the same module path to resume. A different module path is rejected after initialization.
 
-Set `homeTitle` in `internal/views/pages/home.templ` to your project name. Update the page content there and the document language in `internal/views/layouts/base.templ` as needed. Set `ADDR` and `BASE_URL` for your environment. Review your changes with `git diff` before committing.
+Default site settings (site name/tagline, registration and verification toggles, pagination, rate limits, upload/profile limits, locale, and search bounds) are seeded from `internal/seed/seed.go` and documented in `docs/SPEC.md` §13. Update the page content in `internal/views/pages/home.templ` and the document language in `internal/views/layouts/base.templ` as needed. Set `ADDR` and `BASE_URL` for your environment. Review your changes with `git diff` before committing.
 
 ## Project layout
 
@@ -99,7 +106,9 @@ Set `homeTitle` in `internal/views/pages/home.templ` to your project name. Updat
 | `internal/database` | SQLite/PostgreSQL connections and embedded goose migrations |
 | `internal/auth` | External auth adapter: cookie sessions, CSRF, templ mailer, and viewer middleware |
 | `internal/admin` | Administrator bootstrap logic for the `create-admin` CLI |
+| `internal/seed` | Idempotent system groups, permissions, settings, and default definitions |
 | `internal/store` | Dialect-independent store interfaces and SQLite/PostgreSQL implementations |
+| `internal/testdb` | Isolated SQLite/PostgreSQL test database harness |
 | `db` | Embedded migrations plus sqlc schema and query source files |
 | `internal/http` | Routes, security headers, and asset serving |
 | `internal/views` | templ page, layout, partial, and email template sources |
@@ -167,14 +176,18 @@ Browser regression tests run with `make test` when Chromium is available. Set `C
 
 ## Database and migrations
 
-SQLite is the zero-config default; PostgreSQL 19+ is supported as the production database. Forum migrations live in `db/migrations/{sqlite,postgres}` and are embedded into the binary; login/auth tables and migrations are owned and applied first by `github.com/deicod/auth`. sqlc definitions are in `sqlc.yaml`; run `make sqlc` after editing `db/schema` or `db/queries`.
+SQLite is the zero-config default; PostgreSQL 19+ is supported with `DATABASE_DRIVER=postgres` and a `postgres://` or `postgresql://` `DATABASE_URL`. On startup, login/auth tables and migrations are owned and applied first by `github.com/deicod/auth`, followed by embedded forum migrations from `db/migrations/{sqlite,postgres}` when `AUTO_MIGRATE=true`. Idempotent system seeding then creates the built-in groups, default global permissions, and default site settings, preserving existing admin-edited values. The `server create-admin` command follows the same migrate/seed path.
 
-Store integration tests always run against SQLite. To run the same suite against PostgreSQL, start a disposable database and set `TEST_POSTGRES_URL`:
+sqlc definitions are in `sqlc.yaml`; run `make sqlc` after editing `db/schema` or `db/queries`.
+
+Store integration tests always run against SQLite. To run the same suite against PostgreSQL, start a disposable database with the included `compose.yaml` service and set `TEST_POSTGRES_URL`:
 
 ```sh
 docker compose up -d postgres
-TEST_POSTGRES_URL='postgres://gobb:gobb@localhost:5432/gobb_test?sslmode=disable' go test ./internal/database ./internal/store/...
+TEST_POSTGRES_URL='postgres://gobb:gobb@localhost:5432/gobb_test?sslmode=disable' go test ./internal/database ./internal/store/... ./internal/seed ./internal/admin
 ```
+
+`TEST_POSTGRES_URL=... go test ./...` runs the full suite with the PostgreSQL-backed tests enabled as well.
 
 For automatic server restart, run `make dev-watch`. Air is pinned as a module tool, so no separate install is needed. Air rebuilds embedded assets and restarts the server. Refresh the browser after the restart.
 
