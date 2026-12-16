@@ -25,12 +25,21 @@ func New(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool, q: dbgen.New(pool)}
 }
 
+// NewTx wraps an existing pgx transaction. The resulting store supports queries
+// bound to that transaction and cannot start a nested transaction.
+func NewTx(tx pgx.Tx) *Store {
+	return &Store{q: dbgen.New(tx)}
+}
+
 func newWithQueries(pool *pgxpool.Pool, q *dbgen.Queries) *Store {
 	return &Store{pool: pool, q: q}
 }
 
 // WithTx runs fn with queries bound to a pgx transaction.
 func (s *Store) WithTx(ctx context.Context, fn func(tx store.Store) error) error {
+	if s.pool == nil {
+		return errors.New("cannot start nested transaction on transaction-bound Postgres store")
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -129,6 +138,34 @@ func (s *Store) ListGlobalPermissions(ctx context.Context, groupID int64) ([]str
 		return []string{}, nil
 	}
 	return permissions, nil
+}
+
+func (s *Store) EnsureUserGroup(ctx context.Context, userID string, groupID int64) error {
+	uid, err := uuid.Parse(userID)
+	if err != nil {
+		return err
+	}
+	return s.q.EnsureUserGroup(ctx, dbgen.EnsureUserGroupParams{
+		UserID:    uid,
+		GroupID:   groupID,
+		CreatedAt: time.Now().UTC(),
+	})
+}
+
+func (s *Store) ListUserGroups(ctx context.Context, userID string) ([]store.Group, error) {
+	uid, err := uuid.Parse(userID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListUserGroups(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	groups := make([]store.Group, 0, len(rows))
+	for _, row := range rows {
+		groups = append(groups, convertGroup(row))
+	}
+	return groups, nil
 }
 
 func (s *Store) InsertAudit(ctx context.Context, entry store.AuditEntry) (store.AuditEntry, error) {

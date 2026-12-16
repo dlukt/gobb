@@ -1,7 +1,7 @@
 # gobb — Implementation Plan
 
 **Status:** Active
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 **Spec:** [docs/SPEC.md](SPEC.md)
 
 This is the working checklist for implementing gobb. It exists so work can resume
@@ -44,13 +44,14 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0
 - **Current milestone:** M1 — Foundation
-- **Next task:** 1.6 — `create-admin` CLI
+- **Next task:** 1.7 — Base layout, navigation, and routes
 - **Blocked:** none
 - **Working tree at last update:** config/startup, dual-dialect DB connections
   + goose migrations, auth service initialization, initial sqlc-generated sys
-  tables/stores, integration harness, idempotent system seeding, and auth
-  adapter/cookies/CSRF/mailer/middleware complete; app still renders starter
-  page; `create-admin` CLI remains.
+  tables/stores, integration harness, idempotent system seeding, auth
+  adapter/cookies/CSRF/mailer/middleware, `user_groups` membership storage, and
+  `server create-admin` CLI complete; app still renders starter page; base
+  layout/navigation/routes remain.
 
 ## Acceptance/verification commands (reference)
 
@@ -187,7 +188,7 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
   > reserved for M4; the verification-required hook reads the seeded
   > `verification.require_email` setting in `cmd/server`.
 
-- [ ] **1.6 `create-admin` CLI**
+- [x] **1.6 `create-admin` CLI**
   - Add CLI command (e.g. `server create-admin`) with interactive username/email/
     password prompts (hidden password) and flags/env options for automation.
   - Uses auth service to create a verified account, promote to `admin`, ensure
@@ -195,6 +196,15 @@ migrations/seeding, auth adapter, admin CLI, and base UI/routing.
     duplicate email/username; mark email verified using the auth extension flow.
   - Verify: CLI integration tests for interactive/flag paths, duplicate failure,
     role+group+audit state.
+  > Note: Flags are `--username`, `--email`, `--password` with automation env
+  > fallbacks `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (env values are
+  > never used as flag usage defaults). Verification uses a capturing mail
+  > sender plus `VerifyEmail`; the temporary registration session is revoked.
+  > Added `user_groups` via migration `00002_user_groups` with store
+  > `EnsureUserGroup`/`ListUserGroups` operations. Role promotion, group
+  > membership, `admin.create` audit insertion, and session revocation run in
+  > one auth-bound SQL transaction; failures after registration remove the new
+  > account so the command can be retried.
 
 - [ ] **1.7 Base layout, navigation, and routes**
   - Add base templ layout/navigation shell using existing shadcn-templ components
@@ -596,3 +606,17 @@ known, what changed, verification run, next step.
   injection/bans/invalid sessions, logout revocation, and HTTP middleware/CSP
   preservation. Verification: `make fmt`, `make test`, `make test-e2e`, and
   `go vet ./...` passed. Next: M1 task 1.6.
+- **2026-12-16** — M1 task 1.6 complete. Added `server create-admin` with
+  interactive hidden-password prompts, `--username`/`--email`/`--password`
+  flags, and `ADMIN_USERNAME`/`ADMIN_EMAIL`/`ADMIN_PASSWORD` env fallbacks;
+  added `internal/admin` creator using a token-capturing mailer, `VerifyEmail`
+  verification flow, admin role promotion, Administrators membership, and an
+  `admin.create` audit entry in one auth-bound SQL transaction (with cleanup on
+  failure); added `user_groups` migration/schema/queries/store methods with
+  dual-dialect store tests; added CLI integration tests (flags, env, interactive
+  validation/reprompt, duplicates, usage/output redaction, failure rollback) and
+  an e2e production-binary `create-admin` smoke test; documented the CLI in
+  README.
+  Verification: `make fmt`, `make generate`, `make sqlc`, `make test`,
+  `make test-e2e` passed; admin/store/database/seed tests also passed against
+  local PostgreSQL via `TEST_POSTGRES_URL`. Next: M1 task 1.7.

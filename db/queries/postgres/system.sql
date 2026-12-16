@@ -43,6 +43,18 @@ FROM global_permissions
 WHERE group_id = $1
 ORDER BY permission;
 
+-- name: EnsureUserGroup :exec
+INSERT INTO user_groups (user_id, group_id, created_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (user_id, group_id) DO NOTHING;
+
+-- name: ListUserGroups :many
+SELECT g.id, g.name, g.slug, g.description, g.is_system, g.created_at, g.updated_at
+FROM user_groups ug
+JOIN groups g ON g.id = ug.group_id
+WHERE ug.user_id = $1
+ORDER BY g.id;
+
 -- name: InsertAudit :one
 INSERT INTO audit_log (
     actor_user_id, action, target_type, target_id, forum_id, metadata, created_at

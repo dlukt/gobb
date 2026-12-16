@@ -58,5 +58,8 @@ type Store interface {
 	EnsureGlobalPermission(ctx context.Context, groupID int64, permission string) error
 	ListGlobalPermissions(ctx context.Context, groupID int64) ([]string, error)
 
+	EnsureUserGroup(ctx context.Context, userID string, groupID int64) error
+	ListUserGroups(ctx context.Context, userID string) ([]Group, error)
+
 	InsertAudit(ctx context.Context, entry AuditEntry) (AuditEntry, error)
 }

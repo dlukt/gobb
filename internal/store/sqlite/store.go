@@ -22,12 +22,21 @@ func New(db *sql.DB) *Store {
 	return &Store{db: db, q: dbgen.New(db)}
 }
 
+// NewTx wraps an existing SQLite transaction. The resulting store supports
+// queries bound to that transaction and cannot start a nested transaction.
+func NewTx(tx *sql.Tx) *Store {
+	return &Store{q: dbgen.New(tx)}
+}
+
 func newWithQueries(db *sql.DB, q *dbgen.Queries) *Store {
 	return &Store{db: db, q: q}
 }
 
 // WithTx runs fn with queries bound to a SQLite transaction.
 func (s *Store) WithTx(ctx context.Context, fn func(tx store.Store) error) error {
+	if s.db == nil {
+		return errors.New("cannot start nested transaction on transaction-bound SQLite store")
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -122,6 +131,26 @@ func (s *Store) ListGlobalPermissions(ctx context.Context, groupID int64) ([]str
 		return []string{}, nil
 	}
 	return permissions, nil
+}
+
+func (s *Store) EnsureUserGroup(ctx context.Context, userID string, groupID int64) error {
+	return s.q.EnsureUserGroup(ctx, dbgen.EnsureUserGroupParams{
+		UserID:    userID,
+		GroupID:   groupID,
+		CreatedAt: time.Now().UTC(),
+	})
+}
+
+func (s *Store) ListUserGroups(ctx context.Context, userID string) ([]store.Group, error) {
+	rows, err := s.q.ListUserGroups(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	groups := make([]store.Group, 0, len(rows))
+	for _, row := range rows {
+		groups = append(groups, convertGroup(row))
+	}
+	return groups, nil
 }
 
 func (s *Store) InsertAudit(ctx context.Context, entry store.AuditEntry) (store.AuditEntry, error) {

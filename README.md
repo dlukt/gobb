@@ -38,6 +38,35 @@ make build
 ADDR=:8080 BASE_URL=https://example.com ./bin/server
 ```
 
+## Bootstrap the first administrator
+
+No administrator account is seeded automatically. Create one from the command
+line (the command applies pending migrations when `AUTO_MIGRATE` is enabled and
+always applies system seeds using the same `ADDR`/`DATABASE_*`/`DATA_DIR`
+configuration as the server):
+
+```sh
+./bin/server create-admin
+```
+
+The command prompts for username, email, and password with hidden password
+input and validates them with the same rules as registration. It creates a
+verified account, assigns the `admin` auth role and Administrators group
+membership, records an `admin.create` audit entry, and revokes the temporary
+registration session.
+
+For automation or headless environments, pass flags or environment variables
+(flags take precedence; environment variables avoid exposing the password in
+process listings):
+
+```sh
+ADMIN_USERNAME=admin ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD='choose-a-strong-password' ./bin/server create-admin
+./bin/server create-admin --username admin --email admin@example.com --password 'choose-a-strong-password'
+```
+
+Duplicate emails or usernames fail with a clear error and do not create a
+partial admin.
+
 ## Configure a new project
 
 Create a repository with GitHub’s **Use this template** button or clone this repository into a new project. From the root of a fresh Git checkout, initialize it with Make, Bash, Git and Go installed:
@@ -69,6 +98,7 @@ Set `homeTitle` in `internal/views/pages/home.templ` to your project name. Updat
 | `internal/config` | Environment configuration, validation, data directory preparation, and secret persistence |
 | `internal/database` | SQLite/PostgreSQL connections and embedded goose migrations |
 | `internal/auth` | External auth adapter: cookie sessions, CSRF, templ mailer, and viewer middleware |
+| `internal/admin` | Administrator bootstrap logic for the `create-admin` CLI |
 | `internal/store` | Dialect-independent store interfaces and SQLite/PostgreSQL implementations |
 | `db` | Embedded migrations plus sqlc schema and query source files |
 | `internal/http` | Routes, security headers, and asset serving |

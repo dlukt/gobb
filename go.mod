@@ -20,6 +20,7 @@ require (
 	github.com/starfederation/datastar-go v1.2.2
 	github.com/wneessen/go-mail v0.8.2
 	github.com/yuin/goldmark v1.8.7
+	golang.org/x/term v0.49.0
 	modernc.org/sqlite v1.64.0
 )
 

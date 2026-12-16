@@ -66,6 +66,23 @@ func (q *Queries) EnsureGroup(ctx context.Context, arg EnsureGroupParams) (Group
 	return i, err
 }
 
+const ensureUserGroup = `-- name: EnsureUserGroup :exec
+INSERT INTO user_groups (user_id, group_id, created_at)
+VALUES (?, ?, ?)
+ON CONFLICT (user_id, group_id) DO NOTHING
+`
+
+type EnsureUserGroupParams struct {
+	UserID    string
+	GroupID   int64
+	CreatedAt time.Time
+}
+
+func (q *Queries) EnsureUserGroup(ctx context.Context, arg EnsureUserGroupParams) error {
+	_, err := q.db.ExecContext(ctx, ensureUserGroup, arg.UserID, arg.GroupID, arg.CreatedAt)
+	return err
+}
+
 const getGroupBySlug = `-- name: GetGroupBySlug :one
 SELECT id, name, slug, description, is_system, created_at, updated_at
 FROM groups
@@ -230,6 +247,45 @@ func (q *Queries) ListSettings(ctx context.Context) ([]ListSettingsRow, error) {
 	for rows.Next() {
 		var i ListSettingsRow
 		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserGroups = `-- name: ListUserGroups :many
+SELECT g.id, g.name, g.slug, g.description, g.is_system, g.created_at, g.updated_at
+FROM user_groups ug
+JOIN groups g ON g.id = ug.group_id
+WHERE ug.user_id = ?
+ORDER BY g.id
+`
+
+func (q *Queries) ListUserGroups(ctx context.Context, userID string) ([]Group, error) {
+	rows, err := q.db.QueryContext(ctx, listUserGroups, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Group
+	for rows.Next() {
+		var i Group
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.Description,
+			&i.IsSystem,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -49,7 +49,7 @@ func TestOpenSQLitePragmas(t *testing.T) {
 
 func TestMigrateForumSQLite(t *testing.T) {
 	h := testdb.NewSQLite(t)
-	assertTables(t, h, "users", "site_settings", "groups", "global_permissions", "audit_log", "goose_db_version")
+	assertTables(t, h, "users", "site_settings", "groups", "global_permissions", "user_groups", "audit_log", "goose_db_version")
 	if err := h.DB.MigrateForum(context.Background()); err != nil {
 		t.Fatalf("second MigrateForum: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestMigrateForumSQLite(t *testing.T) {
 
 func TestMigrateForumPostgres(t *testing.T) {
 	h := testdb.NewPostgres(t)
-	assertTables(t, h, "users", "site_settings", "groups", "global_permissions", "audit_log", "goose_db_version")
+	assertTables(t, h, "users", "site_settings", "groups", "global_permissions", "user_groups", "audit_log", "goose_db_version")
 	if err := h.DB.MigrateForum(context.Background()); err != nil {
 		t.Fatalf("second MigrateForum: %v", err)
 	}

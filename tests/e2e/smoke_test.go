@@ -149,6 +149,48 @@ func TestProductionBinary(t *testing.T) {
 	}
 }
 
+func TestCreateAdminCommand(t *testing.T) {
+	bin := filepath.Join(moduleRoot(t), "bin", "server")
+	if _, err := os.Stat(bin); err != nil {
+		t.Fatalf("missing %s (run make build): %v", bin, err)
+	}
+	dataDir := t.TempDir()
+	if err := os.Chmod(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	run := func(email string, extraEnv ...string) (string, error) {
+		cmd := exec.Command(bin, "create-admin",
+			"--username=e2eadmin",
+			"--email="+email,
+			"--password=E2ePassword123!",
+		)
+		cmd.Env = append(os.Environ(), append(extraEnv,
+			"DATA_DIR="+dataDir,
+			"BASE_URL=https://example.com",
+			"LOG_LEVEL=error",
+		)...)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	output, err := run("e2e@example.com")
+	if err != nil {
+		t.Fatalf("create-admin failed: %v\n%s", err, output)
+	}
+	if !strings.Contains(output, `created administrator "e2eadmin" <e2e@example.com>`) {
+		t.Fatalf("create-admin output = %q", output)
+	}
+	if strings.Contains(output, "E2ePassword123!") {
+		t.Fatal("create-admin output leaked password")
+	}
+	duplicateOutput, err := run("e2e@example.com")
+	if err == nil {
+		t.Fatal("duplicate create-admin succeeded")
+	}
+	if !strings.Contains(duplicateOutput, "already registered") {
+		t.Fatalf("duplicate create-admin output = %q", duplicateOutput)
+	}
+}
+
 func waitForListen(t *testing.T, stdout io.Reader, stderr io.Reader) string {
 	t.Helper()
 	errCh := make(chan string, 1)

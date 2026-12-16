@@ -127,6 +127,41 @@ func Run(t *testing.T, factory Factory) {
 		}
 	})
 
+	t.Run("user_groups", func(t *testing.T) {
+		s, userID := factory(t)
+		if groups, err := s.ListUserGroups(ctx, userID); err != nil || len(groups) != 0 {
+			t.Fatalf("initial ListUserGroups = %v, %v", groups, err)
+		}
+		registered, err := s.EnsureGroup(ctx, store.GroupSeed{Name: "Registered", Slug: "registered", IsSystem: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		admins, err := s.EnsureGroup(ctx, store.GroupSeed{Name: "Administrators", Slug: "administrators", IsSystem: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.EnsureUserGroup(ctx, userID, admins.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.EnsureUserGroup(ctx, userID, admins.ID); err != nil {
+			t.Fatalf("second EnsureUserGroup: %v", err)
+		}
+		if err := s.EnsureUserGroup(ctx, userID, registered.ID); err != nil {
+			t.Fatal(err)
+		}
+		groups, err := s.ListUserGroups(ctx, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(groups) != 2 || groups[0].Slug != "registered" || groups[1].Slug != "administrators" {
+			t.Fatalf("ListUserGroups = %+v", groups)
+		}
+		other, err := s.ListUserGroups(ctx, "00000000-0000-0000-0000-000000000000")
+		if err != nil || len(other) != 0 {
+			t.Fatalf("ListUserGroups unknown user = %v, %v", other, err)
+		}
+	})
+
 	t.Run("audit", func(t *testing.T) {
 		s, userID := factory(t)
 		forumID := int64(42)

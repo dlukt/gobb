@@ -40,3 +40,9 @@ type SiteSetting struct {
 	Value     string
 	UpdatedAt time.Time
 }
+
+type UserGroup struct {
+	UserID    string
+	GroupID   int64
+	CreatedAt time.Time
+}
