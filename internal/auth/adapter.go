@@ -69,6 +69,14 @@ func NewAdapter(cfg AdapterConfig) (*Adapter, error) {
 	}, nil
 }
 
+// Management returns the wrapped auth management service for account flows.
+func (a *Adapter) Management() authpkg.ManagementService {
+	if a == nil {
+		return nil
+	}
+	return a.svc
+}
+
 // SessionCookieName returns the session cookie name for the configured origin.
 func (a *Adapter) SessionCookieName() string {
 	return a.sessions.SessionCookieName()

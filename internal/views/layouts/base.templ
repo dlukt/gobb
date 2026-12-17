@@ -51,7 +51,7 @@ templ Base(data Page) {
 								@navLink("/admin", "Admin", data.ActivePath == "/admin")
 							}
 							@navLink(data.Viewer.ProfileHref(), data.Viewer.Username, data.ActivePath == data.Viewer.ProfileHref())
-							@navLink("/settings/profile", "Settings", data.ActivePath == "/settings/profile")
+							@navLink("/settings/profile", "Settings", data.SettingsActive())
 							<form method="post" action="/logout" class="inline-flex">
 								@partials.CSRFInput()
 								@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantGhost, Size: button.SizeSm}) {

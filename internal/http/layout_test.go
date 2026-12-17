@@ -358,7 +358,6 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	}
 	routeHandler := http.HandlerFunc(h.route)
 	for _, path := range []string{
-		"/new-topic?forum=1",
 		"/search",
 		"/members",
 		"/u/1-alice",
@@ -366,16 +365,9 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		"/avatars/1",
 		"/bookmarks",
 		"/subscriptions",
-		"/register",
-		"/login",
 		"/settings/profile",
-		"/settings/account",
-		"/settings/password",
 		"/settings/notifications",
 		"/notifications",
-		"/messages",
-		"/messages/new",
-		"/messages/1",
 		"/mod/reports",
 	} {
 		rec := get(t, routeHandler, path)
@@ -387,6 +379,16 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		}
 	}
 
+	for _, path := range []string{"/new-topic?forum=1", "/messages", "/messages/new", "/messages/1"} {
+		rec := get(t, routeHandler, path)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("guest GET %s status = %d, want 403", path, rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), "Sign in required") {
+			t.Errorf("guest GET %s missing sign-in notice", path)
+		}
+	}
+
 	for _, path := range []string{"/c/1-general", "/f/1-general", "/t/1-hello", "/p/42"} {
 		rec := get(t, routeHandler, path)
 		if rec.Code != http.StatusInternalServerError {
@@ -394,13 +396,41 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		}
 	}
 
+	for _, path := range []string{"/register", "/login"} {
+		rec := get(t, routeHandler, path)
+		if rec.Code != http.StatusInternalServerError {
+			t.Errorf("GET %s without auth status = %d, want 500", path, rec.Code)
+		}
+	}
+	for _, path := range []string{"/settings/account", "/settings/password"} {
+		rec := get(t, routeHandler, path)
+		if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/login") {
+			t.Errorf("guest GET %s status = %d location = %q, want 303 to /login", path, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+
 	for _, path := range []string{
-		"/register",
-		"/login",
-		"/logout",
 		"/f/1/topics",
 		"/t/1/replies",
+		"/posts/1/edit",
+		"/posts/1/delete",
+		"/posts/1/report",
 		"/markdown/preview",
+		"/messages/new",
+	} {
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		rec := httptest.NewRecorder()
+		h.route(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("guest POST %s status = %d, want 403", path, rec.Code)
+		}
+	}
+
+	for _, path := range []string{
+		"/topics/1/bookmark",
+		"/topics/1/subscribe",
+		"/forums/1/mark-read",
+		"/notifications/read-all",
 		"/mod/topics/1/pin",
 	} {
 		req := httptest.NewRequest(http.MethodPost, path, nil)
@@ -427,6 +457,12 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		Role:       core.RoleAdmin,
 		IsVerified: true,
 	}}
+	verifiedViewer := &appauth.Viewer{User: &core.UserPublic{
+		ID:         "018f0000-0000-7000-8000-000000000002",
+		Username:   "member",
+		Role:       core.RoleUser,
+		IsVerified: true,
+	}}
 	adminHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.route(w, r.WithContext(appauth.WithViewer(r.Context(), viewer)))
 	})
@@ -434,6 +470,24 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		rec := get(t, adminHandler, path)
 		if rec.Code != http.StatusNotImplemented {
 			t.Errorf("admin GET %s status = %d, want 501", path, rec.Code)
+		}
+	}
+
+	verifiedHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.route(w, r.WithContext(appauth.WithViewer(r.Context(), verifiedViewer)))
+	})
+	for _, path := range []string{"/new-topic?forum=1", "/messages", "/messages/new", "/messages/1"} {
+		rec := get(t, verifiedHandler, path)
+		if rec.Code != http.StatusNotImplemented {
+			t.Errorf("verified GET %s status = %d, want 501", path, rec.Code)
+		}
+	}
+	for _, path := range []string{"/f/1/topics", "/t/1/replies", "/posts/1/edit", "/markdown/preview"} {
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		rec := httptest.NewRecorder()
+		verifiedHandler(rec, req.WithContext(appauth.WithViewer(req.Context(), verifiedViewer)))
+		if rec.Code != http.StatusNotImplemented {
+			t.Errorf("verified POST %s status = %d, want 501", path, rec.Code)
 		}
 	}
 }

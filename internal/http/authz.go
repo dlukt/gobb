@@ -85,6 +85,22 @@ func (h *handler) requireForumPermission(w http.ResponseWriter, r *http.Request,
 	return board, true
 }
 
+// requireWriteAccess enforces authentication and the active email-verification
+// policy for actions that create content, upload media, report content, or use
+// private messages.
+func (h *handler) requireWriteAccess(w http.ResponseWriter, r *http.Request) bool {
+	viewer := auth.ViewerFromContext(r.Context())
+	if !viewer.IsAuthenticated() {
+		h.renderStatus(w, r, http.StatusForbidden, "Sign in required", "You must sign in before you can perform that action.")
+		return false
+	}
+	if !viewer.CanWrite() {
+		h.renderStatus(w, r, http.StatusForbidden, "Verify your email address", "Verify your email address before you can perform that action.")
+		return false
+	}
+	return true
+}
+
 func (h *handler) requireBoardService(w http.ResponseWriter, r *http.Request) bool {
 	if h.forums != nil {
 		return true

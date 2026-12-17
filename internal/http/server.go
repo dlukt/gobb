@@ -48,16 +48,21 @@ type Config struct {
 	AppSecret []byte
 	// Logger receives server-side diagnostics. Nil uses slog.Default.
 	Logger *slog.Logger
+	// RateLimiter, when set, receives abuse-control checks for sensitive
+	// account actions. Nil allows all requests until M6 installs the default.
+	RateLimiter RateLimiter
 }
 
 type handler struct {
-	base   *url.URL
-	mux    *http.ServeMux
-	store  store.Store
-	forums *forum.Service
-	ping   func(context.Context) error
-	flash  *flashCodec
-	logger *slog.Logger
+	base        *url.URL
+	mux         *http.ServeMux
+	store       store.Store
+	forums      *forum.Service
+	auth        *appauth.Adapter
+	ping        func(context.Context) error
+	flash       *flashCodec
+	logger      *slog.Logger
+	rateLimiter RateLimiter
 }
 
 // NewHandler builds the HTTP handler.
@@ -103,13 +108,15 @@ func newHandler(cfg Config) (*handler, error) {
 		forums = forum.NewService(cfg.Store)
 	}
 	h := &handler{
-		base:   base,
-		mux:    http.NewServeMux(),
-		store:  cfg.Store,
-		forums: forums,
-		ping:   cfg.Ping,
-		flash:  flash,
-		logger: logger,
+		base:        base,
+		mux:         http.NewServeMux(),
+		store:       cfg.Store,
+		forums:      forums,
+		auth:        cfg.Auth,
+		ping:        cfg.Ping,
+		flash:       flash,
+		logger:      logger,
+		rateLimiter: cfg.RateLimiter,
 	}
 	h.registerRoutes()
 	return h, nil
@@ -138,6 +145,7 @@ func (h *handler) registerRoutes() {
 	h.mux.HandleFunc("GET /p/{id}", h.postPermalink)
 	h.mux.HandleFunc("GET /healthz", h.healthz)
 	h.mux.Handle("GET /assets/", staticHandler(assets.Files))
+	h.registerAccountRoutes()
 	h.registerScaffoldRoutes()
 }
 
@@ -281,10 +289,12 @@ func (h *handler) renderComponent(w http.ResponseWriter, r *http.Request, status
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if status >= http.StatusInternalServerError || status == http.StatusNotFound || status == http.StatusForbidden {
-		w.Header().Set("Cache-Control", "no-store")
-	} else {
-		w.Header().Set("Cache-Control", "no-cache")
+	if w.Header().Get("Cache-Control") == "" {
+		if status >= http.StatusBadRequest {
+			w.Header().Set("Cache-Control", "no-store")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 	}
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())

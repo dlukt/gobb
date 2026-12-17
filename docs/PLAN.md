@@ -1,7 +1,7 @@
 # gobb — Implementation Plan
 
 **Status:** Active
-**Last updated:** 2026-12-16
+**Last updated:** 2026-12-17
 **Spec:** [docs/SPEC.md](SPEC.md)
 
 This is the working checklist for implementing gobb. It exists so work can resume
@@ -44,14 +44,16 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2
 - **Current milestone:** M3 — Write and identity
-- **Next task:** 3.1 — Account routes and forms
+- **Next task:** 3.2 — Profiles and preferences
 - **Blocked:** none
-- **Working tree at last update:** M2 task 2.6 complete and M2 verified:
-  deterministic board content fixture added under `internal/testboard`
-  (SQLite/PostgreSQL covered), board HTTP tests now reuse it, seed regression
-  test confirms production seeding creates no board content, README layout
-  updated, and all M2 verification gates passed including PostgreSQL 19.0.
-  Ready to start M3 task 3.1.
+- **Working tree at last update:** M3 task 3.1 complete after review fixes:
+  account routes/forms (register, login, logout, verify-email,
+  resend-verification, forgot/reset password, email change initiate/confirm,
+  change password, revoke-all), verification write-gating guard applied to
+  write/PM scaffold routes, rate-limit hook interface wired for all sensitive
+  account actions with user/IP keys and three new SPEC §13 defaults, accessible
+  form error association, settings nav active state, and full account handler/
+  flow tests on SQLite and PostgreSQL. Ready to start task 3.2.
 
 ## Acceptance/verification commands (reference)
 
@@ -392,7 +394,7 @@ gating, read tracking, and profiles.
 
 ### Tasks
 
-- [ ] **3.1 Account routes and forms**
+- [x] **3.1 Account routes and forms**
   - Implement HTML form handlers + templates for register, login, logout,
     verify-email confirmation page/POST, resend-verification, forgot/reset
     password, email change initiate/confirm, and change password.
@@ -402,6 +404,22 @@ gating, read tracking, and profiles.
     can browse/settings/bookmarks/resend; writes/PM/reports/uploads blocked).
   - Verify: auth integration + handler tests, including cookie/session behavior
     and password-change session revocation redirect to login.
+  > Note: Account pages are rendered under `internal/views/pages/account.templ`
+  > with `private, no-store` caching; email-change links confirm at
+  > `/settings/account?token=...` via a hidden-token POST form and still work
+  > when signed out. Registration/login best-effort ensure profile, settings,
+  > and Registered group rows; forgot/reset share the password-reset rate-limit
+  > hook. Resend-verification, email-change initiation, and change-password also
+  > call the hook using new documented defaults in SPEC §13
+  > (`rate_limit.verification_resend_per_hour`,
+  > `rate_limit.email_change_per_hour`, `rate_limit.change_password_per_minute`);
+  > keys scope authenticated viewers by user ID and anonymous viewers by IP
+  > (trusted-proxy extraction remains M6). A nil `RateLimiter` allows all
+  > requests until M6 installs the default; write/PM scaffold routes enforce the
+  > verification guard (bookmarks, subscriptions, settings, and resend remain
+  > available while unverified). Verified with account handler/flow tests on
+  > both SQLite and PostgreSQL, full `go test ./...`, `go vet`, and
+  > `make test-e2e`.
 
 - [ ] **3.2 Profiles and preferences**
   - Implement public profile `/u/{id}-{username}` (bio, location, website,
@@ -796,3 +814,26 @@ known, what changed, verification run, next step.
   `go vet ./...`, and full `TEST_POSTGRES_URL=... go test -count=1 ./...` all
   passed on SQLite, local PostgreSQL 18.7, and PostgreSQL 19.0; M2 exit criteria
   verified. Next: M3 task 3.1.
+- **2026-12-17** — M3 task 3.1 complete. Added account form handlers/templates
+  and routes for register, login, logout, verify-email (GET confirmation + POST
+  consume), resend-verification, forgot/reset password, account settings
+  (username update, email change initiate/confirm), change password, and
+  session revoke-all. Wired `ManagementService` methods, CSRF-protected forms,
+  flash messages, no-store token pages, safe fixed error rendering, rate-limit
+  hook interface (`Config.RateLimiter`) with user/IP-scoped keys, best-effort
+  account defaults on register/login, and `require_email_verification` write/PM
+  gating guard applied to write scaffold routes. Review follow-up added hooks
+  for resend-verification, email-change initiation, and password changes
+  (documented three new SPEC §13 rate-limit defaults in `internal/seed`),
+  associated form errors with inputs via `aria-invalid`/`aria-describedby`,
+  activated Settings nav for all settings paths, neutralized cross-user token
+  success messages, restricted login `next` to GET paths, and surfaced logout
+  revocation errors instead of claiming success. All account handler/flow tests
+  now run on both SQLite and PostgreSQL (when `TEST_POSTGRES_URL` is set),
+  covering cookies, CSRF rejection on every account POST, token single-use/
+  redaction, password-change/reset revocation, email-change confirmation,
+  cross-user confirmation wording, open-redirect cases, malformed/oversized
+  anti-enumeration inputs, registration toggle, defaults idempotency, and
+  rate-limit hook calls. Verification: `make fmt`, `make generate`, `make css`,
+  `go test ./... -count=1`, `go vet`, full PostgreSQL suite, and
+  `make test-e2e` passed. Next: M3 task 3.2.

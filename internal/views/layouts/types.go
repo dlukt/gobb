@@ -2,6 +2,7 @@ package layouts
 
 import (
 	"net/url"
+	"strings"
 
 	"github.com/dlukt/gobb/utils"
 )
@@ -41,6 +42,11 @@ type Page struct {
 	ActivePath  string
 	Viewer      Viewer
 	Flash       *Flash
+}
+
+// SettingsActive reports whether ActivePath points into the settings area.
+func (p Page) SettingsActive() bool {
+	return strings.HasPrefix(p.ActivePath, "/settings/")
 }
 
 const navLinkBase = "rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors hover:bg-muted hover:text-foreground"

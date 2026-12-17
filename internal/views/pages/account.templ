@@ -1,0 +1,326 @@
+package pages
+
+import (
+	"github.com/dlukt/gobb/components/alert"
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/components/input"
+	"github.com/dlukt/gobb/components/label"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ formError(id string, message string) {
+	if message != "" {
+		<div id={ id }>
+			@alert.Alert(alert.Props{Variant: alert.VariantDestructive}) {
+				@alert.Title() {
+					Error
+				}
+				@alert.Description() {
+					{ message }
+				}
+			}
+		</div>
+	}
+}
+
+templ textField(id string, name string, labelText string, inputType string, value string, autocomplete string, describedBy string, invalid bool) {
+	<div class="space-y-1.5">
+		@label.Label(label.Props{For: id}) {
+			{ labelText }
+		}
+		@input.Input(input.Props{
+			ID:         id,
+			Name:       name,
+			Type:       inputType,
+			Value:      value,
+			Required:   true,
+			Attributes: inputAttributes(autocomplete, describedBy, invalid),
+		})
+	</div>
+}
+
+templ accountShell(page layouts.Page, heading string, intro string) {
+	@layouts.Base(page) {
+		<div class="mx-auto w-full max-w-md py-8">
+			<h1 class="text-2xl font-semibold tracking-tight">{ heading }</h1>
+			if intro != "" {
+				<p class="mt-1 text-sm text-muted-foreground">{ intro }</p>
+			}
+			<div class="mt-6">
+				{ children... }
+			</div>
+		</div>
+	}
+}
+
+templ Login(data LoginData) {
+	@accountShell(data.Page, "Log in", "Sign in with your email address and password.") {
+		@card.Card() {
+			@card.Content(card.ContentProps{Class: "space-y-4"}) {
+				@formError("login-error", data.Error)
+				<form method="post" action="/login" class="space-y-4">
+					@partials.CSRFInput()
+					if data.Next != "" {
+						<input type="hidden" name="next" value={ data.Next }/>
+					}
+					@textField("login-email", "email", "Email", "email", data.Email, "email", inputDescribedBy("", "login-error", data.Error != ""), data.Error != "")
+					@textField("login-password", "password", "Password", "password", "", "current-password", inputDescribedBy("", "login-error", data.Error != ""), data.Error != "")
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Log in
+						}
+						<a href="/forgot-password" class="text-sm text-muted-foreground hover:text-foreground hover:underline">Forgot password?</a>
+					</div>
+				</form>
+				<p class="text-sm text-muted-foreground">New here? <a href="/register" class="font-medium text-foreground hover:underline">Create an account</a>.</p>
+			}
+		}
+	}
+}
+
+templ Register(data RegisterData) {
+	@accountShell(data.Page, "Create an account", "Join the community and start participating.") {
+		if data.Disabled {
+			@card.Card() {
+				@card.Content(card.ContentProps{Class: "space-y-4"}) {
+					@alert.Alert() {
+						@alert.Title() {
+							Registration is disabled
+						}
+						@alert.Description() {
+							New registrations are currently closed. Please check back later.
+						}
+					}
+					<p class="text-sm text-muted-foreground">Already have an account? <a href="/login" class="font-medium text-foreground hover:underline">Log in</a>.</p>
+				}
+			}
+		} else {
+			@card.Card() {
+				@card.Content(card.ContentProps{Class: "space-y-4"}) {
+					@formError("register-error", data.Error)
+					<form method="post" action="/register" class="space-y-4">
+						@partials.CSRFInput()
+						@textField("register-email", "email", "Email", "email", data.Email, "email", inputDescribedBy("", "register-error", data.Error != ""), data.Error != "")
+						@textField("register-username", "username", "Username", "text", data.Username, "username", inputDescribedBy("register-username-hint", "register-error", data.Error != ""), data.Error != "")
+						<p id="register-username-hint" class="text-xs text-muted-foreground">3–30 characters using letters, numbers, underscores, or hyphens.</p>
+						@textField("register-password", "password", "Password", "password", "", "new-password", inputDescribedBy("register-password-hint", "register-error", data.Error != ""), data.Error != "")
+						<p id="register-password-hint" class="text-xs text-muted-foreground">Use at least 8 characters and at most 1024 characters.</p>
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Create account
+						}
+					</form>
+					<p class="text-sm text-muted-foreground">Already have an account? <a href="/login" class="font-medium text-foreground hover:underline">Log in</a>.</p>
+				}
+			}
+		}
+	}
+}
+
+templ VerifyEmail(data VerifyEmailData) {
+	@accountShell(data.Page, "Verify your email address", "") {
+		@card.Card() {
+			@card.Content(card.ContentProps{Class: "space-y-4"}) {
+				@formError("verify-error", data.Error)
+				if data.HasToken {
+					<p class="text-sm text-muted-foreground">Confirm that you want to verify this email address for your account.</p>
+					<form method="post" action="/verify-email" class="space-y-4">
+						@partials.CSRFInput()
+						<input type="hidden" name="token" value={ data.Token }/>
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Verify email
+						}
+					</form>
+				} else {
+					<p class="text-sm text-muted-foreground">Verification links expire. Request a new email if this link no longer works.</p>
+					<div class="flex flex-wrap gap-2">
+						@button.Button(button.Props{Href: "/resend-verification", Variant: button.VariantOutline}) {
+							Resend verification email
+						}
+						@button.Button(button.Props{Href: "/login", Variant: button.VariantGhost}) {
+							Log in
+						}
+					</div>
+				}
+			}
+		}
+	}
+}
+
+templ ResendVerification(data ResendVerificationData) {
+	@accountShell(data.Page, "Resend verification email", "Enter your account email address to receive a fresh verification link.") {
+		@card.Card() {
+			@card.Content(card.ContentProps{Class: "space-y-4"}) {
+				@formError("resend-error", data.Error)
+				<form method="post" action="/resend-verification" class="space-y-4">
+					@partials.CSRFInput()
+					@textField("resend-email", "email", "Email", "email", data.Email, "email", inputDescribedBy("", "resend-error", data.Error != ""), data.Error != "")
+					@button.Button(button.Props{Type: button.TypeSubmit}) {
+						Send verification email
+					}
+				</form>
+				<p class="text-sm text-muted-foreground"><a href="/login" class="hover:text-foreground hover:underline">Back to log in</a></p>
+			}
+		}
+	}
+}
+
+templ ForgotPassword(data ForgotPasswordData) {
+	@accountShell(data.Page, "Forgot password", "Enter your email address and we will send a password reset link if an account exists.") {
+		@card.Card() {
+			@card.Content(card.ContentProps{Class: "space-y-4"}) {
+				@formError("forgot-error", data.Error)
+				<form method="post" action="/forgot-password" class="space-y-4">
+					@partials.CSRFInput()
+					@textField("forgot-email", "email", "Email", "email", data.Email, "email", inputDescribedBy("", "forgot-error", data.Error != ""), data.Error != "")
+					@button.Button(button.Props{Type: button.TypeSubmit}) {
+						Send reset link
+					}
+				</form>
+				<p class="text-sm text-muted-foreground"><a href="/login" class="hover:text-foreground hover:underline">Back to log in</a></p>
+			}
+		}
+	}
+}
+
+templ ResetPassword(data ResetPasswordData) {
+	@accountShell(data.Page, "Reset password", "Choose a new password for your account.") {
+		@card.Card() {
+			@card.Content(card.ContentProps{Class: "space-y-4"}) {
+				@formError("reset-error", data.Error)
+				if data.HasToken {
+					<form method="post" action="/reset-password" class="space-y-4">
+						@partials.CSRFInput()
+						<input type="hidden" name="token" value={ data.Token }/>
+						@textField("reset-password", "new_password", "New password", "password", "", "new-password", inputDescribedBy("reset-password-hint", "reset-error", data.Error != ""), data.Error != "")
+						<p id="reset-password-hint" class="text-xs text-muted-foreground">Use at least 8 characters and at most 1024 characters.</p>
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Reset password
+						}
+					</form>
+				} else {
+					<div class="flex flex-wrap gap-2">
+						@button.Button(button.Props{Href: "/forgot-password", Variant: button.VariantOutline}) {
+							Request a new reset link
+						}
+						@button.Button(button.Props{Href: "/login", Variant: button.VariantGhost}) {
+							Log in
+						}
+					</div>
+				}
+			}
+		}
+	}
+}
+
+templ SettingsAccount(data SettingsAccountData) {
+	@layouts.Base(data.Page) {
+		<div class="mx-auto w-full max-w-2xl space-y-6 py-8">
+			<div>
+				<h1 class="text-2xl font-semibold tracking-tight">Account settings</h1>
+				<p class="mt-1 text-sm text-muted-foreground">Manage your username and email address.</p>
+			</div>
+			@card.Card() {
+				@card.Header() {
+					@card.Title() {
+						Email address
+					}
+					@card.Description() {
+						Current email: { data.Email }
+					}
+				}
+				@card.Content(card.ContentProps{Class: "space-y-4"}) {
+					@formError("email-error", data.EmailError)
+					<form method="post" action="/settings/account" class="space-y-4">
+						@partials.CSRFInput()
+						<input type="hidden" name="action" value="email"/>
+						@textField("new-email", "new_email", "New email address", "email", data.NewEmail, "email", inputDescribedBy("new-email-hint", "email-error", data.EmailError != ""), data.EmailError != "")
+						<p id="new-email-hint" class="text-xs text-muted-foreground">We will send a confirmation link to the new address and notify your current email.</p>
+						@textField("email-password", "password", "Current password", "password", "", "current-password", inputDescribedBy("", "email-error", data.EmailError != ""), data.EmailError != "")
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Send confirmation link
+						}
+					</form>
+				}
+			}
+			@card.Card() {
+				@card.Header() {
+					@card.Title() {
+						Username
+					}
+					@card.Description() {
+						Change the name shown on your posts.
+					}
+				}
+				@card.Content(card.ContentProps{Class: "space-y-4"}) {
+					@formError("username-error", data.UsernameError)
+					<form method="post" action="/settings/account" class="space-y-4">
+						@partials.CSRFInput()
+						<input type="hidden" name="action" value="username"/>
+						@textField("account-username", "username", "Username", "text", data.Username, "username", inputDescribedBy("account-username-hint", "username-error", data.UsernameError != ""), data.UsernameError != "")
+						<p id="account-username-hint" class="text-xs text-muted-foreground">3–30 characters using letters, numbers, underscores, or hyphens.</p>
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Update username
+						}
+					</form>
+				}
+			}
+			<div class="flex flex-wrap gap-2">
+				@button.Button(button.Props{Href: "/settings/password", Variant: button.VariantOutline}) {
+					Change password
+				}
+			</div>
+		</div>
+	}
+}
+
+templ ConfirmEmailChange(data ConfirmEmailChangeData) {
+	@accountShell(data.Page, "Confirm email change", "") {
+		@card.Card() {
+			@card.Content(card.ContentProps{Class: "space-y-4"}) {
+				@formError("confirm-email-error", data.Error)
+				if data.HasToken {
+					<p class="text-sm text-muted-foreground">Confirm that you want to use this email address for your account.</p>
+					<form method="post" action="/settings/account" class="space-y-4">
+						@partials.CSRFInput()
+						<input type="hidden" name="action" value="confirm_email_change"/>
+						<input type="hidden" name="token" value={ data.Token }/>
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Confirm email address
+						}
+					</form>
+				} else {
+					<div class="flex flex-wrap gap-2">
+						@button.Button(button.Props{Href: "/settings/account", Variant: button.VariantOutline}) {
+							Account settings
+						}
+						@button.Button(button.Props{Href: "/login", Variant: button.VariantGhost}) {
+							Log in
+						}
+					</div>
+				}
+			}
+		}
+	}
+}
+
+templ SettingsPassword(data SettingsPasswordData) {
+	@accountShell(data.Page, "Change password", "Changing your password signs out all active sessions, including this one.") {
+		@card.Card() {
+			@card.Content(card.ContentProps{Class: "space-y-4"}) {
+				@formError("password-error", data.Error)
+				<form method="post" action="/settings/password" class="space-y-4">
+					@partials.CSRFInput()
+					@textField("current-password", "current_password", "Current password", "password", "", "current-password", inputDescribedBy("", "password-error", data.Error != ""), data.Error != "")
+					@textField("new-password", "new_password", "New password", "password", "", "new-password", inputDescribedBy("new-password-hint", "password-error", data.Error != ""), data.Error != "")
+					<p id="new-password-hint" class="text-xs text-muted-foreground">Use at least 8 characters and at most 1024 characters.</p>
+					@button.Button(button.Props{Type: button.TypeSubmit}) {
+						Change password
+					}
+				</form>
+				<p class="text-sm text-muted-foreground"><a href="/settings/account" class="hover:text-foreground hover:underline">Back to account settings</a></p>
+			}
+		}
+	}
+}

@@ -1,7 +1,7 @@
 # gobb — Classic Forum Software Specification
 
 **Status:** Draft v0.1
-**Last updated:** 2026-12-16
+**Last updated:** 2026-12-17
 **Stack:** Go, templ, Datastar, shadcn-templ, sqlc, pgx/v5, modernc SQLite, goose, `github.com/deicod/auth`
 
 ## 1. Vision and Scope
@@ -832,6 +832,9 @@ is the highest threshold met. Administrators can edit them in M4.
 | `rate_limit.register_per_hour` | `5` | Registration attempts per client IP. |
 | `rate_limit.login_per_minute` | `10` | Login attempts per client IP. |
 | `rate_limit.password_reset_per_hour` | `5` | Forgot/reset requests per client IP. |
+| `rate_limit.verification_resend_per_hour` | `5` | Resend-verification requests per client IP. |
+| `rate_limit.email_change_per_hour` | `5` | Email-change initiation requests per user. |
+| `rate_limit.change_password_per_minute` | `5` | Change-password attempts per user. |
 | `rate_limit.report_per_hour` | `5` | Reports per user. |
 | `rate_limit.pm_per_minute` | `10` | New PM conversations/replies per user. |
 | `rate_limit.search_per_minute` | `20` | Searches per client. |

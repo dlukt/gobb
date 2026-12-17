@@ -13,7 +13,6 @@ import (
 // parsed by the feature handlers.
 func (h *handler) registerScaffoldRoutes() {
 	public := []string{
-		"GET /new-topic",
 		"GET /search",
 		"GET /members",
 		"GET /u/{idUsername}",
@@ -26,36 +25,11 @@ func (h *handler) registerScaffoldRoutes() {
 		h.mux.HandleFunc(pattern, h.notImplemented(pattern))
 	}
 
-	account := []string{
-		"GET /register",
-		"POST /register",
-		"GET /login",
-		"POST /login",
-		"POST /logout",
-		"GET /verify-email",
-		"POST /verify-email",
-		"GET /resend-verification",
-		"POST /resend-verification",
-		"GET /forgot-password",
-		"POST /forgot-password",
-		"GET /reset-password",
-		"POST /reset-password",
-		"GET /settings/profile",
-		"POST /settings/profile",
-		"GET /settings/account",
-		"POST /settings/account",
-		"GET /settings/password",
-		"POST /settings/password",
-		"GET /settings/notifications",
-		"POST /settings/sessions/revoke-all",
-		"GET /notifications",
-		"POST /notifications/{id}/read",
-		"POST /notifications/read-all",
-		"GET /messages",
-		"GET /messages/new",
-		"POST /messages/new",
-		"GET /messages/{id}",
-		"POST /messages/{id}/replies",
+	// Writing, reporting, Markdown previews, and private messages require a
+	// signed-in viewer who satisfies the verification policy. Bookmarks,
+	// subscriptions, and read-state actions remain available while unverified.
+	writeGated := []string{
+		"GET /new-topic",
 		"POST /f/{id}/topics",
 		"POST /t/{id}/replies",
 		"GET /posts/{id}/edit",
@@ -63,6 +37,23 @@ func (h *handler) registerScaffoldRoutes() {
 		"POST /posts/{id}/delete",
 		"POST /posts/{id}/report",
 		"POST /markdown/preview",
+		"GET /messages",
+		"GET /messages/new",
+		"POST /messages/new",
+		"GET /messages/{id}",
+		"POST /messages/{id}/replies",
+	}
+	for _, pattern := range writeGated {
+		h.mux.HandleFunc(pattern, h.requireWriteAccessHandler(h.notImplemented(pattern)))
+	}
+
+	account := []string{
+		"GET /settings/profile",
+		"POST /settings/profile",
+		"GET /settings/notifications",
+		"GET /notifications",
+		"POST /notifications/{id}/read",
+		"POST /notifications/read-all",
 		"POST /topics/{id}/bookmark",
 		"POST /topics/{id}/subscribe",
 		"POST /forums/{id}/mark-read",
@@ -88,6 +79,15 @@ func (h *handler) registerScaffoldRoutes() {
 		"POST /admin/{rest...}",
 	} {
 		h.mux.HandleFunc(pattern, h.adminStub(pattern))
+	}
+}
+
+func (h *handler) requireWriteAccessHandler(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !h.requireWriteAccess(w, r) {
+			return
+		}
+		next(w, r)
 	}
 }
 

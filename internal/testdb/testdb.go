@@ -15,6 +15,7 @@ import (
 
 	authpkg "github.com/deicod/auth"
 	"github.com/deicod/auth/core"
+	"github.com/deicod/auth/email"
 	internalauth "github.com/dlukt/gobb/internal/auth"
 	"github.com/dlukt/gobb/internal/config"
 	"github.com/dlukt/gobb/internal/database"
@@ -47,9 +48,43 @@ func NewSQLite(t *testing.T) *Harness {
 	return open(t, cfg)
 }
 
+// NewSQLiteWithMailer creates an isolated SQLite harness using mailer and no
+// pre-registered test user. It is intended for authentication flow tests that
+// need to capture verification and reset tokens.
+func NewSQLiteWithMailer(t *testing.T, mailer email.Sender) *Harness {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{
+		Addr:           "127.0.0.1:0",
+		BaseURL:        "http://127.0.0.1:8080",
+		DatabaseDriver: "sqlite",
+		DatabaseURL:    "file:" + filepath.Join(dir, "gobb.db"),
+		DataDir:        dir,
+	}
+	return openWith(t, cfg, mailer, false)
+}
+
 // NewPostgres creates an isolated schema in the database at TEST_POSTGRES_URL.
 // The test is skipped when TEST_POSTGRES_URL is not set.
 func NewPostgres(t *testing.T) *Harness {
+	t.Helper()
+	cfg := newPostgresConfig(t)
+	return open(t, cfg)
+}
+
+// NewPostgresWithMailer creates an isolated PostgreSQL schema using mailer and
+// no pre-registered test user. The test is skipped when TEST_POSTGRES_URL is
+// not set.
+func NewPostgresWithMailer(t *testing.T, mailer email.Sender) *Harness {
+	t.Helper()
+	cfg := newPostgresConfig(t)
+	return openWith(t, cfg, mailer, false)
+}
+
+func newPostgresConfig(t *testing.T) config.Config {
 	t.Helper()
 	baseDSN := strings.TrimSpace(os.Getenv("TEST_POSTGRES_URL"))
 	if baseDSN == "" {
@@ -80,20 +115,32 @@ func NewPostgres(t *testing.T) *Harness {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.Config{
+	return config.Config{
 		Addr:           "127.0.0.1:0",
 		BaseURL:        "http://127.0.0.1:8080",
 		DatabaseDriver: "postgres",
 		DatabaseURL:    schemaDSN,
 		DataDir:        dir,
 	}
-	return open(t, cfg)
 }
 
 func open(t *testing.T, cfg config.Config) *Harness {
 	t.Helper()
+	return openWith(t, cfg, nil, true)
+}
+
+func openWith(t *testing.T, cfg config.Config, mailer email.Sender, register bool) *Harness {
+	t.Helper()
 	ctx := context.Background()
-	authSvc, err := internalauth.OpenService(ctx, cfg)
+	var (
+		authSvc authpkg.ManagementService
+		err     error
+	)
+	if mailer != nil {
+		authSvc, err = internalauth.OpenServiceWithMailer(ctx, cfg, mailer)
+	} else {
+		authSvc, err = internalauth.OpenService(ctx, cfg)
+	}
 	if err != nil {
 		t.Fatalf("open auth service: %v", err)
 	}
@@ -111,6 +158,14 @@ func open(t *testing.T, cfg config.Config) *Harness {
 		t.Fatalf("migrate forum database: %v", err)
 	}
 
+	harness := &Harness{
+		Config: cfg,
+		DB:     db,
+		Auth:   authSvc,
+	}
+	if !register {
+		return harness
+	}
 	suffix := randomHex(t)
 	result, err := authSvc.Register(ctx, core.RegisterCommand{
 		Email:    "test-" + suffix + "@example.com",
@@ -120,12 +175,8 @@ func open(t *testing.T, cfg config.Config) *Harness {
 	if err != nil {
 		t.Fatalf("register test user: %v", err)
 	}
-	return &Harness{
-		Config: cfg,
-		DB:     db,
-		Auth:   authSvc,
-		UserID: string(result.User.ID),
-	}
+	harness.UserID = string(result.User.ID)
+	return harness
 }
 
 func randomHex(t *testing.T) string {
