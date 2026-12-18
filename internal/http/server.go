@@ -147,6 +147,7 @@ func (h *handler) registerRoutes() {
 	h.mux.Handle("GET /assets/", staticHandler(assets.Files))
 	h.registerAccountRoutes()
 	h.registerProfileRoutes()
+	h.registerWriteRoutes()
 	h.registerScaffoldRoutes()
 }
 

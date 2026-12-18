@@ -184,3 +184,81 @@ WHERE topic_id = sqlc.arg(topic_id)::bigint
 INSERT INTO post_revisions (post_id, editor_user_id, body_md, title, edit_reason, created_at)
 VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id, post_id, editor_user_id, body_md, title, edit_reason, created_at;
+
+-- name: AllocateTopicPostNumber :one
+UPDATE topics
+SET next_post_number = next_post_number + 1
+WHERE id = sqlc.arg(topic_id)::bigint
+  AND forum_id = sqlc.arg(forum_id)::bigint
+  AND is_locked = FALSE
+  AND deleted_at IS NULL
+  AND merged_into_topic_id IS NULL
+RETURNING (next_post_number - 1)::bigint;
+
+-- name: SetTopicFirstPost :one
+UPDATE topics
+SET last_post_id = sqlc.arg(post_id)::bigint,
+    last_post_at = sqlc.arg(post_at)::timestamptz,
+    last_poster_user_id = sqlc.arg(poster_user_id)::uuid,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(topic_id)::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: RecordTopicReply :one
+UPDATE topics
+SET reply_count = reply_count + 1,
+    last_post_id = sqlc.arg(post_id)::bigint,
+    last_post_at = sqlc.arg(post_at)::timestamptz,
+    last_poster_user_id = sqlc.arg(poster_user_id)::uuid,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(topic_id)::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: RecordForumNewTopic :one
+UPDATE forums
+SET topic_count = topic_count + 1,
+    post_count = post_count + 1,
+    last_topic_id = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)::bigint
+                         THEN sqlc.arg(topic_id)::bigint ELSE last_topic_id END,
+    last_post_id = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)::bigint
+                        THEN sqlc.arg(post_id)::bigint ELSE last_post_id END,
+    last_post_at = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)::bigint
+                        THEN sqlc.arg(post_at)::timestamptz ELSE last_post_at END,
+    last_poster_user_id = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)::bigint
+                               THEN sqlc.arg(poster_user_id)::uuid ELSE last_poster_user_id END,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(forum_id)::bigint
+RETURNING id, category_id, parent_forum_id, title, slug, description, position, is_archived,
+          topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+          created_at, updated_at;
+
+-- name: RecordForumReply :one
+UPDATE forums
+SET post_count = post_count + 1,
+    last_topic_id = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)::bigint
+                         THEN sqlc.arg(topic_id)::bigint ELSE last_topic_id END,
+    last_post_id = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)::bigint
+                        THEN sqlc.arg(post_id)::bigint ELSE last_post_id END,
+    last_post_at = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)::bigint
+                        THEN sqlc.arg(post_at)::timestamptz ELSE last_post_at END,
+    last_poster_user_id = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)::bigint
+                               THEN sqlc.arg(poster_user_id)::uuid ELSE last_poster_user_id END,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(forum_id)::bigint
+RETURNING id, category_id, parent_forum_id, title, slug, description, position, is_archived,
+          topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+          created_at, updated_at;
+
+-- name: IncrementUserPostStats :one
+UPDATE user_profiles
+SET post_count = post_count + sqlc.arg(post_delta)::bigint,
+    topic_count = topic_count + sqlc.arg(topic_delta)::bigint,
+    last_active_at = sqlc.arg(last_active_at)::timestamptz,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE user_id = sqlc.arg(user_id)::uuid
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+          last_active_at, post_count, topic_count, created_at, updated_at;

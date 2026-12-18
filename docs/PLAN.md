@@ -44,14 +44,14 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2
 - **Current milestone:** M3 — Write and identity
-- **Next task:** 3.3 — Topic and reply write flows
+- **Next task:** 3.4 — Edit, revisions, soft delete
 - **Blocked:** none
-- **Working tree at last update:** M3 task 3.2 complete: public profile route
-  with permission-filtered recent topics/posts, profile/signature/preferences
-  and notification settings pages, sanitized signature storage/render under
-  posts, theme/timezone preference handling, migration 00004 for
-  `signature_html`, dual-dialect store queries, and handler/store/XSS tests on
-  SQLite and PostgreSQL. Ready to start task 3.3.
+- **Working tree at last update:** M3 task 3.3 complete: new topic form and
+  transactional create-topic flow, reply form/POST with atomic post numbering,
+  quote prefill, locked/archived checks, counter/last-post pointer updates,
+  sanitized `/markdown/preview` fragment endpoint with CSRF and rate limiting,
+  flood-control hook, dual-dialect store queries, and handler/service/browser
+  tests on SQLite and PostgreSQL. Ready to start task 3.4.
 
 ## Acceptance/verification commands (reference)
 
@@ -439,7 +439,7 @@ gating, read tracking, and profiles.
   > render safely under posts and on profiles. Verified with store/handler/XSS
   > tests on SQLite + PostgreSQL, `make test`, `make test-e2e`, and `go vet`.
 
-- [ ] **3.3 Topic and reply write flows**
+- [x] **3.3 Topic and reply write flows**
   - Implement new topic form (`/new-topic?forum=`) and create topic POST with
     first post, post numbering, forum/topic counters/last-post pointers in one
     transaction; reply form/POST with counter/last-post updates, locked/archived
@@ -448,6 +448,18 @@ gating, read tracking, and profiles.
   - Enforce verification/permission checks and flood-control hook.
   - Verify: concurrent/sequential post number tests, counter invariant tests,
     permission/verification gating tests, browser test for preview/quote.
+  > Note: Added unique topic slug generation with collision suffixes,
+  > transactional post allocation (`topics.next_post_number` atomic update and
+  > forum/topic/user counter and last-post pointer updates), Markdown quote
+  > prefill with hidden quote target, forum archive and topic lock checks, and
+  > viewer-aware reply controls on topic pages. Added `rate_limit.markdown_preview_per_minute`
+  > (default 60, documented in SPEC §13) and `posting.flood_interval_seconds`
+  > hooks via `Config.RateLimiter`; preview supports plain form posts, Datastar
+  > outer patches, and JSON signal payloads with CSRF. Title/body bounds are
+  > documented in SPEC §3.2. Verified with sequential/concurrent post-number and
+  > counter tests on SQLite and PostgreSQL, HTTP permission/verification/flood/
+  > preview/XSS tests, a Chromium preview/quote browser test, `go vet ./...`,
+  > `make test`, `make test-e2e`, and full PostgreSQL-backed test runs.
 
 - [ ] **3.4 Edit, revisions, soft delete**
   - Implement edit own post (moderator edit hooks later), revision snapshot,
@@ -860,3 +872,18 @@ known, what changed, verification run, next step.
   `make test`, `make test-e2e`, `go vet ./...`, and full
   `TEST_POSTGRES_URL=... go test -count=1 ./...` passed (local PostgreSQL 18.7;
   baseline remains 19+). Next: M3 task 3.3.
+- **2026-12-18** — M3 task 3.3 complete. Added new-topic and reply form pages/
+  routes with transactional topic+first-post and reply creation, unique slug
+  allocation with collision suffixes, atomic post-number allocation, forum/
+  topic/author counter and last-post pointer updates, locked/archived checks,
+  quote prefill via `?quote=postID` with hidden quote target, and XSS-safe
+  Markdown storage/render. Added `/markdown/preview` sanitized fragment endpoint
+  (plain HTML, Datastar outer patch, and JSON payload support) with CSRF and
+  rate limiting via new documented setting `rate_limit.markdown_preview_per_minute`,
+  plus posting flood-control hook. Added dual-dialect store queries/tests,
+  concurrent/sequential numbering and counter invariant tests, HTTP gating/XSS/
+  flood/preview tests, and a Chromium quote/preview browser test. Verification:
+  `make fmt`, `make generate`, `make sqlc`, `make css`, `make test`,
+  `make test-e2e`, `go vet ./...`, and full
+  `TEST_POSTGRES_URL=... go test -count=1 ./...` passed on local PostgreSQL 18.7.
+  Next: M3 task 3.4.

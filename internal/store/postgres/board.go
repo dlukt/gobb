@@ -530,6 +530,134 @@ func (s *Store) CountPostsByTopic(ctx context.Context, topicID int64) (int64, er
 	return s.q.CountPostsByTopic(ctx, topicID)
 }
 
+func (s *Store) AllocateTopicPostNumber(ctx context.Context, topicID, forumID int64) (int64, error) {
+	number, err := s.q.AllocateTopicPostNumber(ctx, dbgen.AllocateTopicPostNumberParams{
+		TopicID: topicID,
+		ForumID: forumID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, store.ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	return number, nil
+}
+
+func (s *Store) SetTopicFirstPost(ctx context.Context, topicID, postID int64, postAt time.Time, posterUserID string) (store.Topic, error) {
+	posterID, err := uuid.Parse(posterUserID)
+	if err != nil {
+		return store.Topic{}, err
+	}
+	postAt = postAt.UTC()
+	row, err := s.q.SetTopicFirstPost(ctx, dbgen.SetTopicFirstPostParams{
+		PostID:       postID,
+		PostAt:       postAt,
+		PosterUserID: posterID,
+		UpdatedAt:    postAt,
+		TopicID:      topicID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Topic{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Topic{}, err
+	}
+	return convertTopic(row), nil
+}
+
+func (s *Store) RecordTopicReply(ctx context.Context, topicID, postID int64, postAt time.Time, posterUserID string) (store.Topic, error) {
+	posterID, err := uuid.Parse(posterUserID)
+	if err != nil {
+		return store.Topic{}, err
+	}
+	postAt = postAt.UTC()
+	row, err := s.q.RecordTopicReply(ctx, dbgen.RecordTopicReplyParams{
+		PostID:       postID,
+		PostAt:       postAt,
+		PosterUserID: posterID,
+		UpdatedAt:    postAt,
+		TopicID:      topicID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Topic{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Topic{}, err
+	}
+	return convertTopic(row), nil
+}
+
+func (s *Store) RecordForumPost(ctx context.Context, record store.ForumPostRecord) (store.Forum, error) {
+	posterID, err := uuid.Parse(record.PosterUserID)
+	if err != nil {
+		return store.Forum{}, err
+	}
+	postAt := record.PostAt.UTC()
+	updatedAt := record.UpdatedAt.UTC()
+	if updatedAt.IsZero() {
+		updatedAt = postAt
+	}
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	var (
+		row  dbgen.Forum
+		qerr error
+	)
+	if record.NewTopic {
+		row, qerr = s.q.RecordForumNewTopic(ctx, dbgen.RecordForumNewTopicParams{
+			PostID:       record.PostID,
+			TopicID:      record.TopicID,
+			PostAt:       postAt,
+			PosterUserID: posterID,
+			UpdatedAt:    updatedAt,
+			ForumID:      record.ForumID,
+		})
+	} else {
+		row, qerr = s.q.RecordForumReply(ctx, dbgen.RecordForumReplyParams{
+			PostID:       record.PostID,
+			TopicID:      record.TopicID,
+			PostAt:       postAt,
+			PosterUserID: posterID,
+			UpdatedAt:    updatedAt,
+			ForumID:      record.ForumID,
+		})
+	}
+	if errors.Is(qerr, pgx.ErrNoRows) {
+		return store.Forum{}, store.ErrNotFound
+	}
+	if qerr != nil {
+		return store.Forum{}, qerr
+	}
+	return convertForum(row), nil
+}
+
+func (s *Store) IncrementUserPostStats(ctx context.Context, userID string, postDelta, topicDelta int64, at time.Time) (store.UserProfile, error) {
+	uid, err := uuid.Parse(userID)
+	if err != nil {
+		return store.UserProfile{}, err
+	}
+	at = at.UTC()
+	if at.IsZero() {
+		at = time.Now().UTC()
+	}
+	row, err := s.q.IncrementUserPostStats(ctx, dbgen.IncrementUserPostStatsParams{
+		PostDelta:    postDelta,
+		TopicDelta:   topicDelta,
+		LastActiveAt: at,
+		UpdatedAt:    at,
+		UserID:       uid,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.UserProfile{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.UserProfile{}, err
+	}
+	return convertUserProfile(row), nil
+}
+
 func (s *Store) CountVisiblePostsBefore(ctx context.Context, topicID, postNumber, postID int64) (int64, error) {
 	return s.q.CountVisiblePostsBefore(ctx, dbgen.CountVisiblePostsBeforeParams{
 		TopicID:    topicID,

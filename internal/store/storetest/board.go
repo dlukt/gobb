@@ -939,6 +939,132 @@ func runBoard(t *testing.T, factory Factory) {
 			t.Fatalf("InsertPostRevision title = %+v", revisionWithTitle)
 		}
 	})
+
+	t.Run("topic_write_counters_and_numbering", func(t *testing.T) {
+		s, userID := factory(t)
+		base := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+		category, err := s.CreateCategory(ctx, store.Category{Title: "Writes", Slug: "writes", IsVisible: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		board, err := s.CreateForum(ctx, store.Forum{CategoryID: category.ID, Title: "Writes", Slug: "writes"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		topic, err := s.CreateTopic(ctx, store.Topic{
+			ForumID: board.ID, AuthorUserID: userID, Title: "Topic", Slug: "topic", NextPostNumber: 2,
+			CreatedAt: base, UpdatedAt: base,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if topic.NextPostNumber != 2 {
+			t.Fatalf("initial NextPostNumber = %d, want 2", topic.NextPostNumber)
+		}
+		post1, err := s.CreatePost(ctx, store.Post{
+			TopicID: topic.ID, ForumID: board.ID, AuthorUserID: userID, PostNumber: 1,
+			BodyMD: "First", BodyHTML: "<p>First</p>", CreatedAt: base, UpdatedAt: base,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		firstTopic, err := s.SetTopicFirstPost(ctx, topic.ID, post1.ID, base, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if firstTopic.LastPostID == nil || *firstTopic.LastPostID != post1.ID ||
+			firstTopic.LastPostAt == nil || !firstTopic.LastPostAt.Equal(base) ||
+			firstTopic.LastPosterUserID == nil || *firstTopic.LastPosterUserID != userID ||
+			!firstTopic.UpdatedAt.Equal(base) {
+			t.Fatalf("SetTopicFirstPost = %+v", firstTopic)
+		}
+		n2, err := s.AllocateTopicPostNumber(ctx, topic.ID, board.ID)
+		if err != nil || n2 != 2 {
+			t.Fatalf("AllocateTopicPostNumber first = %d, %v; want 2", n2, err)
+		}
+		n3, err := s.AllocateTopicPostNumber(ctx, topic.ID, board.ID)
+		if err != nil || n3 != 3 {
+			t.Fatalf("AllocateTopicPostNumber second = %d, %v; want 3", n3, err)
+		}
+		if _, err := s.AllocateTopicPostNumber(ctx, 999999, board.ID); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("AllocateTopicPostNumber missing error = %v, want ErrNotFound", err)
+		}
+		post2At := base.Add(time.Minute)
+		post2, err := s.CreatePost(ctx, store.Post{
+			TopicID: topic.ID, ForumID: board.ID, AuthorUserID: userID, PostNumber: 2,
+			BodyMD: "Reply", BodyHTML: "<p>Reply</p>", CreatedAt: post2At, UpdatedAt: post2At,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		repliedTopic, err := s.RecordTopicReply(ctx, topic.ID, post2.ID, post2At, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if repliedTopic.ReplyCount != 1 || repliedTopic.NextPostNumber != 4 ||
+			repliedTopic.LastPostID == nil || *repliedTopic.LastPostID != post2.ID ||
+			repliedTopic.LastPostAt == nil || !repliedTopic.LastPostAt.Equal(post2At) {
+			t.Fatalf("RecordTopicReply = %+v", repliedTopic)
+		}
+		forumTopic, err := s.RecordForumPost(ctx, store.ForumPostRecord{
+			ForumID: board.ID, TopicID: topic.ID, PostID: post1.ID, PostAt: base,
+			PosterUserID: userID, NewTopic: true, UpdatedAt: base,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if forumTopic.TopicCount != 1 || forumTopic.PostCount != 1 ||
+			forumTopic.LastTopicID == nil || *forumTopic.LastTopicID != topic.ID ||
+			forumTopic.LastPostID == nil || *forumTopic.LastPostID != post1.ID ||
+			forumTopic.LastPostAt == nil || !forumTopic.LastPostAt.Equal(base) ||
+			forumTopic.LastPosterUserID == nil || *forumTopic.LastPosterUserID != userID {
+			t.Fatalf("RecordForumPost new topic = %+v", forumTopic)
+		}
+		forumReply, err := s.RecordForumPost(ctx, store.ForumPostRecord{
+			ForumID: board.ID, TopicID: topic.ID, PostID: post2.ID, PostAt: post2At,
+			PosterUserID: userID, NewTopic: false, UpdatedAt: post2At,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if forumReply.TopicCount != 1 || forumReply.PostCount != 2 ||
+			forumReply.LastPostID == nil || *forumReply.LastPostID != post2.ID ||
+			forumReply.LastPostAt == nil || !forumReply.LastPostAt.Equal(post2At) {
+			t.Fatalf("RecordForumPost reply = %+v", forumReply)
+		}
+		// An older post ID must not move last-post pointers backwards.
+		older, err := s.RecordForumPost(ctx, store.ForumPostRecord{
+			ForumID: board.ID, TopicID: topic.ID, PostID: post1.ID, PostAt: base,
+			PosterUserID: userID, NewTopic: false, UpdatedAt: base,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if older.LastPostID == nil || *older.LastPostID != post2.ID || older.PostCount != 3 {
+			t.Fatalf("RecordForumPost out-of-order = %+v", older)
+		}
+		if _, err := s.EnsureUserProfile(ctx, userID); err != nil {
+			t.Fatal(err)
+		}
+		stats, err := s.IncrementUserPostStats(ctx, userID, 1, 1, post2At)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stats.PostCount != 1 || stats.TopicCount != 1 || stats.LastActiveAt == nil ||
+			!stats.LastActiveAt.Equal(post2At) || !stats.UpdatedAt.Equal(post2At) {
+			t.Fatalf("IncrementUserPostStats = %+v", stats)
+		}
+		stats, err = s.IncrementUserPostStats(ctx, userID, 1, 0, post2At.Add(time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stats.PostCount != 2 || stats.TopicCount != 1 {
+			t.Fatalf("IncrementUserPostStats second = %+v", stats)
+		}
+		if _, err := s.IncrementUserPostStats(ctx, "00000000-0000-0000-0000-000000000000", 1, 0, base); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("IncrementUserPostStats missing error = %v, want ErrNotFound", err)
+		}
+	})
 }
 
 func sameForum(a, b store.Forum) bool {

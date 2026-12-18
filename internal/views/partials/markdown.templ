@@ -16,3 +16,15 @@ templ MarkdownHTML(stored string) {
 		@templ.Raw(markdown.Sanitize(stored))
 	</div>
 }
+
+// MarkdownPreview renders the live preview target. html must already come from
+// the sanitizing Markdown pipeline.
+templ MarkdownPreview(html string) {
+	<div id="markdown-preview" class="markdown-body min-h-6 rounded-lg border border-border p-3 text-sm" aria-live="polite">
+		if html == "" {
+			<p class="text-muted-foreground">Preview will appear here.</p>
+		} else {
+			@templ.Raw(html)
+		}
+	</div>
+}

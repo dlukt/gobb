@@ -79,6 +79,7 @@ var DefaultSettings = []Setting{
 	{Key: "rate_limit.report_per_hour", Value: "5"},
 	{Key: "rate_limit.pm_per_minute", Value: "10"},
 	{Key: "rate_limit.search_per_minute", Value: "20"},
+	{Key: "rate_limit.markdown_preview_per_minute", Value: "60"},
 	{Key: "rate_limit.uploads_per_hour", Value: "30"},
 
 	// Upload, avatar, and profile limits.

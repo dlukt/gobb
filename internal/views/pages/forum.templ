@@ -3,6 +3,7 @@ package pages
 import (
 	"strconv"
 
+	"github.com/dlukt/gobb/components/button"
 	"github.com/dlukt/gobb/components/card"
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/partials"
@@ -16,11 +17,23 @@ templ Forum(data ForumData) {
 		}
 		@partials.Breadcrumbs(data.Breadcrumbs)
 		<section aria-labelledby="topics-heading" class="mt-8">
-			<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-				<h2 id="topics-heading" class="text-xl font-semibold tracking-tight">Topics</h2>
-				if data.HasTopics {
-					<p class="text-sm text-muted-foreground">{ topicCountLabel(data.TotalTopics) }</p>
-				}
+			<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+				<div class="flex flex-wrap items-center gap-2">
+					<h2 id="topics-heading" class="text-xl font-semibold tracking-tight">Topics</h2>
+					if data.IsArchived {
+						<span class="rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-muted-foreground">Archived</span>
+					}
+				</div>
+				<div class="flex flex-wrap items-center gap-2">
+					if data.HasTopics {
+						<p class="text-sm text-muted-foreground">{ topicCountLabel(data.TotalTopics) }</p>
+					}
+					if data.CanPostTopic {
+						@button.Button(button.Props{Href: data.NewTopicHref, Size: button.SizeSm}) {
+							New topic
+						}
+					}
+				</div>
 			</div>
 			if !data.HasTopics {
 				@card.Card() {

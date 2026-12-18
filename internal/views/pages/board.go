@@ -58,6 +58,9 @@ type ForumData struct {
 	Topics           []TopicRow
 	Pagination       partials.PaginationData
 	HasTopics        bool
+	CanPostTopic     bool
+	NewTopicHref     string
+	IsArchived       bool
 }
 
 // TopicRow is one topic row in a forum topic list.

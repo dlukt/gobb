@@ -12,14 +12,20 @@ import (
 
 // TopicData is the topic view page model.
 type TopicData struct {
-	Page        layouts.Page
-	Breadcrumbs []partials.Breadcrumb
-	TopicTitle  string
-	IsPinned    bool
-	IsLocked    bool
-	Posts       []PostCard
-	Pagination  partials.PaginationData
-	HasPosts    bool
+	Page          layouts.Page
+	Breadcrumbs   []partials.Breadcrumb
+	TopicTitle    string
+	IsPinned      bool
+	IsLocked      bool
+	Posts         []PostCard
+	Pagination    partials.PaginationData
+	HasPosts      bool
+	CanReply      bool
+	ReplyAction   string
+	ReplyBody     string
+	ReplyToPostID int64
+	ReplyError    string
+	ReplyNotice   string
 }
 
 // PostCard is one post in the topic view.
@@ -37,6 +43,7 @@ type PostCard struct {
 	AuthorJoined        string
 	AuthorSignatureMD   string
 	AuthorSignatureHTML string
+	QuoteHref           string
 }
 
 func authorInitials(name string) string {
@@ -82,4 +89,8 @@ func postNumberLabel(number int64) string {
 
 func permalinkLabel(number int64) string {
 	return "Permalink to post #" + strconv.FormatInt(number, 10)
+}
+
+func quoteLabel(number int64) string {
+	return "Quote post #" + strconv.FormatInt(number, 10)
 }

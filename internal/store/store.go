@@ -187,6 +187,18 @@ type Post struct {
 	UpdatedAt     time.Time
 }
 
+// ForumPostRecord updates forum counters and last-post pointers after a
+// topic or reply post is created. NewTopic increments topic_count.
+type ForumPostRecord struct {
+	ForumID      int64
+	TopicID      int64
+	PostID       int64
+	PostAt       time.Time
+	PosterUserID string
+	NewTopic     bool
+	UpdatedAt    time.Time
+}
+
 // PostRevision is a snapshot of a post body taken before an edit.
 type PostRevision struct {
 	ID           int64
@@ -262,6 +274,18 @@ type Store interface {
 
 	CreatePost(ctx context.Context, post Post) (Post, error)
 	GetPostByID(ctx context.Context, id int64) (Post, error)
+	// AllocateTopicPostNumber atomically reserves the next post number for a
+	// reply in an unlocked, live topic and increments next_post_number.
+	AllocateTopicPostNumber(ctx context.Context, topicID, forumID int64) (int64, error)
+	// SetTopicFirstPost records the first post's last-post pointer fields.
+	SetTopicFirstPost(ctx context.Context, topicID, postID int64, postAt time.Time, posterUserID string) (Topic, error)
+	// RecordTopicReply increments reply_count and updates last-post pointers.
+	RecordTopicReply(ctx context.Context, topicID, postID int64, postAt time.Time, posterUserID string) (Topic, error)
+	// RecordForumPost increments forum counters and conditionally advances the
+	// forum's last-post pointers to the post with the highest ID.
+	RecordForumPost(ctx context.Context, record ForumPostRecord) (Forum, error)
+	// IncrementUserPostStats adjusts a user's derived post/topic counters.
+	IncrementUserPostStats(ctx context.Context, userID string, postDelta, topicDelta int64, at time.Time) (UserProfile, error)
 	ListPostsByTopic(ctx context.Context, topicID, limit, offset int64) ([]Post, error)
 	CountPostsByTopic(ctx context.Context, topicID int64) (int64, error)
 	// CountVisiblePostsBefore counts non-deleted posts in the topic ordered

@@ -15,6 +15,12 @@ import (
 	"github.com/dlukt/gobb/internal/views/partials"
 )
 
+type topicReplyState struct {
+	Body          string
+	ReplyToPostID int64
+	Error         string
+}
+
 func (h *handler) topic(w http.ResponseWriter, r *http.Request) {
 	id, _, ok := parseIDSlug(r.PathValue("idSlug"))
 	if !ok {
@@ -32,6 +38,45 @@ func (h *handler) topic(w http.ResponseWriter, r *http.Request) {
 	}
 	viewer := appauth.ViewerFromContext(r.Context())
 	pageNumber := parsePageNumber(r.URL.Query().Get("page"))
+	state, err := h.topicQuoteState(r, topic)
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
+	h.renderTopicView(w, r, viewer, topic, pageNumber, state, http.StatusOK)
+}
+
+func (h *handler) topicQuoteState(r *http.Request, topic store.Topic) (topicReplyState, error) {
+	raw := r.URL.Query().Get("quote")
+	if raw == "" {
+		return topicReplyState{}, nil
+	}
+	postID, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || postID <= 0 {
+		return topicReplyState{}, nil
+	}
+	viewer := appauth.ViewerFromContext(r.Context())
+	post, err := h.forums.GetPost(r.Context(), viewer, postID)
+	if errors.Is(err, store.ErrNotFound) {
+		return topicReplyState{}, nil
+	}
+	if err != nil {
+		return topicReplyState{}, err
+	}
+	if post.TopicID != topic.ID || post.DeletedAt != nil || post.ForumID != topic.ForumID {
+		return topicReplyState{}, nil
+	}
+	usernames, err := h.store.LookupUsernames(r.Context(), []string{post.AuthorUserID})
+	if err != nil {
+		return topicReplyState{}, err
+	}
+	return topicReplyState{
+		Body:          forum.FormatQuoteMarkdown(usernames[post.AuthorUserID], post.BodyMD),
+		ReplyToPostID: post.ID,
+	}, nil
+}
+
+func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer *appauth.Viewer, topic store.Topic, pageNumber int64, state topicReplyState, status int) {
 	perPage, err := h.postsPerPage(r.Context(), viewer)
 	if err != nil {
 		h.renderBoardError(w, r, err)
@@ -46,7 +91,17 @@ func (h *handler) topic(w http.ResponseWriter, r *http.Request) {
 		h.renderBoardError(w, r, err)
 		return
 	}
+	canonical := topicHref(result.Topic)
+	canonicalPath := canonical
+	if result.Page > 1 {
+		canonicalPath = fmt.Sprintf("%s?page=%d", canonical, result.Page)
+	}
 	formatter, err := h.displayFormatter(r.Context(), viewer)
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
+	canReply, replyNotice, err := h.replyAvailability(r, viewer, result.Topic, result.Forum)
 	if err != nil {
 		h.renderBoardError(w, r, err)
 		return
@@ -62,6 +117,9 @@ func (h *handler) topic(w http.ResponseWriter, r *http.Request) {
 			BodyHTML:   post.BodyHTML,
 			PostedAt:   formatter.Time(&post.CreatedAt),
 		}
+		if canReply {
+			card.QuoteHref = fmt.Sprintf("%s?quote=%d", canonical, post.ID)
+		}
 		if post.EditedAt != nil && post.EditCount > 0 {
 			card.EditedAt = formatter.Time(post.EditedAt)
 		}
@@ -76,10 +134,6 @@ func (h *handler) topic(w http.ResponseWriter, r *http.Request) {
 		}
 		posts = append(posts, card)
 	}
-	canonicalPath := canonical
-	if result.Page > 1 {
-		canonicalPath = fmt.Sprintf("%s?page=%d", canonical, result.Page)
-	}
 	breadcrumbs := []partials.Breadcrumb{
 		{Label: "Forums", Href: "/"},
 		{Label: result.Category.Title, Href: categoryHref(result.Category)},
@@ -87,18 +141,51 @@ func (h *handler) topic(w http.ResponseWriter, r *http.Request) {
 		{Label: result.Topic.Title},
 	}
 	pagination := paginationData(canonical, result.Page, result.TotalPages)
-	h.renderPage(w, r, http.StatusOK, result.Topic.Title, "", canonicalPath, func(page layouts.Page) templ.Component {
+	replyAction := fmt.Sprintf("/t/%d/replies", result.Topic.ID)
+	h.renderPage(w, r, status, result.Topic.Title, "", canonicalPath, func(page layouts.Page) templ.Component {
 		return pages.Topic(pages.TopicData{
-			Page:        page,
-			Breadcrumbs: breadcrumbs,
-			TopicTitle:  result.Topic.Title,
-			IsPinned:    result.Topic.IsPinned,
-			IsLocked:    result.Topic.IsLocked,
-			Posts:       posts,
-			Pagination:  pagination,
-			HasPosts:    len(posts) > 0,
+			Page:          page,
+			Breadcrumbs:   breadcrumbs,
+			TopicTitle:    result.Topic.Title,
+			IsPinned:      result.Topic.IsPinned,
+			IsLocked:      result.Topic.IsLocked,
+			Posts:         posts,
+			Pagination:    pagination,
+			HasPosts:      len(posts) > 0,
+			CanReply:      canReply,
+			ReplyAction:   replyAction,
+			ReplyBody:     state.Body,
+			ReplyToPostID: state.ReplyToPostID,
+			ReplyError:    state.Error,
+			ReplyNotice:   replyNotice,
 		})
 	})
+}
+
+func (h *handler) replyAvailability(r *http.Request, viewer *appauth.Viewer, topic store.Topic, board store.Forum) (bool, string, error) {
+	if !viewer.IsAuthenticated() {
+		return false, "Sign in to reply to this topic.", nil
+	}
+	if topic.DeletedAt != nil || topic.MergedIntoTopicID != nil {
+		return false, "", nil
+	}
+	allowed, err := h.forums.Authorizer().Can(r.Context(), viewer, board.ID, forum.PermissionReply)
+	if err != nil {
+		return false, "", err
+	}
+	if !allowed {
+		return false, "", nil
+	}
+	if board.IsArchived {
+		return false, "This forum is archived and no longer accepts replies.", nil
+	}
+	if topic.IsLocked {
+		return false, "This topic is locked and no longer accepts replies.", nil
+	}
+	if !viewer.CanWrite() {
+		return false, "Verify your email address before you can reply.", nil
+	}
+	return true, "", nil
 }
 
 func (h *handler) postPermalink(w http.ResponseWriter, r *http.Request) {

@@ -11,6 +11,29 @@ import (
 	"time"
 )
 
+const allocateTopicPostNumber = `-- name: AllocateTopicPostNumber :one
+UPDATE topics
+SET next_post_number = next_post_number + 1
+WHERE id = ?1
+  AND forum_id = ?2
+  AND is_locked = 0
+  AND deleted_at IS NULL
+  AND merged_into_topic_id IS NULL
+RETURNING next_post_number - 1
+`
+
+type AllocateTopicPostNumberParams struct {
+	TopicID int64
+	ForumID int64
+}
+
+func (q *Queries) AllocateTopicPostNumber(ctx context.Context, arg AllocateTopicPostNumberParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, allocateTopicPostNumber, arg.TopicID, arg.ForumID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countPostsByTopic = `-- name: CountPostsByTopic :one
 SELECT COUNT(*)
 FROM posts
@@ -660,6 +683,52 @@ func (q *Queries) HasForumPermission(ctx context.Context, arg HasForumPermission
 	return column_1, err
 }
 
+const incrementUserPostStats = `-- name: IncrementUserPostStats :one
+UPDATE user_profiles
+SET post_count = post_count + ?1,
+    topic_count = topic_count + ?2,
+    last_active_at = ?3,
+    updated_at = ?4
+WHERE user_id = ?5
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+          last_active_at, post_count, topic_count, created_at, updated_at
+`
+
+type IncrementUserPostStatsParams struct {
+	PostDelta    int64
+	TopicDelta   int64
+	LastActiveAt sql.NullTime
+	UpdatedAt    time.Time
+	UserID       string
+}
+
+func (q *Queries) IncrementUserPostStats(ctx context.Context, arg IncrementUserPostStatsParams) (UserProfile, error) {
+	row := q.db.QueryRowContext(ctx, incrementUserPostStats,
+		arg.PostDelta,
+		arg.TopicDelta,
+		arg.LastActiveAt,
+		arg.UpdatedAt,
+		arg.UserID,
+	)
+	var i UserProfile
+	err := row.Scan(
+		&i.UserID,
+		&i.AvatarKey,
+		&i.AvatarUpdatedAt,
+		&i.Bio,
+		&i.Location,
+		&i.Website,
+		&i.SignatureMd,
+		&i.SignatureHtml,
+		&i.LastActiveAt,
+		&i.PostCount,
+		&i.TopicCount,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const insertPostRevision = `-- name: InsertPostRevision :one
 INSERT INTO post_revisions (post_id, editor_user_id, body_md, title, edit_reason, created_at)
 VALUES (?, ?, ?, ?, ?, ?)
@@ -1006,4 +1075,232 @@ func (q *Queries) ListTopicsByForum(ctx context.Context, arg ListTopicsByForumPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordForumNewTopic = `-- name: RecordForumNewTopic :one
+UPDATE forums
+SET topic_count = topic_count + 1,
+    post_count = post_count + 1,
+    last_topic_id = CASE WHEN last_post_id IS NULL OR last_post_id <= ?1
+                         THEN ?2 ELSE last_topic_id END,
+    last_post_id = CASE WHEN last_post_id IS NULL OR last_post_id <= ?1
+                        THEN ?1 ELSE last_post_id END,
+    last_post_at = CASE WHEN last_post_id IS NULL OR last_post_id <= ?1
+                        THEN ?3 ELSE last_post_at END,
+    last_poster_user_id = CASE WHEN last_post_id IS NULL OR last_post_id <= ?1
+                               THEN ?4 ELSE last_poster_user_id END,
+    updated_at = ?5
+WHERE id = ?6
+RETURNING id, category_id, parent_forum_id, title, slug, description, position, is_archived,
+          topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+          created_at, updated_at
+`
+
+type RecordForumNewTopicParams struct {
+	PostID       sql.NullInt64
+	TopicID      sql.NullInt64
+	PostAt       sql.NullTime
+	PosterUserID sql.NullString
+	UpdatedAt    time.Time
+	ForumID      int64
+}
+
+func (q *Queries) RecordForumNewTopic(ctx context.Context, arg RecordForumNewTopicParams) (Forum, error) {
+	row := q.db.QueryRowContext(ctx, recordForumNewTopic,
+		arg.PostID,
+		arg.TopicID,
+		arg.PostAt,
+		arg.PosterUserID,
+		arg.UpdatedAt,
+		arg.ForumID,
+	)
+	var i Forum
+	err := row.Scan(
+		&i.ID,
+		&i.CategoryID,
+		&i.ParentForumID,
+		&i.Title,
+		&i.Slug,
+		&i.Description,
+		&i.Position,
+		&i.IsArchived,
+		&i.TopicCount,
+		&i.PostCount,
+		&i.LastTopicID,
+		&i.LastPostID,
+		&i.LastPostAt,
+		&i.LastPosterUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const recordForumReply = `-- name: RecordForumReply :one
+UPDATE forums
+SET post_count = post_count + 1,
+    last_topic_id = CASE WHEN last_post_id IS NULL OR last_post_id <= ?1
+                         THEN ?2 ELSE last_topic_id END,
+    last_post_id = CASE WHEN last_post_id IS NULL OR last_post_id <= ?1
+                        THEN ?1 ELSE last_post_id END,
+    last_post_at = CASE WHEN last_post_id IS NULL OR last_post_id <= ?1
+                        THEN ?3 ELSE last_post_at END,
+    last_poster_user_id = CASE WHEN last_post_id IS NULL OR last_post_id <= ?1
+                               THEN ?4 ELSE last_poster_user_id END,
+    updated_at = ?5
+WHERE id = ?6
+RETURNING id, category_id, parent_forum_id, title, slug, description, position, is_archived,
+          topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+          created_at, updated_at
+`
+
+type RecordForumReplyParams struct {
+	PostID       sql.NullInt64
+	TopicID      sql.NullInt64
+	PostAt       sql.NullTime
+	PosterUserID sql.NullString
+	UpdatedAt    time.Time
+	ForumID      int64
+}
+
+func (q *Queries) RecordForumReply(ctx context.Context, arg RecordForumReplyParams) (Forum, error) {
+	row := q.db.QueryRowContext(ctx, recordForumReply,
+		arg.PostID,
+		arg.TopicID,
+		arg.PostAt,
+		arg.PosterUserID,
+		arg.UpdatedAt,
+		arg.ForumID,
+	)
+	var i Forum
+	err := row.Scan(
+		&i.ID,
+		&i.CategoryID,
+		&i.ParentForumID,
+		&i.Title,
+		&i.Slug,
+		&i.Description,
+		&i.Position,
+		&i.IsArchived,
+		&i.TopicCount,
+		&i.PostCount,
+		&i.LastTopicID,
+		&i.LastPostID,
+		&i.LastPostAt,
+		&i.LastPosterUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const recordTopicReply = `-- name: RecordTopicReply :one
+UPDATE topics
+SET reply_count = reply_count + 1,
+    last_post_id = ?1,
+    last_post_at = ?2,
+    last_poster_user_id = ?3,
+    updated_at = ?4
+WHERE id = ?5
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+`
+
+type RecordTopicReplyParams struct {
+	PostID       sql.NullInt64
+	PostAt       sql.NullTime
+	PosterUserID sql.NullString
+	UpdatedAt    time.Time
+	TopicID      int64
+}
+
+func (q *Queries) RecordTopicReply(ctx context.Context, arg RecordTopicReplyParams) (Topic, error) {
+	row := q.db.QueryRowContext(ctx, recordTopicReply,
+		arg.PostID,
+		arg.PostAt,
+		arg.PosterUserID,
+		arg.UpdatedAt,
+		arg.TopicID,
+	)
+	var i Topic
+	err := row.Scan(
+		&i.ID,
+		&i.ForumID,
+		&i.AuthorUserID,
+		&i.Title,
+		&i.Slug,
+		&i.IsPinned,
+		&i.PinnedAt,
+		&i.IsLocked,
+		&i.LockedAt,
+		&i.MergedIntoTopicID,
+		&i.MovedFromForumID,
+		&i.ReplyCount,
+		&i.ViewCount,
+		&i.NextPostNumber,
+		&i.LastPostID,
+		&i.LastPostAt,
+		&i.LastPosterUserID,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const setTopicFirstPost = `-- name: SetTopicFirstPost :one
+UPDATE topics
+SET last_post_id = ?1,
+    last_post_at = ?2,
+    last_poster_user_id = ?3,
+    updated_at = ?4
+WHERE id = ?5
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+`
+
+type SetTopicFirstPostParams struct {
+	PostID       sql.NullInt64
+	PostAt       sql.NullTime
+	PosterUserID sql.NullString
+	UpdatedAt    time.Time
+	TopicID      int64
+}
+
+func (q *Queries) SetTopicFirstPost(ctx context.Context, arg SetTopicFirstPostParams) (Topic, error) {
+	row := q.db.QueryRowContext(ctx, setTopicFirstPost,
+		arg.PostID,
+		arg.PostAt,
+		arg.PosterUserID,
+		arg.UpdatedAt,
+		arg.TopicID,
+	)
+	var i Topic
+	err := row.Scan(
+		&i.ID,
+		&i.ForumID,
+		&i.AuthorUserID,
+		&i.Title,
+		&i.Slug,
+		&i.IsPinned,
+		&i.PinnedAt,
+		&i.IsLocked,
+		&i.LockedAt,
+		&i.MergedIntoTopicID,
+		&i.MovedFromForumID,
+		&i.ReplyCount,
+		&i.ViewCount,
+		&i.NextPostNumber,
+		&i.LastPostID,
+		&i.LastPostAt,
+		&i.LastPosterUserID,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

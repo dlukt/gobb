@@ -83,6 +83,8 @@ strong defaults, and a single embedded binary.
   and can restore.
 - Pinned and locked states with clear indicators; locked topics reject replies.
 - Markdown (GitHub-flavored) authored server-side, rendered to sanitized HTML.
+- Topic titles are single-line and bounded to 200 characters; post Markdown bodies
+  are bounded to 50,000 characters.
 - Post permalinks (`/p/{postID}`) redirect to the canonical topic page and
   anchor.
 - View counts increment per topic view (debounced per session/user) and post
@@ -839,6 +841,7 @@ is the highest threshold met. Administrators can edit them in M4.
 | `rate_limit.report_per_hour` | `5` | Reports per user. |
 | `rate_limit.pm_per_minute` | `10` | New PM conversations/replies per user. |
 | `rate_limit.search_per_minute` | `20` | Searches per client. |
+| `rate_limit.markdown_preview_per_minute` | `60` | Markdown preview requests per user/client. |
 | `rate_limit.uploads_per_hour` | `30` | Attachment/avatar uploads per user. |
 
 Limits apply per user when authenticated and per client IP otherwise; trusted

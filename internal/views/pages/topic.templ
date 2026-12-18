@@ -3,7 +3,9 @@ package pages
 import (
 	"strconv"
 
+	"github.com/dlukt/gobb/components/button"
 	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/components/label"
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/partials"
 )
@@ -72,6 +74,9 @@ templ Topic(data TopicData) {
 											if post.EditedAt != "" {
 												<span>Edited { post.EditedAt }</span>
 											}
+											if post.QuoteHref != "" {
+												<a href={ templ.SafeURL(post.QuoteHref) } class="hover:text-foreground hover:underline" aria-label={ quoteLabel(post.PostNumber) }>Quote</a>
+											}
 											<a href={ templ.SafeURL(post.Permalink) } class="hover:text-foreground hover:underline" aria-label={ permalinkLabel(post.PostNumber) }>Permalink</a>
 										</div>
 									</header>
@@ -93,5 +98,57 @@ templ Topic(data TopicData) {
 				@partials.Pagination(data.Pagination)
 			}
 		</section>
+		if data.CanReply {
+			<section aria-labelledby="reply-heading" class="mt-8">
+				<h2 id="reply-heading" class="text-xl font-semibold tracking-tight">Post a reply</h2>
+				<div class="mt-3">
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "space-y-4"}) {
+							@formError("reply-error", data.ReplyError)
+							<form id="reply-form" method="post" action={ templ.SafeURL(data.ReplyAction) } class="space-y-4" novalidate>
+								@partials.CSRFInput()
+								if data.ReplyToPostID > 0 {
+									<input type="hidden" name="reply_to_post_id" value={ strconv.FormatInt(data.ReplyToPostID, 10) }/>
+								}
+								<div class="space-y-1.5">
+									@label.Label(label.Props{For: "reply-body"}) {
+										Reply
+									}
+									<textarea
+										id="reply-body"
+										name="body"
+										rows="8"
+										required
+										aria-invalid?={ data.ReplyError != "" }
+										aria-describedby={ inputDescribedBy("reply-body-hint", "reply-error", data.ReplyError != "") }
+										data-on:input__debounce.300ms="@post('/markdown/preview', {contentType: 'form', retry: 'never'})"
+										class="min-h-40 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+									>{ data.ReplyBody }</textarea>
+									<p id="reply-body-hint" class="text-xs text-muted-foreground">Markdown supported. Press Preview to check the rendered output.</p>
+								</div>
+								<div class="flex flex-wrap items-center gap-2">
+									@button.Button(button.Props{
+										Type:       button.TypeButton,
+										Variant:    button.VariantOutline,
+										Attributes: templ.Attributes{"data-on:click": "@post('/markdown/preview', {contentType: 'form', retry: 'never'})"},
+									}) {
+										Preview
+									}
+									@button.Button(button.Props{Type: button.TypeSubmit}) {
+										Post reply
+									}
+								</div>
+								<div class="space-y-1.5">
+									<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+									@partials.MarkdownPreview("")
+								</div>
+							</form>
+						}
+					}
+				</div>
+			</section>
+		} else if data.ReplyNotice != "" {
+			<p class="mt-8 text-sm text-muted-foreground">{ data.ReplyNotice }</p>
+		}
 	}
 }

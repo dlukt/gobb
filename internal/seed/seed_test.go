@@ -40,6 +40,7 @@ var expectedDefaults = map[string]string{
 	"rate_limit.report_per_hour":              "5",
 	"rate_limit.pm_per_minute":                "10",
 	"rate_limit.search_per_minute":            "20",
+	"rate_limit.markdown_preview_per_minute":  "60",
 	"rate_limit.uploads_per_hour":             "30",
 	"uploads.max_attachment_bytes":            "10485760",
 	"uploads.max_attachments_per_post":        "5",

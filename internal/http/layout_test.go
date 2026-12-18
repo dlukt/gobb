@@ -482,13 +482,13 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	verifiedHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.route(w, r.WithContext(appauth.WithViewer(r.Context(), verifiedViewer)))
 	})
-	for _, path := range []string{"/new-topic?forum=1", "/messages", "/messages/new", "/messages/1"} {
+	for _, path := range []string{"/messages", "/messages/new", "/messages/1"} {
 		rec := get(t, verifiedHandler, path)
 		if rec.Code != http.StatusNotImplemented {
 			t.Errorf("verified GET %s status = %d, want 501", path, rec.Code)
 		}
 	}
-	for _, path := range []string{"/f/1/topics", "/t/1/replies", "/posts/1/edit", "/markdown/preview"} {
+	for _, path := range []string{"/posts/1/edit"} {
 		req := httptest.NewRequest(http.MethodPost, path, nil)
 		rec := httptest.NewRecorder()
 		verifiedHandler(rec, req.WithContext(appauth.WithViewer(req.Context(), verifiedViewer)))

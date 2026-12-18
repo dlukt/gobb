@@ -177,6 +177,16 @@ func (h *handler) forum(w http.ResponseWriter, r *http.Request) {
 	if result.Page > 1 {
 		canonicalPath = fmt.Sprintf("%s?page=%d", canonical, result.Page)
 	}
+	canPostTopic := false
+	if viewer.IsAuthenticated() && viewer.CanWrite() && !result.Forum.IsArchived {
+		allowed, err := h.forums.Authorizer().Can(r.Context(), viewer, result.Forum.ID, forum.PermissionPostTopic)
+		if err != nil {
+			h.renderBoardError(w, r, err)
+			return
+		}
+		canPostTopic = allowed
+	}
+	newTopicHref := fmt.Sprintf("/new-topic?forum=%d", result.Forum.ID)
 	breadcrumbs := []partials.Breadcrumb{
 		{Label: "Forums", Href: "/"},
 		{Label: result.Category.Title, Href: categoryHref(result.Category)},
@@ -193,6 +203,9 @@ func (h *handler) forum(w http.ResponseWriter, r *http.Request) {
 			Topics:           topics,
 			Pagination:       pagination,
 			HasTopics:        len(topics) > 0,
+			CanPostTopic:     canPostTopic,
+			NewTopicHref:     newTopicHref,
+			IsArchived:       result.Forum.IsArchived,
 		})
 	})
 }

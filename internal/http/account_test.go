@@ -1175,14 +1175,25 @@ func TestVerificationWriteGating(t *testing.T) {
 		}
 		for _, path := range []string{"/new-topic?forum=1", "/messages", "/messages/1", "/posts/1/edit"} {
 			rec = c.get(path)
-			if rec.Code != http.StatusNotImplemented {
-				t.Errorf("verified GET %s status = %d, want 501 placeholder", path, rec.Code)
+			want := http.StatusNotImplemented
+			if path == "/new-topic?forum=1" {
+				want = http.StatusNotFound
+			}
+			if rec.Code != want {
+				t.Errorf("verified GET %s status = %d, want %d", path, rec.Code, want)
 			}
 		}
 		for _, path := range []string{"/f/1/topics", "/t/1/replies", "/posts/1/edit", "/markdown/preview"} {
 			rec = c.postForm(path, url.Values{"body": {"hello"}})
-			if rec.Code != http.StatusNotImplemented {
-				t.Errorf("verified POST %s status = %d, want 501 placeholder", path, rec.Code)
+			want := http.StatusNotImplemented
+			switch path {
+			case "/f/1/topics", "/t/1/replies":
+				want = http.StatusNotFound
+			case "/markdown/preview":
+				want = http.StatusOK
+			}
+			if rec.Code != want {
+				t.Errorf("verified POST %s status = %d, want %d", path, rec.Code, want)
 			}
 		}
 
@@ -1202,12 +1213,12 @@ func TestVerificationWriteGating(t *testing.T) {
 			t.Fatal(err)
 		}
 		rec = second.get("/new-topic?forum=1")
-		if rec.Code != http.StatusNotImplemented {
-			t.Fatalf("unverified GET /new-topic with verification disabled = %d, want 501", rec.Code)
+		if rec.Code == http.StatusForbidden {
+			t.Fatalf("unverified GET /new-topic with verification disabled = %d, want write gate to pass", rec.Code)
 		}
-		rec = second.postForm("/f/1/topics", url.Values{"title": {"Allowed"}})
-		if rec.Code != http.StatusNotImplemented {
-			t.Fatalf("unverified POST create topic with verification disabled = %d, want 501", rec.Code)
+		rec = second.postForm("/f/1/topics", url.Values{"title": {"Allowed"}, "body": {"Allowed"}})
+		if rec.Code == http.StatusForbidden {
+			t.Fatalf("unverified POST create topic with verification disabled = %d, want write gate to pass", rec.Code)
 		}
 		if err := fx.store.SetSetting(ctx, "verification.require_email", "true"); err != nil {
 			t.Fatal(err)
