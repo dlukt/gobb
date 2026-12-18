@@ -44,11 +44,11 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3
 - **Current milestone:** M4 — Moderation and administration
-- **Next task:** 4.1 — Admin panel shell and access control
+- **Next task:** 4.2 — Categories and forums management
 - **Blocked:** none
-- **Working tree at last update:** M3 complete: M3 verification and handoff
-  passed all formatting, generation, SQLite/PostgreSQL, browser, and e2e gates.
-  Ready to start M4 task 4.1.
+- **Working tree at last update:** M4 task 4.1 complete: admin panel shell,
+  role-guarded navigation, CSRF-protected admin POST fallback, and shared audit
+  helper verified. Ready to start categories/forums management.
 
 ## Acceptance/verification commands (reference)
 
@@ -536,10 +536,21 @@ audit logging.
 
 ### Tasks
 
-- [ ] **4.1 Admin panel shell and access control**
+- [x] **4.1 Admin panel shell and access control**
   - Implement `/admin` layout/navigation and admin authorization (auth role
     `admin`; audit every admin action).
   - Verify: non-admin access denied; CSRF enforced; admin layouts render.
+  > Note: Added a dedicated admin layout/navigation with dashboard and managed
+  > section shell placeholders for all SPEC admin routes. Every `/admin` route
+  > (including protected descendants/root POST fallbacks) enforces the auth
+  > `admin` role, and admin POSTs remain covered by the global CSRF middleware.
+  > Added `admin.RequireAdmin` and `admin.RecordAudit`, which revalidates the
+  > admin role from the caller's store/transaction, writes JSON metadata, and
+  > rejects stale or demoted admins; no mutating admin features exist yet, so
+  > future admin mutations must call it inside their mutation transaction.
+  > Verified with SQLite + PostgreSQL HTTP/audit tests for access denial, CSRF
+  > rejection/acceptance, layout/navigation rendering and active state, audit
+  > serialization/rollback/stale-role rejection, plus full test gates.
 
 - [ ] **4.2 Categories and forums management**
   - CRUD, reorder, nest subforums, delete guards (non-empty/cycle protection),
@@ -974,3 +985,14 @@ known, what changed, verification run, next step.
   Chromium browser tests available), and uncached PostgreSQL-backed
   `TEST_POSTGRES_URL=... go test -count=1 ./...` on local PostgreSQL 18.7; all
   passed with no generated diffs. Updated plan position to M4. Next: M4 task 4.1.
+- **2026-12-18** — M4 task 4.1 complete. Added the dedicated admin layout with
+  sidebar/navigation, dashboard cards, active navigation state, and shell
+  placeholders for categories, forums, groups, users, ranks, bans, reports,
+  settings, audit log, and maintenance. All `/admin` routes and protected
+  fallbacks enforce auth role `admin` (403 for guests/non-admins), admin POSTs
+  go through the CSRF middleware, and admin pages are `private, no-store`.
+  Added `admin.RequireAdmin` and transaction-ready `admin.RecordAudit` with
+  store role revalidation and JSON metadata serialization for upcoming admin
+  mutations. Verified with SQLite + PostgreSQL audit/HTTP tests, `make fmt`,
+  `make generate`, `make css`, `go vet ./...`, `make test`, `make test-e2e`,
+  and full PostgreSQL-backed test runs. Next: M4 task 4.2.

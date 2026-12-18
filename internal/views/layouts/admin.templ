@@ -1,0 +1,28 @@
+package layouts
+
+templ Admin(data AdminPage) {
+	@Base(data.Page) {
+		<div class="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+			<div class="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+				<aside>
+					<nav aria-label="Administration" class="flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card p-2 lg:sticky lg:top-4 lg:flex-col lg:items-stretch">
+						<p class="hidden px-2.5 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground lg:block">Administration</p>
+						@navLink("/admin", "Dashboard", data.Page.ActivePath == "/admin")
+						for _, section := range AdminSections {
+							@navLink(section.Href, section.Label, data.Page.AdminSectionActive(section.Href))
+						}
+					</nav>
+				</aside>
+				<div class="min-w-0">
+					<header class="mb-6">
+						<h1 class="text-2xl font-semibold tracking-tight">{ data.Heading }</h1>
+						if data.Description != "" {
+							<p class="mt-1 text-sm text-muted-foreground">{ data.Description }</p>
+						}
+					</header>
+					{ children... }
+				</div>
+			</div>
+		</div>
+	}
+}

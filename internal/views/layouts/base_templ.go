@@ -354,7 +354,7 @@ func Base(data Page) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if data.Viewer.Admin {
-				templ_7745c5c3_Err = navLink("/admin", "Admin", data.ActivePath == "/admin").Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = navLink("/admin", "Admin", data.AdminActive()).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

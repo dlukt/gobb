@@ -1,0 +1,68 @@
+package pages
+
+import (
+	"github.com/dlukt/gobb/components/alert"
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/internal/views/layouts"
+)
+
+templ AdminDashboard(data AdminDashboardData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Administration",
+		Description: "Manage board structure, members, permissions, and site settings.",
+	}) {
+		if data.AdminName != "" {
+			<p class="mb-4 text-sm text-muted-foreground">Signed in as <span class="font-medium text-foreground">{ data.AdminName }</span>.</p>
+		}
+		<section aria-labelledby="admin-sections-heading">
+			<h2 id="admin-sections-heading" class="mb-3 text-xl font-semibold tracking-tight">Management</h2>
+			<div class="grid gap-4 sm:grid-cols-2">
+				for _, section := range layouts.AdminSections {
+					@card.Card() {
+						@card.Header() {
+							@card.Title() {
+								<a href={ templ.SafeURL(section.Href) } class="hover:underline">{ section.Label }</a>
+							}
+							@card.Description() {
+								{ section.Description }
+							}
+						}
+						@card.Footer() {
+							@button.Button(button.Props{Href: section.Href, Variant: button.VariantOutline, Size: button.SizeSm}) {
+								Open { section.Label }
+							}
+						}
+					}
+				}
+			</div>
+		</section>
+	}
+}
+
+templ AdminSectionPlaceholder(data AdminSectionPlaceholderData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     data.Section.Label,
+		Description: data.Section.Description,
+	}) {
+		@card.Card() {
+			@card.Content(card.ContentProps{Class: "py-2"}) {
+				@alert.Alert() {
+					@alert.Title() {
+						Not implemented yet
+					}
+					@alert.Description() {
+						This administration section is part of the admin panel shell. Its management tools have not been built yet.
+					}
+				}
+				<div class="py-4">
+					@button.Button(button.Props{Href: "/admin", Variant: button.VariantOutline, Size: button.SizeSm}) {
+						Back to administration
+					}
+				</div>
+			}
+		}
+	}
+}

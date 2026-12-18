@@ -2,8 +2,6 @@ package http
 
 import (
 	"net/http"
-
-	"github.com/dlukt/gobb/internal/auth"
 )
 
 // registerScaffoldRoutes wires the planned public, account, moderation, and
@@ -60,14 +58,6 @@ func (h *handler) registerScaffoldRoutes() {
 		h.mux.HandleFunc(pattern, h.notImplemented(pattern))
 	}
 
-	for _, pattern := range []string{
-		"GET /admin",
-		"GET /admin/{rest...}",
-		"POST /admin",
-		"POST /admin/{rest...}",
-	} {
-		h.mux.HandleFunc(pattern, h.adminStub(pattern))
-	}
 }
 
 func (h *handler) requireWriteAccessHandler(next http.HandlerFunc) http.HandlerFunc {
@@ -81,16 +71,6 @@ func (h *handler) requireWriteAccessHandler(next http.HandlerFunc) http.HandlerF
 
 func (h *handler) notImplemented(string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		h.renderStatus(w, r, http.StatusNotImplemented, "Not implemented yet", "This section is planned but has not been built yet.")
-	}
-}
-
-func (h *handler) adminStub(string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !auth.ViewerFromContext(r.Context()).IsAdmin() {
-			h.renderStatus(w, r, http.StatusForbidden, "Administrator access required", "You do not have permission to access the administration area.")
-			return
-		}
 		h.renderStatus(w, r, http.StatusNotImplemented, "Not implemented yet", "This section is planned but has not been built yet.")
 	}
 }

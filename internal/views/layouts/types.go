@@ -62,6 +62,48 @@ func (p Page) SettingsActive() bool {
 	return strings.HasPrefix(p.ActivePath, "/settings/")
 }
 
+// AdminActive reports whether ActivePath points into the administration area.
+func (p Page) AdminActive() bool {
+	return p.ActivePath == "/admin" || strings.HasPrefix(p.ActivePath, "/admin/")
+}
+
+// AdminSectionActive reports whether ActivePath points at an admin section.
+func (p Page) AdminSectionActive(href string) bool {
+	if href == "" {
+		return false
+	}
+	return p.ActivePath == href || strings.HasPrefix(p.ActivePath, href+"/")
+}
+
+// AdminSection describes one administration navigation destination.
+type AdminSection struct {
+	Key         string
+	Label       string
+	Description string
+	Href        string
+}
+
+// AdminSections lists the administration panel sections in navigation order.
+var AdminSections = []AdminSection{
+	{Key: "categories", Label: "Categories", Description: "Create, edit, reorder, and nest board categories.", Href: "/admin/categories"},
+	{Key: "forums", Label: "Forums", Description: "Manage forums, subforums, permissions, and archive state.", Href: "/admin/forums"},
+	{Key: "groups", Label: "Groups", Description: "Manage groups, membership, and global or forum permissions.", Href: "/admin/groups"},
+	{Key: "users", Label: "Users", Description: "Search users and manage roles, usernames, sessions, and groups.", Href: "/admin/users"},
+	{Key: "ranks", Label: "Ranks", Description: "Configure rank titles and post-count thresholds.", Href: "/admin/ranks"},
+	{Key: "bans", Label: "Bans", Description: "Review and manage user, email, and IP bans.", Href: "/admin/bans"},
+	{Key: "reports", Label: "Reports", Description: "Review the moderation report queue.", Href: "/admin/reports"},
+	{Key: "settings", Label: "Settings", Description: "Edit site identity, registration, pagination, posting, and limit settings.", Href: "/admin/settings"},
+	{Key: "audit", Label: "Audit log", Description: "Inspect administrative and moderation audit entries.", Href: "/admin/audit"},
+	{Key: "maintenance", Label: "Maintenance", Description: "Run counter recounts, search reindexing, and upload cleanup.", Href: "/admin/maintenance"},
+}
+
+// AdminPage is the shared data model for pages using the administration layout.
+type AdminPage struct {
+	Page        Page
+	Heading     string
+	Description string
+}
+
 const navLinkBase = "rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors hover:bg-muted hover:text-foreground"
 
 // NavLinkClass returns the active or inactive navigation link classes.

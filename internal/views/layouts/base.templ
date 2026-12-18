@@ -48,7 +48,7 @@ templ Base(data Page) {
 							@navLink("/notifications", "Notifications", data.ActivePath == "/notifications")
 							@navLink("/messages", "Messages", data.ActivePath == "/messages")
 							if data.Viewer.Admin {
-								@navLink("/admin", "Admin", data.ActivePath == "/admin")
+								@navLink("/admin", "Admin", data.AdminActive())
 							}
 							@navLink(data.Viewer.ProfileHref(), data.Viewer.Username, data.ActivePath == data.Viewer.ProfileHref())
 							@navLink("/settings/profile", "Settings", data.SettingsActive())
