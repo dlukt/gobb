@@ -42,15 +42,13 @@ cleanly if a session is lost. Keep it current as you go.
 
 ## Current position
 
-- **Completed milestones:** M0, M1, M2
-- **Current milestone:** M3 — Write and identity
-- **Next task:** 3.6 — M3 verification and handoff
+- **Completed milestones:** M0, M1, M2, M3
+- **Current milestone:** M4 — Moderation and administration
+- **Next task:** 4.1 — Admin panel shell and access control
 - **Blocked:** none
-- **Working tree at last update:** M3 task 3.5 complete: `topic_reads`/
-  `forum_reads` migrations, queries, stores, service read-tracking and unread
-  resolution, debounced `topics.view_count` increments, board/category/forum
-  unread indicators, and mark-forum-read/mark-all-read actions. Ready to start
-  task 3.6.
+- **Working tree at last update:** M3 complete: M3 verification and handoff
+  passed all formatting, generation, SQLite/PostgreSQL, browser, and e2e gates.
+  Ready to start M4 task 4.1.
 
 ## Acceptance/verification commands (reference)
 
@@ -387,7 +385,7 @@ gating, read tracking, and profiles.
 
 **Milestone checkbox:**
 
-- [ ] M3 complete — all tasks checked and exit criteria verified
+- [x] M3 complete — all tasks checked and exit criteria verified
 
 ### Tasks
 
@@ -508,10 +506,15 @@ gating, read tracking, and profiles.
   > HEAD non-mutation, hidden-resource 404s, guest/CSRF rejection, and
   > unverified access.
 
-- [ ] **3.6 M3 verification and handoff**
+- [x] **3.6 M3 verification and handoff**
   - Run full formatting/generation/test gates incl. browser tests where available,
     SQLite + Postgres store suite.
   - Update progress log and **Current position** to M4.
+  > Note: Verified M3 exit criteria across account, profile, posting, editing/
+  > deletion, and read-state flows. `make fmt`, `make generate`, `make sqlc`,
+  > `make css`, `go vet ./...`, `make test`, `make test-e2e`, uncached SQLite
+  > `go test -count=1 ./...` (including Chromium browser tests), and uncached
+  > PostgreSQL-backed `TEST_POSTGRES_URL=... go test -count=1 ./...` all passed.
 
 ### Exit criteria
 
@@ -961,3 +964,13 @@ known, what changed, verification run, next step.
   in SPEC. Verification: `make fmt`, `make generate`, `make sqlc`, `make css`,
   `make test`, `make test-e2e`, `go vet ./...`, and full PostgreSQL-backed
   `go test -count=1 ./...` passed on local PostgreSQL 18.7. Next: M3 task 3.6.
+
+- **2026-12-18** — M3 task 3.6 complete; M3 Write and identity complete. Verified
+  the full M3 exit criteria: a new user can register, verify or resend, log in,
+  complete their profile, create topics/replies, quote and preview Markdown,
+  edit, delete, and track read state, with verification gating matching the
+  spec. Ran `make fmt`, `make generate`, `make sqlc`, `make css`, `go vet ./...`,
+  `make test`, `make test-e2e`, uncached SQLite `go test -count=1 ./...` (with
+  Chromium browser tests available), and uncached PostgreSQL-backed
+  `TEST_POSTGRES_URL=... go test -count=1 ./...` on local PostgreSQL 18.7; all
+  passed with no generated diffs. Updated plan position to M4. Next: M4 task 4.1.
