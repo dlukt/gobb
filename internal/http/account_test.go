@@ -1176,7 +1176,8 @@ func TestVerificationWriteGating(t *testing.T) {
 		for _, path := range []string{"/new-topic?forum=1", "/messages", "/messages/1", "/posts/1/edit"} {
 			rec = c.get(path)
 			want := http.StatusNotImplemented
-			if path == "/new-topic?forum=1" {
+			switch path {
+			case "/new-topic?forum=1", "/posts/1/edit":
 				want = http.StatusNotFound
 			}
 			if rec.Code != want {
@@ -1187,7 +1188,7 @@ func TestVerificationWriteGating(t *testing.T) {
 			rec = c.postForm(path, url.Values{"body": {"hello"}})
 			want := http.StatusNotImplemented
 			switch path {
-			case "/f/1/topics", "/t/1/replies":
+			case "/f/1/topics", "/t/1/replies", "/posts/1/edit":
 				want = http.StatusNotFound
 			case "/markdown/preview":
 				want = http.StatusOK

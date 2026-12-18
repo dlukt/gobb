@@ -46,6 +46,13 @@ type AuditEntry struct {
 	CreatedAt time.Time
 }
 
+// UserAuthState is the current auth-owned role and verification state for a
+// user, used to revalidate stale request viewers inside write transactions.
+type UserAuthState struct {
+	Role       string
+	IsVerified bool
+}
+
 // UserSummary holds the public author details shown alongside posts.
 type UserSummary struct {
 	ID            string
@@ -210,6 +217,21 @@ type PostRevision struct {
 	CreatedAt    time.Time
 }
 
+// VisiblePostRef identifies a visible post during derived counter and
+// last-post pointer recomputation.
+type VisiblePostRef struct {
+	ID           int64
+	TopicID      int64
+	AuthorUserID string
+	CreatedAt    time.Time
+}
+
+// TopicAuthorPostCount is one author's non-deleted post count in a topic.
+type TopicAuthorPostCount struct {
+	AuthorUserID string
+	PostCount    int64
+}
+
 // Store is the dialect-independent persistence interface. WithTx runs fn with a
 // Store bound to the same transaction; returning an error rolls back.
 type Store interface {
@@ -227,6 +249,10 @@ type Store interface {
 
 	EnsureUserGroup(ctx context.Context, userID string, groupID int64) error
 	ListUserGroups(ctx context.Context, userID string) ([]Group, error)
+
+	// GetUserAuthState reads the auth-owned role and verification state for a
+	// user. Unknown IDs return ErrNotFound.
+	GetUserAuthState(ctx context.Context, userID string) (UserAuthState, error)
 
 	// LookupUsernames returns usernames keyed by auth user ID for the requested
 	// IDs. Unknown or malformed IDs are omitted from the result.
@@ -284,12 +310,57 @@ type Store interface {
 	// RecordForumPost increments forum counters and conditionally advances the
 	// forum's last-post pointers to the post with the highest ID.
 	RecordForumPost(ctx context.Context, record ForumPostRecord) (Forum, error)
-	// IncrementUserPostStats adjusts a user's derived post/topic counters.
+	// IncrementUserPostStats adjusts a user's derived post/topic counters and
+	// records activity.
 	IncrementUserPostStats(ctx context.Context, userID string, postDelta, topicDelta int64, at time.Time) (UserProfile, error)
+	// AdjustUserPostStats adjusts a user's derived post/topic counters without
+	// changing last_active_at, for removals caused by other users' actions.
+	AdjustUserPostStats(ctx context.Context, userID string, postDelta, topicDelta int64, at time.Time) (UserProfile, error)
 	ListPostsByTopic(ctx context.Context, topicID, limit, offset int64) ([]Post, error)
 	CountPostsByTopic(ctx context.Context, topicID int64) (int64, error)
 	// CountVisiblePostsBefore counts non-deleted posts in the topic ordered
 	// before the post identified by postNumber and postID.
 	CountVisiblePostsBefore(ctx context.Context, topicID, postNumber, postID int64) (int64, error)
 	InsertPostRevision(ctx context.Context, revision PostRevision) (PostRevision, error)
+	ListPostRevisionsByPost(ctx context.Context, postID int64) ([]PostRevision, error)
+	// ListRecentPostRevisionsByPost returns up to limit latest revisions in
+	// chronological order (oldest to newest).
+	ListRecentPostRevisionsByPost(ctx context.Context, postID, limit int64) ([]PostRevision, error)
+
+	// LockForumByID, LockTopicByID, and LockPostByID return the current row
+	// while holding its write lock for the rest of the transaction (a plain
+	// read on SQLite, whose single connection serializes transactions).
+	LockForumByID(ctx context.Context, id int64) (Forum, error)
+	LockTopicByID(ctx context.Context, id int64) (Topic, error)
+	LockPostByID(ctx context.Context, id int64) (Post, error)
+
+	// UpdatePostEdit replaces a live post's body and advances edit metadata.
+	UpdatePostEdit(ctx context.Context, postID int64, bodyMD, bodyHTML string, editedAt, updatedAt time.Time) (Post, error)
+	// SoftDeletePost marks a live post deleted, returning ErrNotFound when it
+	// is missing or already deleted.
+	SoftDeletePost(ctx context.Context, postID int64, deletedBy string, deletedAt time.Time) (Post, error)
+	// SoftDeleteTopic marks a live topic deleted, returning ErrNotFound when it
+	// is missing or already deleted.
+	SoftDeleteTopic(ctx context.Context, topicID int64, deletedBy string, deletedAt time.Time) (Topic, error)
+
+	// CountTopicReplies counts non-deleted replies (post_number > 1).
+	CountTopicReplies(ctx context.Context, topicID int64) (int64, error)
+	// GetLastVisiblePostByTopic returns the highest-numbered non-deleted post
+	// in the topic, or ErrNotFound when none remains.
+	GetLastVisiblePostByTopic(ctx context.Context, topicID int64) (VisiblePostRef, error)
+	// UpdateTopicPostState replaces a topic's derived reply count and last-post
+	// pointer fields.
+	UpdateTopicPostState(ctx context.Context, topicID, replyCount int64, lastPostID *int64, lastPostAt *time.Time, lastPosterUserID *string, updatedAt time.Time) (Topic, error)
+	// ListTopicPostAuthorCounts groups a topic's non-deleted posts by author.
+	ListTopicPostAuthorCounts(ctx context.Context, topicID int64) ([]TopicAuthorPostCount, error)
+
+	// CountVisiblePostsByForum counts non-deleted posts in live, non-merged
+	// topics of the forum.
+	CountVisiblePostsByForum(ctx context.Context, forumID int64) (int64, error)
+	// GetLastVisiblePostByForum returns the latest visible post in the forum
+	// ordered by creation time then post ID, or ErrNotFound when none exists.
+	GetLastVisiblePostByForum(ctx context.Context, forumID int64) (VisiblePostRef, error)
+	// UpdateForumPostState replaces a forum's derived counters and last-post
+	// pointer fields.
+	UpdateForumPostState(ctx context.Context, forumID, topicCount, postCount int64, lastTopicID, lastPostID *int64, lastPostAt *time.Time, lastPosterUserID *string, updatedAt time.Time) (Forum, error)
 }

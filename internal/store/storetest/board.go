@@ -938,6 +938,26 @@ func runBoard(t *testing.T, factory Factory) {
 		if revisionWithTitle.Title == nil || *revisionWithTitle.Title != title || revisionWithTitle.CreatedAt.IsZero() {
 			t.Fatalf("InsertPostRevision title = %+v", revisionWithTitle)
 		}
+		recentRevisions, err := s.ListRecentPostRevisionsByPost(ctx, post2.ID, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(recentRevisions) != 1 || recentRevisions[0].ID != revisionWithTitle.ID {
+			t.Fatalf("ListRecentPostRevisionsByPost limit 1 = %+v", recentRevisions)
+		}
+		allRecent, err := s.ListRecentPostRevisionsByPost(ctx, post2.ID, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(allRecent) != 2 || allRecent[0].ID != revision.ID || allRecent[1].ID != revisionWithTitle.ID {
+			t.Fatalf("ListRecentPostRevisionsByPost all = %+v", allRecent)
+		}
+		if empty, err := s.ListRecentPostRevisionsByPost(ctx, post2.ID, 0); err != nil || len(empty) != 0 {
+			t.Fatalf("ListRecentPostRevisionsByPost zero = %+v, %v", empty, err)
+		}
+		if _, err := s.ListRecentPostRevisionsByPost(ctx, post2.ID, -1); !errors.Is(err, store.ErrInvalidPagination) {
+			t.Fatalf("ListRecentPostRevisionsByPost negative error = %v, want ErrInvalidPagination", err)
+		}
 	})
 
 	t.Run("topic_write_counters_and_numbering", func(t *testing.T) {
@@ -1042,6 +1062,23 @@ func runBoard(t *testing.T, factory Factory) {
 		}
 		if older.LastPostID == nil || *older.LastPostID != post2.ID || older.PostCount != 3 {
 			t.Fatalf("RecordForumPost out-of-order = %+v", older)
+		}
+		// A newer activity timestamp advances the pointer even with a lower post
+		// ID; ordering consistently uses (post_at, post_id).
+		newerAt := post2At.Add(time.Hour)
+		newer := func() store.Forum {
+			f, err := s.RecordForumPost(ctx, store.ForumPostRecord{
+				ForumID: board.ID, TopicID: topic.ID, PostID: post1.ID, PostAt: newerAt,
+				PosterUserID: userID, NewTopic: false, UpdatedAt: newerAt,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return f
+		}()
+		if newer.LastPostID == nil || *newer.LastPostID != post1.ID ||
+			newer.LastPostAt == nil || !newer.LastPostAt.Equal(newerAt) || newer.PostCount != 4 {
+			t.Fatalf("RecordForumPost newer timestamp = %+v", newer)
 		}
 		if _, err := s.EnsureUserProfile(ctx, userID); err != nil {
 			t.Fatal(err)

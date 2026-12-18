@@ -270,20 +270,8 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 	if err != nil {
 		return ReplyWriteResult{}, err
 	}
-	if replyToPostID != nil {
-		if *replyToPostID <= 0 {
-			return ReplyWriteResult{}, ErrInvalidQuote
-		}
-		quoted, err := s.store.GetPostByID(ctx, *replyToPostID)
-		if errors.Is(err, store.ErrNotFound) {
-			return ReplyWriteResult{}, ErrInvalidQuote
-		}
-		if err != nil {
-			return ReplyWriteResult{}, err
-		}
-		if quoted.TopicID != topic.ID || quoted.ForumID != topic.ForumID || quoted.DeletedAt != nil {
-			return ReplyWriteResult{}, ErrInvalidQuote
-		}
+	if replyToPostID != nil && *replyToPostID <= 0 {
+		return ReplyWriteResult{}, ErrInvalidQuote
 	}
 	bodyHTML := markdown.Render(body)
 	authorID := string(viewer.User.ID)
@@ -300,21 +288,12 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 		if currentForum.IsArchived {
 			return ErrForumArchived
 		}
-		if replyToPostID != nil {
-			quoted, err := tx.GetPostByID(ctx, *replyToPostID)
-			if errors.Is(err, store.ErrNotFound) {
-				return ErrInvalidQuote
-			}
-			if err != nil {
-				return err
-			}
-			if quoted.TopicID != topic.ID || quoted.ForumID != topic.ForumID || quoted.DeletedAt != nil {
-				return ErrInvalidQuote
-			}
-		}
 		if _, err := tx.EnsureUserProfile(ctx, authorID); err != nil {
 			return err
 		}
+		// AllocateTopicPostNumber takes the topic write lock first; validate the
+		// quote only after that lock so a concurrent delete of the quoted post
+		// cannot commit between validation and reply creation.
 		postNumber, err := tx.AllocateTopicPostNumber(ctx, topic.ID, topic.ForumID)
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
@@ -327,6 +306,18 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 				}
 			}
 			return err
+		}
+		if replyToPostID != nil {
+			quoted, err := tx.GetPostByID(ctx, *replyToPostID)
+			if errors.Is(err, store.ErrNotFound) {
+				return ErrInvalidQuote
+			}
+			if err != nil {
+				return err
+			}
+			if quoted.TopicID != topic.ID || quoted.ForumID != topic.ForumID || quoted.DeletedAt != nil {
+				return ErrInvalidQuote
+			}
 		}
 		now := time.Now().UTC()
 		post, err := tx.CreatePost(ctx, store.Post{

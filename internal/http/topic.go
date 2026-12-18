@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/a-h/templ"
 	appauth "github.com/dlukt/gobb/internal/auth"
@@ -106,6 +107,23 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 		h.renderBoardError(w, r, err)
 		return
 	}
+	canModerate := false
+	editWindowMinutes := int64(60)
+	if viewer.IsAuthenticated() && viewer.CanWrite() {
+		permissions, err := h.forums.Authorizer().ForumPermissions(r.Context(), viewer, result.Forum.ID)
+		if err != nil {
+			h.renderBoardError(w, r, err)
+			return
+		}
+		canModerate = permissions.Has(forum.PermissionModerate)
+		editWindowMinutes, err = h.forums.EditWindowMinutes(r.Context())
+		if err != nil {
+			h.renderBoardError(w, r, err)
+			return
+		}
+	}
+	now := time.Now().UTC()
+	topicLive := result.Topic.DeletedAt == nil && result.Topic.MergedIntoTopicID == nil
 	posts := make([]pages.PostCard, 0, len(result.Posts))
 	for _, listing := range result.Posts {
 		post := listing.Post
@@ -119,6 +137,15 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 		}
 		if canReply {
 			card.QuoteHref = fmt.Sprintf("%s?quote=%d", canonical, post.ID)
+		}
+		isOwner := viewer.IsAuthenticated() && string(viewer.User.ID) == post.AuthorUserID
+		if topicLive && viewer.IsAuthenticated() && viewer.CanWrite() && post.DeletedAt == nil {
+			if (isOwner && forum.CanEditAt(post.CreatedAt, now, editWindowMinutes)) || canModerate {
+				card.EditHref = fmt.Sprintf("/posts/%d/edit", post.ID)
+			}
+			if isOwner || canModerate {
+				card.DeleteAction = fmt.Sprintf("/posts/%d/delete", post.ID)
+			}
 		}
 		if post.EditedAt != nil && post.EditCount > 0 {
 			card.EditedAt = formatter.Time(post.EditedAt)

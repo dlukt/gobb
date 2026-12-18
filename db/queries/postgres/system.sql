@@ -1,7 +1,8 @@
 -- name: GetSetting :one
 SELECT value
 FROM site_settings
-WHERE key = $1;
+WHERE key = $1
+FOR SHARE;
 
 -- name: SetSetting :exec
 INSERT INTO site_settings (key, value, updated_at)
@@ -53,7 +54,8 @@ SELECT g.id, g.name, g.slug, g.description, g.is_system, g.created_at, g.updated
 FROM user_groups ug
 JOIN groups g ON g.id = ug.group_id
 WHERE ug.user_id = $1
-ORDER BY g.id;
+ORDER BY g.id
+FOR SHARE OF ug;
 
 -- name: InsertAudit :one
 INSERT INTO audit_log (

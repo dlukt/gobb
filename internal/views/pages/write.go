@@ -17,3 +17,28 @@ type NewTopicData struct {
 	TitleError  string
 	BodyError   string
 }
+
+// EditPostData is the edit post form page model.
+type EditPostData struct {
+	Page          layouts.Page
+	Breadcrumbs   []partials.Breadcrumb
+	TopicTitle    string
+	TopicHref     string
+	PostNumber    int64
+	Action        string
+	Body          string
+	EditReason    string
+	BodyError     string
+	ReasonError   string
+	Revisions     []PostRevisionCard
+	ShowRevisions bool
+}
+
+// PostRevisionCard is one prior revision shown to moderators.
+type PostRevisionCard struct {
+	Number     int
+	EditorName string
+	CreatedAt  string
+	EditReason string
+	BodyHTML   string
+}

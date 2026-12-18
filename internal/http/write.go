@@ -33,6 +33,9 @@ func (h *handler) registerWriteRoutes() {
 	h.mux.HandleFunc("GET /new-topic", h.requireWriteAccessHandler(h.newTopicForm))
 	h.mux.HandleFunc("POST /f/{id}/topics", h.requireWriteAccessHandler(h.newTopicSubmit))
 	h.mux.HandleFunc("POST /t/{id}/replies", h.requireWriteAccessHandler(h.replySubmit))
+	h.mux.HandleFunc("GET /posts/{id}/edit", h.requireWriteAccessHandler(h.editPostForm))
+	h.mux.HandleFunc("POST /posts/{id}/edit", h.requireWriteAccessHandler(h.editPostSubmit))
+	h.mux.HandleFunc("POST /posts/{id}/delete", h.requireWriteAccessHandler(h.deletePost))
 	h.mux.HandleFunc("POST /markdown/preview", h.requireWriteAccessHandler(h.markdownPreview))
 }
 

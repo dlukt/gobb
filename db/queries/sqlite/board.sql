@@ -222,13 +222,21 @@ RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_lo
 UPDATE forums
 SET topic_count = topic_count + 1,
     post_count = post_count + 1,
-    last_topic_id = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)
+    last_topic_id = CASE WHEN last_post_id IS NULL OR last_post_at IS NULL
+                              OR last_post_at < sqlc.arg(post_at)
+                              OR (last_post_at = sqlc.arg(post_at) AND last_post_id <= sqlc.arg(post_id))
                          THEN sqlc.arg(topic_id) ELSE last_topic_id END,
-    last_post_id = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)
+    last_post_id = CASE WHEN last_post_id IS NULL OR last_post_at IS NULL
+                             OR last_post_at < sqlc.arg(post_at)
+                             OR (last_post_at = sqlc.arg(post_at) AND last_post_id <= sqlc.arg(post_id))
                         THEN sqlc.arg(post_id) ELSE last_post_id END,
-    last_post_at = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)
+    last_post_at = CASE WHEN last_post_id IS NULL OR last_post_at IS NULL
+                             OR last_post_at < sqlc.arg(post_at)
+                             OR (last_post_at = sqlc.arg(post_at) AND last_post_id <= sqlc.arg(post_id))
                         THEN sqlc.arg(post_at) ELSE last_post_at END,
-    last_poster_user_id = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)
+    last_poster_user_id = CASE WHEN last_post_id IS NULL OR last_post_at IS NULL
+                                    OR last_post_at < sqlc.arg(post_at)
+                                    OR (last_post_at = sqlc.arg(post_at) AND last_post_id <= sqlc.arg(post_id))
                                THEN sqlc.arg(poster_user_id) ELSE last_poster_user_id END,
     updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(forum_id)
@@ -239,13 +247,21 @@ RETURNING id, category_id, parent_forum_id, title, slug, description, position, 
 -- name: RecordForumReply :one
 UPDATE forums
 SET post_count = post_count + 1,
-    last_topic_id = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)
+    last_topic_id = CASE WHEN last_post_id IS NULL OR last_post_at IS NULL
+                              OR last_post_at < sqlc.arg(post_at)
+                              OR (last_post_at = sqlc.arg(post_at) AND last_post_id <= sqlc.arg(post_id))
                          THEN sqlc.arg(topic_id) ELSE last_topic_id END,
-    last_post_id = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)
+    last_post_id = CASE WHEN last_post_id IS NULL OR last_post_at IS NULL
+                             OR last_post_at < sqlc.arg(post_at)
+                             OR (last_post_at = sqlc.arg(post_at) AND last_post_id <= sqlc.arg(post_id))
                         THEN sqlc.arg(post_id) ELSE last_post_id END,
-    last_post_at = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)
+    last_post_at = CASE WHEN last_post_id IS NULL OR last_post_at IS NULL
+                             OR last_post_at < sqlc.arg(post_at)
+                             OR (last_post_at = sqlc.arg(post_at) AND last_post_id <= sqlc.arg(post_id))
                         THEN sqlc.arg(post_at) ELSE last_post_at END,
-    last_poster_user_id = CASE WHEN last_post_id IS NULL OR last_post_id <= sqlc.arg(post_id)
+    last_poster_user_id = CASE WHEN last_post_id IS NULL OR last_post_at IS NULL
+                                    OR last_post_at < sqlc.arg(post_at)
+                                    OR (last_post_at = sqlc.arg(post_at) AND last_post_id <= sqlc.arg(post_id))
                                THEN sqlc.arg(poster_user_id) ELSE last_poster_user_id END,
     updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(forum_id)
@@ -255,10 +271,147 @@ RETURNING id, category_id, parent_forum_id, title, slug, description, position, 
 
 -- name: IncrementUserPostStats :one
 UPDATE user_profiles
-SET post_count = post_count + sqlc.arg(post_delta),
-    topic_count = topic_count + sqlc.arg(topic_delta),
+SET post_count = CASE WHEN post_count + sqlc.arg(post_delta) < 0 THEN 0 ELSE post_count + sqlc.arg(post_delta) END,
+    topic_count = CASE WHEN topic_count + sqlc.arg(topic_delta) < 0 THEN 0 ELSE topic_count + sqlc.arg(topic_delta) END,
     last_active_at = sqlc.arg(last_active_at),
     updated_at = sqlc.arg(updated_at)
 WHERE user_id = sqlc.arg(user_id)
 RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
           last_active_at, post_count, topic_count, created_at, updated_at;
+
+-- name: GetUserAuthState :one
+SELECT role, is_verified
+FROM users
+WHERE id = ?;
+
+-- name: AdjustUserPostStats :one
+UPDATE user_profiles
+SET post_count = CASE WHEN post_count + sqlc.arg(post_delta) < 0 THEN 0 ELSE post_count + sqlc.arg(post_delta) END,
+    topic_count = CASE WHEN topic_count + sqlc.arg(topic_delta) < 0 THEN 0 ELSE topic_count + sqlc.arg(topic_delta) END,
+    updated_at = sqlc.arg(updated_at)
+WHERE user_id = sqlc.arg(user_id)
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+          last_active_at, post_count, topic_count, created_at, updated_at;
+
+-- name: LockForumByID :one
+SELECT id, category_id, parent_forum_id, title, slug, description, position, is_archived,
+       topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+       created_at, updated_at
+FROM forums
+WHERE id = ?;
+
+-- name: LockTopicByID :one
+SELECT id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+       merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+       last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+FROM topics
+WHERE id = ?;
+
+-- name: LockPostByID :one
+SELECT id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+       reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at
+FROM posts
+WHERE id = ?;
+
+-- name: UpdatePostEdit :one
+UPDATE posts
+SET body_md = ?,
+    body_html = ?,
+    edited_at = ?,
+    edit_count = edit_count + 1,
+    updated_at = ?
+WHERE id = ? AND deleted_at IS NULL
+RETURNING id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+          reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: SoftDeletePost :one
+UPDATE posts
+SET deleted_at = ?,
+    deleted_by = ?,
+    updated_at = ?
+WHERE id = ? AND deleted_at IS NULL
+RETURNING id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+          reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: SoftDeleteTopic :one
+UPDATE topics
+SET deleted_at = ?,
+    deleted_by = ?,
+    updated_at = ?
+WHERE id = ? AND deleted_at IS NULL
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: ListPostRevisionsByPost :many
+SELECT id, post_id, editor_user_id, body_md, title, edit_reason, created_at
+FROM post_revisions
+WHERE post_id = ?
+ORDER BY created_at, id;
+
+-- name: ListRecentPostRevisionsByPost :many
+SELECT id, post_id, editor_user_id, body_md, title, edit_reason, created_at
+FROM post_revisions
+WHERE post_id = ?
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(page_limit);
+
+-- name: CountTopicReplies :one
+SELECT COUNT(*)
+FROM posts
+WHERE topic_id = ? AND deleted_at IS NULL AND post_number > 1;
+
+-- name: GetLastVisiblePostByTopic :one
+SELECT id, author_user_id, created_at
+FROM posts
+WHERE topic_id = ? AND deleted_at IS NULL
+ORDER BY post_number DESC, id DESC
+LIMIT 1;
+
+-- name: UpdateTopicPostState :one
+UPDATE topics
+SET reply_count = ?,
+    last_post_id = ?,
+    last_post_at = ?,
+    last_poster_user_id = ?,
+    updated_at = ?
+WHERE id = ?
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: ListTopicPostAuthorCounts :many
+SELECT author_user_id, COUNT(*) AS post_count
+FROM posts
+WHERE topic_id = ? AND deleted_at IS NULL
+GROUP BY author_user_id;
+
+-- name: CountVisiblePostsByForum :one
+SELECT COUNT(*)
+FROM posts p
+JOIN topics t ON t.id = p.topic_id
+WHERE p.forum_id = ? AND p.deleted_at IS NULL
+  AND t.deleted_at IS NULL AND t.merged_into_topic_id IS NULL;
+
+-- name: GetLastVisiblePostByForum :one
+SELECT p.id, p.topic_id, p.author_user_id, p.created_at
+FROM posts p
+JOIN topics t ON t.id = p.topic_id
+WHERE p.forum_id = ? AND p.deleted_at IS NULL
+  AND t.deleted_at IS NULL AND t.merged_into_topic_id IS NULL
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT 1;
+
+-- name: UpdateForumPostState :one
+UPDATE forums
+SET topic_count = ?,
+    post_count = ?,
+    last_topic_id = ?,
+    last_post_id = ?,
+    last_post_at = ?,
+    last_poster_user_id = ?,
+    updated_at = ?
+WHERE id = ?
+RETURNING id, category_id, parent_forum_id, title, slug, description, position, is_archived,
+          topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+          created_at, updated_at;

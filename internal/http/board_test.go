@@ -23,6 +23,7 @@ type boardFixture struct {
 	handler    http.Handler
 	aliceID    string
 	bobID      string
+	adminID    string
 	categories map[string]store.Category
 	forums     map[string]store.Forum
 	topics     map[string]store.Topic
@@ -51,6 +52,7 @@ func newBoardFixture(t *testing.T) *boardFixture {
 		handler:    handler,
 		aliceID:    fixture.Users["alice"].ID,
 		bobID:      fixture.Users["bob"].ID,
+		adminID:    fixture.Users["admin"].ID,
 		categories: fixture.Categories,
 		forums:     fixture.Forums,
 		topics:     fixture.Topics,

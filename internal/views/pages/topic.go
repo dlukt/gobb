@@ -44,6 +44,8 @@ type PostCard struct {
 	AuthorSignatureMD   string
 	AuthorSignatureHTML string
 	QuoteHref           string
+	EditHref            string
+	DeleteAction        string
 }
 
 func authorInitials(name string) string {
@@ -93,4 +95,12 @@ func permalinkLabel(number int64) string {
 
 func quoteLabel(number int64) string {
 	return "Quote post #" + strconv.FormatInt(number, 10)
+}
+
+func editLabel(number int64) string {
+	return "Edit post #" + strconv.FormatInt(number, 10)
+}
+
+func deleteLabel(number int64) string {
+	return "Delete post #" + strconv.FormatInt(number, 10)
 }

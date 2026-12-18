@@ -488,12 +488,12 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 			t.Errorf("verified GET %s status = %d, want 501", path, rec.Code)
 		}
 	}
-	for _, path := range []string{"/posts/1/edit"} {
+	for _, path := range []string{"/posts/1/edit", "/posts/1/delete"} {
 		req := httptest.NewRequest(http.MethodPost, path, nil)
 		rec := httptest.NewRecorder()
 		verifiedHandler(rec, req.WithContext(appauth.WithViewer(req.Context(), verifiedViewer)))
-		if rec.Code != http.StatusNotImplemented {
-			t.Errorf("verified POST %s status = %d, want 501", path, rec.Code)
+		if rec.Code != http.StatusInternalServerError {
+			t.Errorf("verified POST %s without store status = %d, want 500", path, rec.Code)
 		}
 	}
 }

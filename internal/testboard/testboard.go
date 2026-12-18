@@ -36,10 +36,11 @@ type User struct {
 // Viewer returns a request viewer for the fixture user.
 func (u User) Viewer() *appauth.Viewer {
 	return &appauth.Viewer{User: &core.UserPublic{
-		ID:       core.ID(u.ID),
-		Email:    u.Email,
-		Username: u.Username,
-		Role:     u.Role,
+		ID:         core.ID(u.ID),
+		Email:      u.Email,
+		Username:   u.Username,
+		Role:       u.Role,
+		IsVerified: true,
 	}}
 }
 
@@ -162,6 +163,7 @@ func New(t *testing.T, h *testdb.Harness) *Fixture {
 				t.Fatalf("testboard: add %q to group %q: %v", username, slug, err)
 			}
 		}
+		markFixtureUserVerified(t, h, user.ID)
 		fx.Users[username] = user
 		fx.Viewers[username] = user.Viewer()
 		return user
@@ -399,6 +401,23 @@ func New(t *testing.T, h *testdb.Harness) *Fixture {
 		fx.Forums[key] = updated
 	}
 	return fx
+}
+
+func markFixtureUserVerified(t *testing.T, h *testdb.Harness, userID string) {
+	t.Helper()
+	ctx := context.Background()
+	var err error
+	switch h.Config.DatabaseDriver {
+	case "sqlite":
+		_, err = h.DB.SQLite.ExecContext(ctx, `UPDATE users SET is_verified = 1 WHERE id = ?`, userID)
+	case "postgres":
+		_, err = h.DB.Postgres.Exec(ctx, `UPDATE users SET is_verified = TRUE WHERE id = $1::uuid`, userID)
+	default:
+		t.Fatalf("testboard: unexpected driver %q", h.Config.DatabaseDriver)
+	}
+	if err != nil {
+		t.Fatalf("testboard: mark user %s verified: %v", userID, err)
+	}
 }
 
 func setTopicLastPost(t *testing.T, h *testdb.Harness, topicID, postID int64) {

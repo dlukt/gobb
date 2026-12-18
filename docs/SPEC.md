@@ -687,7 +687,10 @@ alongside them in the same database.
   updates and recomputation.
 - Every topic has a non-deleted first post while visible; deleting the first
   post soft-deletes the topic (moderators may restore). Deleted posts do not
-  count in reply counts and are excluded from search/feeds.
+  count in reply counts and are excluded from search/feeds. Soft-deleting a
+  topic keeps its remaining non-deleted replies (and the topic's derived reply
+  count/last-post pointer) for a future restore, while forum and user counters
+  exclude the hidden topic and all of its posts.
 - Deleting/moving/splitting/merging recomputes affected topics/forums' last-post
   and counters within the same transaction.
 

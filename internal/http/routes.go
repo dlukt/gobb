@@ -28,9 +28,6 @@ func (h *handler) registerScaffoldRoutes() {
 	// signed-in viewer who satisfies the verification policy. Bookmarks,
 	// subscriptions, and read-state actions remain available while unverified.
 	writeGated := []string{
-		"GET /posts/{id}/edit",
-		"POST /posts/{id}/edit",
-		"POST /posts/{id}/delete",
 		"POST /posts/{id}/report",
 		"GET /messages",
 		"GET /messages/new",

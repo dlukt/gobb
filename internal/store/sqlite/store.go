@@ -184,6 +184,20 @@ func (s *Store) InsertAudit(ctx context.Context, entry store.AuditEntry) (store.
 	return convertAudit(row), nil
 }
 
+func (s *Store) GetUserAuthState(ctx context.Context, userID string) (store.UserAuthState, error) {
+	row, err := s.q.GetUserAuthState(ctx, userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.UserAuthState{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.UserAuthState{}, err
+	}
+	return store.UserAuthState{
+		Role:       row.Role,
+		IsVerified: row.IsVerified != 0,
+	}, nil
+}
+
 func (s *Store) LookupUsernames(ctx context.Context, userIDs []string) (map[string]string, error) {
 	ids := uniqueNonEmptyStrings(userIDs)
 	usernames := make(map[string]string, len(ids))

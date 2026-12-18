@@ -352,6 +352,10 @@ func TestTopicViewVisibilityAndDeletedContent(t *testing.T) {
 		t.Fatalf("admin deleted topic status = %d, body = %s", rec.Code, rec.Body.String())
 	} else {
 		mustContainAll(t, rec.Body.String(), "Deleted topic", "Body of deleted topic")
+		mustContainNone(t, rec.Body.String(),
+			"/posts/"+strconv.FormatInt(deletedTopicPost.ID, 10)+"/edit",
+			"/posts/"+strconv.FormatInt(deletedTopicPost.ID, 10)+"/delete",
+		)
 	}
 	deletedTopicPostPath := "/p/" + strconv.FormatInt(deletedTopicPost.ID, 10)
 	for _, viewer := range []*appauth.Viewer{nil, fx.registeredViewer()} {

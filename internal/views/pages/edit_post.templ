@@ -1,0 +1,115 @@
+package pages
+
+import (
+	"strconv"
+
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/components/input"
+	"github.com/dlukt/gobb/components/label"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ EditPost(data EditPostData) {
+	@layouts.Base(data.Page) {
+		<h1>Edit post</h1>
+		@partials.Breadcrumbs(data.Breadcrumbs)
+		<p class="mt-2 text-sm text-muted-foreground">
+			Post #{ strconv.FormatInt(data.PostNumber, 10) } in <a href={ templ.SafeURL(data.TopicHref) } class="font-medium text-foreground hover:underline">{ data.TopicTitle }</a>
+		</p>
+		<div class="mt-6">
+			@card.Card() {
+				@card.Content(card.ContentProps{Class: "space-y-4"}) {
+					<form id="edit-post-form" method="post" action={ templ.SafeURL(data.Action) } class="space-y-4" novalidate>
+						@partials.CSRFInput()
+						<div class="space-y-1.5">
+							@label.Label(label.Props{For: "edit-body"}) {
+								Message
+							}
+							<textarea
+								id="edit-body"
+								name="body"
+								rows="10"
+								required
+								aria-invalid?={ data.BodyError != "" }
+								aria-describedby={ inputDescribedBy("edit-body-hint", "body-error", data.BodyError != "") }
+								data-on:input__debounce.300ms="@post('/markdown/preview', {contentType: 'form', retry: 'never'})"
+								class="min-h-40 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+							>{ data.Body }</textarea>
+							<p id="edit-body-hint" class="text-xs text-muted-foreground">Markdown supported. Press Preview to check the rendered output.</p>
+							if data.BodyError != "" {
+								<p id="body-error" class="text-sm text-destructive">{ data.BodyError }</p>
+							}
+						</div>
+						<div class="space-y-1.5">
+							@label.Label(label.Props{For: "edit-reason"}) {
+								Edit reason (optional)
+							}
+							@input.Input(input.Props{
+								ID:         "edit-reason",
+								Name:       "edit_reason",
+								Type:       "text",
+								Value:      data.EditReason,
+								Attributes: inputAttributes("", inputDescribedBy("", "edit-reason-error", data.ReasonError != ""), data.ReasonError != ""),
+							})
+							if data.ReasonError != "" {
+								<p id="edit-reason-error" class="text-sm text-destructive">{ data.ReasonError }</p>
+							}
+						</div>
+						<div class="flex flex-wrap items-center gap-2">
+							@button.Button(button.Props{
+								Type:       button.TypeButton,
+								Variant:    button.VariantOutline,
+								Attributes: templ.Attributes{"data-on:click": "@post('/markdown/preview', {contentType: 'form', retry: 'never'})"},
+							}) {
+								Preview
+							}
+							@button.Button(button.Props{Type: button.TypeSubmit}) {
+								Save changes
+							}
+						</div>
+						<div class="space-y-1.5">
+							<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+							@partials.MarkdownPreview("")
+						</div>
+					</form>
+				}
+			}
+		</div>
+		if data.ShowRevisions {
+			<section aria-labelledby="revisions-heading" class="mt-8">
+				<h2 id="revisions-heading" class="text-xl font-semibold tracking-tight">Revision history</h2>
+				if len(data.Revisions) == 0 {
+					<p class="mt-2 text-sm text-muted-foreground">No revisions yet.</p>
+				} else {
+					<div class="mt-3 space-y-4">
+						for _, revision := range data.Revisions {
+							@card.Card() {
+								@card.Content(card.ContentProps{Class: "space-y-3"}) {
+									<article>
+										<header class="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border pb-2 text-xs text-muted-foreground">
+											<span class="font-medium text-foreground">Revision { strconv.Itoa(revision.Number) }</span>
+											if revision.EditorName != "" {
+												<span>by { revision.EditorName }</span>
+											}
+											if revision.CreatedAt != "" {
+												<span>{ revision.CreatedAt }</span>
+											}
+											if revision.EditReason != "" {
+												<span>Reason: { revision.EditReason }</span>
+											}
+										</header>
+										<div class="mt-3">
+											@partials.MarkdownHTML(revision.BodyHTML)
+										</div>
+									</article>
+								}
+							}
+						}
+					</div>
+				}
+			</section>
+		}
+	}
+}

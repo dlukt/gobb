@@ -202,6 +202,24 @@ func (s *Store) InsertAudit(ctx context.Context, entry store.AuditEntry) (store.
 	return convertAudit(row), nil
 }
 
+func (s *Store) GetUserAuthState(ctx context.Context, userID string) (store.UserAuthState, error) {
+	uid, err := uuid.Parse(userID)
+	if err != nil {
+		return store.UserAuthState{}, err
+	}
+	row, err := s.q.GetUserAuthState(ctx, uid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.UserAuthState{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.UserAuthState{}, err
+	}
+	return store.UserAuthState{
+		Role:       row.Role,
+		IsVerified: row.IsVerified,
+	}, nil
+}
+
 func (s *Store) LookupUsernames(ctx context.Context, userIDs []string) (map[string]string, error) {
 	seen := make(map[uuid.UUID]struct{}, len(userIDs))
 	ids := make([]uuid.UUID, 0, len(userIDs))

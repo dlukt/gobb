@@ -77,6 +77,15 @@ templ Topic(data TopicData) {
 											if post.QuoteHref != "" {
 												<a href={ templ.SafeURL(post.QuoteHref) } class="hover:text-foreground hover:underline" aria-label={ quoteLabel(post.PostNumber) }>Quote</a>
 											}
+											if post.EditHref != "" {
+												<a href={ templ.SafeURL(post.EditHref) } class="hover:text-foreground hover:underline" aria-label={ editLabel(post.PostNumber) }>Edit</a>
+											}
+											if post.DeleteAction != "" {
+												<form method="post" action={ templ.SafeURL(post.DeleteAction) } class="inline">
+													@partials.CSRFInput()
+													<button type="submit" class="hover:text-foreground hover:underline" aria-label={ deleteLabel(post.PostNumber) }>Delete</button>
+												</form>
+											}
 											<a href={ templ.SafeURL(post.Permalink) } class="hover:text-foreground hover:underline" aria-label={ permalinkLabel(post.PostNumber) }>Permalink</a>
 										</div>
 									</header>

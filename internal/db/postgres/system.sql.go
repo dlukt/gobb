@@ -110,6 +110,7 @@ const getSetting = `-- name: GetSetting :one
 SELECT value
 FROM site_settings
 WHERE key = $1
+FOR SHARE
 `
 
 func (q *Queries) GetSetting(ctx context.Context, key string) (string, error) {
@@ -259,6 +260,7 @@ FROM user_groups ug
 JOIN groups g ON g.id = ug.group_id
 WHERE ug.user_id = $1
 ORDER BY g.id
+FOR SHARE OF ug
 `
 
 func (q *Queries) ListUserGroups(ctx context.Context, userID uuid.UUID) ([]Group, error) {

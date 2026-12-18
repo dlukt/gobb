@@ -44,14 +44,13 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2
 - **Current milestone:** M3 — Write and identity
-- **Next task:** 3.4 — Edit, revisions, soft delete
+- **Next task:** 3.5 — Read/unread state
 - **Blocked:** none
-- **Working tree at last update:** M3 task 3.3 complete: new topic form and
-  transactional create-topic flow, reply form/POST with atomic post numbering,
-  quote prefill, locked/archived checks, counter/last-post pointer updates,
-  sanitized `/markdown/preview` fragment endpoint with CSRF and rate limiting,
-  flood-control hook, dual-dialect store queries, and handler/service/browser
-  tests on SQLite and PostgreSQL. Ready to start task 3.4.
+- **Working tree at last update:** M3 task 3.4 complete: post edit form/POST
+  with revision snapshots, edit count/timestamp, edit-window enforcement and
+  moderator override, soft-delete own posts with first-post topic soft-delete,
+  transactional counter/last-post recomputation for both dialects, and
+  topic-view edit/delete controls. Ready to start task 3.5.
 
 ## Acceptance/verification commands (reference)
 
@@ -461,11 +460,28 @@ gating, read tracking, and profiles.
   > preview/XSS tests, a Chromium preview/quote browser test, `go vet ./...`,
   > `make test`, `make test-e2e`, and full PostgreSQL-backed test runs.
 
-- [ ] **3.4 Edit, revisions, soft delete**
+- [x] **3.4 Edit, revisions, soft delete**
   - Implement edit own post (moderator edit hooks later), revision snapshot,
     edit count/timestamp, and soft-delete own post with counter/last-post
     recomputation; first-post deletion soft-deletes topic.
   - Verify: transaction tests for edit/delete/revision/counters; handler tests.
+  > Note: Added `/posts/{id}/edit` GET/POST and `/posts/{id}/delete` POST with
+  > ownership/moderator/verification checks revalidated inside write
+  > transactions (with shared authorization/policy row locks on PostgreSQL),
+  > `posting.edit_window_minutes` enforcement (0 unlimited), pre-edit body
+  > snapshots in `post_revisions`, edit reason/metadata, bounded sanitized
+  > moderator-only revision history on the edit form, and transactional audit
+  > entries for moderator edits/deletes/overrides. Soft delete
+  > marks the post deleted; deleting a topic's first post also soft-deletes the
+  > topic while retaining non-deleted replies for future restore, recomputes
+  > topic/forum counters and last-post pointers by `(post_at, post_id)`/post
+  > number, and adjusts author profile counts without changing their
+  > `last_active_at`. Added dual-dialect sqlc queries and SQLite/PostgreSQL
+  > service tests for sequential/concurrent edits, window expiry, moderator
+  > override, counter/pointer invariants and last-active preservation, plus
+  > HTTP/admin/unverified/CSRF/revision-history tests. Verified with `go vet
+  > ./...`, `make test`, `make test-e2e`, and full PostgreSQL-backed
+  > `TEST_POSTGRES_URL=... go test -count=1 ./...`.
 
 - [ ] **3.5 Read/unread state**
   - Implement `topic_reads`/`forum_reads` updates on topic view, debounced
@@ -887,3 +903,22 @@ known, what changed, verification run, next step.
   `make test-e2e`, `go vet ./...`, and full
   `TEST_POSTGRES_URL=... go test -count=1 ./...` passed on local PostgreSQL 18.7.
   Next: M3 task 3.4.
+
+- **2026-12-18** — M3 task 3.4 complete. Added post edit and soft-delete flows:
+  `/posts/{id}/edit` GET/POST with edit-window enforcement, moderator override,
+  revision snapshots (`post_revisions`), edit count/timestamp and sanitized
+  moderator-only revision history; `/posts/{id}/delete` POST with own/moderator
+  authorization, first-post topic soft-delete, transactional topic/forum
+  counter and last-post pointer recomputation, and profile count adjustments
+  preserving `last_active_at`. Added topic-view edit/delete controls, dual-
+  dialect locking/recount/adjustment queries, and SQLite/PostgreSQL service and
+  HTTP tests including concurrent edits, quote-validation rollback, fixture
+  consistency, and XSS/CSRF/verification checks. Review fixes tightened edit
+  lock ordering against topic deletion, revalidated viewer auth state in write
+  transactions, made forum last-post updates chronologically consistent, sorted
+  profile counter updates, avoided quoting race TOCTOU, added moderator audit
+  logging and revision-history bounds, and suppressed edit/delete controls on
+  deleted topics. Verification: `make fmt`,
+  `make sqlc`, `make test`, `make test-e2e`, `go vet ./...`, and full
+  `TEST_POSTGRES_URL=... go test -count=1 ./...` passed on local PostgreSQL
+  18.7. Next: M3 task 3.5.

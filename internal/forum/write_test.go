@@ -227,6 +227,13 @@ func TestWritePermissionsArchivedLockedAndQuotes(t *testing.T) {
 		if _, err := svc.CreateReply(ctx, bob, created.Topic.ID, "Deleted quote", &deletedPost.ID); !errors.Is(err, forum.ErrInvalidQuote) {
 			t.Fatalf("deleted quote error = %v, want ErrInvalidQuote", err)
 		}
+		afterInvalidQuote, err := fx.Store.GetTopicByID(ctx, created.Topic.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if afterInvalidQuote.NextPostNumber != created.Topic.NextPostNumber {
+			t.Fatalf("invalid quote changed next_post_number = %d, want %d", afterInvalidQuote.NextPostNumber, created.Topic.NextPostNumber)
+		}
 		if got := forum.FormatQuoteMarkdown("alice", "Line one\nLine two"); !strings.Contains(got, "> **alice wrote:**") ||
 			!strings.Contains(got, "> Line one") || !strings.Contains(got, "> Line two") {
 			t.Fatalf("FormatQuoteMarkdown = %q", got)

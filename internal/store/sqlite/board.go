@@ -583,6 +583,26 @@ func (s *Store) IncrementUserPostStats(ctx context.Context, userID string, postD
 	return convertUserProfile(row), nil
 }
 
+func (s *Store) AdjustUserPostStats(ctx context.Context, userID string, postDelta, topicDelta int64, at time.Time) (store.UserProfile, error) {
+	at = at.UTC()
+	if at.IsZero() {
+		at = time.Now().UTC()
+	}
+	row, err := s.q.AdjustUserPostStats(ctx, dbgen.AdjustUserPostStatsParams{
+		PostDelta:  postDelta,
+		TopicDelta: topicDelta,
+		UpdatedAt:  at,
+		UserID:     userID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.UserProfile{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.UserProfile{}, err
+	}
+	return convertUserProfile(row), nil
+}
+
 func (s *Store) CountVisiblePostsBefore(ctx context.Context, topicID, postNumber, postID int64) (int64, error) {
 	return s.q.CountVisiblePostsBefore(ctx, dbgen.CountVisiblePostsBeforeParams{
 		TopicID:    topicID,
@@ -608,6 +628,234 @@ func (s *Store) InsertPostRevision(ctx context.Context, revision store.PostRevis
 		return store.PostRevision{}, err
 	}
 	return convertPostRevision(row), nil
+}
+
+func (s *Store) ListPostRevisionsByPost(ctx context.Context, postID int64) ([]store.PostRevision, error) {
+	rows, err := s.q.ListPostRevisionsByPost(ctx, postID)
+	if err != nil {
+		return nil, err
+	}
+	revisions := make([]store.PostRevision, 0, len(rows))
+	for _, row := range rows {
+		revisions = append(revisions, convertPostRevision(row))
+	}
+	return revisions, nil
+}
+
+func (s *Store) ListRecentPostRevisionsByPost(ctx context.Context, postID, limit int64) ([]store.PostRevision, error) {
+	if limit < 0 {
+		return nil, store.ErrInvalidPagination
+	}
+	if limit == 0 {
+		return []store.PostRevision{}, nil
+	}
+	rows, err := s.q.ListRecentPostRevisionsByPost(ctx, dbgen.ListRecentPostRevisionsByPostParams{
+		PostID:    postID,
+		PageLimit: limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	revisions := make([]store.PostRevision, 0, len(rows))
+	for i := len(rows) - 1; i >= 0; i-- {
+		revisions = append(revisions, convertPostRevision(rows[i]))
+	}
+	return revisions, nil
+}
+
+func (s *Store) LockForumByID(ctx context.Context, id int64) (store.Forum, error) {
+	row, err := s.q.LockForumByID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Forum{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Forum{}, err
+	}
+	return convertForum(row), nil
+}
+
+func (s *Store) LockTopicByID(ctx context.Context, id int64) (store.Topic, error) {
+	row, err := s.q.LockTopicByID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Topic{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Topic{}, err
+	}
+	return convertTopic(row), nil
+}
+
+func (s *Store) LockPostByID(ctx context.Context, id int64) (store.Post, error) {
+	row, err := s.q.LockPostByID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Post{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Post{}, err
+	}
+	return convertPost(row), nil
+}
+
+func (s *Store) UpdatePostEdit(ctx context.Context, postID int64, bodyMD, bodyHTML string, editedAt, updatedAt time.Time) (store.Post, error) {
+	editedAt = editedAt.UTC()
+	updatedAt = updatedAt.UTC()
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdatePostEdit(ctx, dbgen.UpdatePostEditParams{
+		BodyMd:    bodyMD,
+		BodyHtml:  bodyHTML,
+		EditedAt:  nullTime(&editedAt),
+		UpdatedAt: updatedAt,
+		ID:        postID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Post{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Post{}, err
+	}
+	return convertPost(row), nil
+}
+
+func (s *Store) SoftDeletePost(ctx context.Context, postID int64, deletedBy string, deletedAt time.Time) (store.Post, error) {
+	deletedAt = deletedAt.UTC()
+	if deletedAt.IsZero() {
+		deletedAt = time.Now().UTC()
+	}
+	row, err := s.q.SoftDeletePost(ctx, dbgen.SoftDeletePostParams{
+		DeletedAt: nullTime(&deletedAt),
+		DeletedBy: nullString(&deletedBy),
+		UpdatedAt: deletedAt,
+		ID:        postID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Post{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Post{}, err
+	}
+	return convertPost(row), nil
+}
+
+func (s *Store) SoftDeleteTopic(ctx context.Context, topicID int64, deletedBy string, deletedAt time.Time) (store.Topic, error) {
+	deletedAt = deletedAt.UTC()
+	if deletedAt.IsZero() {
+		deletedAt = time.Now().UTC()
+	}
+	row, err := s.q.SoftDeleteTopic(ctx, dbgen.SoftDeleteTopicParams{
+		DeletedAt: nullTime(&deletedAt),
+		DeletedBy: nullString(&deletedBy),
+		UpdatedAt: deletedAt,
+		ID:        topicID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Topic{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Topic{}, err
+	}
+	return convertTopic(row), nil
+}
+
+func (s *Store) CountTopicReplies(ctx context.Context, topicID int64) (int64, error) {
+	return s.q.CountTopicReplies(ctx, topicID)
+}
+
+func (s *Store) GetLastVisiblePostByTopic(ctx context.Context, topicID int64) (store.VisiblePostRef, error) {
+	row, err := s.q.GetLastVisiblePostByTopic(ctx, topicID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.VisiblePostRef{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.VisiblePostRef{}, err
+	}
+	return store.VisiblePostRef{
+		ID:           row.ID,
+		AuthorUserID: row.AuthorUserID,
+		CreatedAt:    row.CreatedAt,
+	}, nil
+}
+
+func (s *Store) UpdateTopicPostState(ctx context.Context, topicID, replyCount int64, lastPostID *int64, lastPostAt *time.Time, lastPosterUserID *string, updatedAt time.Time) (store.Topic, error) {
+	updatedAt = updatedAt.UTC()
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdateTopicPostState(ctx, dbgen.UpdateTopicPostStateParams{
+		ReplyCount:       replyCount,
+		LastPostID:       nullInt64(lastPostID),
+		LastPostAt:       nullTime(lastPostAt),
+		LastPosterUserID: nullString(lastPosterUserID),
+		UpdatedAt:        updatedAt,
+		ID:               topicID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Topic{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Topic{}, err
+	}
+	return convertTopic(row), nil
+}
+
+func (s *Store) ListTopicPostAuthorCounts(ctx context.Context, topicID int64) ([]store.TopicAuthorPostCount, error) {
+	rows, err := s.q.ListTopicPostAuthorCounts(ctx, topicID)
+	if err != nil {
+		return nil, err
+	}
+	counts := make([]store.TopicAuthorPostCount, 0, len(rows))
+	for _, row := range rows {
+		counts = append(counts, store.TopicAuthorPostCount{
+			AuthorUserID: row.AuthorUserID,
+			PostCount:    row.PostCount,
+		})
+	}
+	return counts, nil
+}
+
+func (s *Store) CountVisiblePostsByForum(ctx context.Context, forumID int64) (int64, error) {
+	return s.q.CountVisiblePostsByForum(ctx, forumID)
+}
+
+func (s *Store) GetLastVisiblePostByForum(ctx context.Context, forumID int64) (store.VisiblePostRef, error) {
+	row, err := s.q.GetLastVisiblePostByForum(ctx, forumID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.VisiblePostRef{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.VisiblePostRef{}, err
+	}
+	return store.VisiblePostRef{
+		ID:           row.ID,
+		TopicID:      row.TopicID,
+		AuthorUserID: row.AuthorUserID,
+		CreatedAt:    row.CreatedAt,
+	}, nil
+}
+
+func (s *Store) UpdateForumPostState(ctx context.Context, forumID, topicCount, postCount int64, lastTopicID, lastPostID *int64, lastPostAt *time.Time, lastPosterUserID *string, updatedAt time.Time) (store.Forum, error) {
+	updatedAt = updatedAt.UTC()
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdateForumPostState(ctx, dbgen.UpdateForumPostStateParams{
+		TopicCount:       topicCount,
+		PostCount:        postCount,
+		LastTopicID:      nullInt64(lastTopicID),
+		LastPostID:       nullInt64(lastPostID),
+		LastPostAt:       nullTime(lastPostAt),
+		LastPosterUserID: nullString(lastPosterUserID),
+		UpdatedAt:        updatedAt,
+		ID:               forumID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Forum{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Forum{}, err
+	}
+	return convertForum(row), nil
 }
 
 func convertUserProfile(row dbgen.UserProfile) store.UserProfile {
