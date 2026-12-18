@@ -13,6 +13,9 @@ templ forumList(forums []ForumSummary) {
 								<h4 class="text-base font-medium">
 									<a href={ templ.SafeURL(forum.Href) } class="hover:underline">{ forum.Title }</a>
 								</h4>
+								if forum.Unread {
+									<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground" aria-label="Unread forum">Unread</span>
+								}
 								if forum.IsArchived {
 									<span class="rounded-md border border-border px-1.5 py-0.5 text-xs text-muted-foreground">Archived</span>
 								}

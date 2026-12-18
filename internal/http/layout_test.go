@@ -423,6 +423,8 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		"/posts/1/report",
 		"/markdown/preview",
 		"/messages/new",
+		"/forums/1/mark-read",
+		"/forums/mark-all-read",
 	} {
 		req := httptest.NewRequest(http.MethodPost, path, nil)
 		rec := httptest.NewRecorder()
@@ -435,7 +437,6 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	for _, path := range []string{
 		"/topics/1/bookmark",
 		"/topics/1/subscribe",
-		"/forums/1/mark-read",
 		"/notifications/read-all",
 		"/mod/topics/1/pin",
 	} {

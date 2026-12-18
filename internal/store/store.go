@@ -206,6 +206,24 @@ type ForumPostRecord struct {
 	UpdatedAt    time.Time
 }
 
+// TopicRead is a user's last-read mark for one topic.
+type TopicRead struct {
+	UserID             string
+	TopicID            int64
+	LastReadPostID     *int64
+	LastReadPostNumber *int64
+	LastReadAt         time.Time
+	UpdatedAt          time.Time
+}
+
+// ForumRead is the point in time through which a user has marked a forum read.
+type ForumRead struct {
+	UserID     string
+	ForumID    int64
+	LastReadAt time.Time
+	UpdatedAt  time.Time
+}
+
 // PostRevision is a snapshot of a post body taken before an edit.
 type PostRevision struct {
 	ID           int64
@@ -363,4 +381,24 @@ type Store interface {
 	// UpdateForumPostState replaces a forum's derived counters and last-post
 	// pointer fields.
 	UpdateForumPostState(ctx context.Context, forumID, topicCount, postCount int64, lastTopicID, lastPostID *int64, lastPostAt *time.Time, lastPosterUserID *string, updatedAt time.Time) (Forum, error)
+
+	// UpsertTopicRead records a topic read mark. A newer last_read_at always
+	// wins; an equal timestamp keeps the furthest post position and an older
+	// timestamp is ignored.
+	UpsertTopicRead(ctx context.Context, read TopicRead) error
+	GetTopicRead(ctx context.Context, userID string, topicID int64) (TopicRead, error)
+	// ListTopicReadsByUserForForum returns a user's topic read marks for all
+	// topics currently in the forum.
+	ListTopicReadsByUserForForum(ctx context.Context, userID string, forumID int64) ([]TopicRead, error)
+	// UpsertForumRead records a forum read mark. Existing marks only move
+	// forward in time; an older mark is ignored.
+	UpsertForumRead(ctx context.Context, read ForumRead) error
+	GetForumRead(ctx context.Context, userID string, forumID int64) (ForumRead, error)
+	// ListUnreadForumIDs returns forums containing at least one live,
+	// non-merged topic whose activity is newer than the user's effective read
+	// mark (the later of the topic read and forum read).
+	ListUnreadForumIDs(ctx context.Context, userID string) ([]int64, error)
+	// IncrementTopicViewCount atomically increments a live, non-merged topic's
+	// view count. It returns ErrNotFound when no such topic exists.
+	IncrementTopicViewCount(ctx context.Context, topicID int64) error
 }

@@ -3,6 +3,8 @@ package forum
 import (
 	"context"
 	"errors"
+	"sync"
+	"time"
 
 	"github.com/dlukt/gobb/internal/auth"
 	"github.com/dlukt/gobb/internal/store"
@@ -14,11 +16,19 @@ import (
 type Service struct {
 	store  store.Store
 	access *Authorizer
+
+	viewMu        sync.Mutex
+	viewSeen      map[string]*viewEntry
+	nextViewPrune time.Time
 }
 
 // NewService returns a board read service backed by st.
 func NewService(st store.Store) *Service {
-	return &Service{store: st, access: NewAuthorizer(st)}
+	return &Service{
+		store:    st,
+		access:   NewAuthorizer(st),
+		viewSeen: make(map[string]*viewEntry),
+	}
 }
 
 // Authorizer returns the service's central permission resolver.

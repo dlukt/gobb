@@ -267,4 +267,5 @@ func Run(t *testing.T, factory Factory) {
 	})
 
 	runBoard(t, factory)
+	runReadState(t, factory)
 }

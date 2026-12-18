@@ -148,6 +148,7 @@ func (h *handler) registerRoutes() {
 	h.registerAccountRoutes()
 	h.registerProfileRoutes()
 	h.registerWriteRoutes()
+	h.registerReadRoutes()
 	h.registerScaffoldRoutes()
 }
 

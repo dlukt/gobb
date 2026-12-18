@@ -92,6 +92,8 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 		h.renderBoardError(w, r, err)
 		return
 	}
+	now := time.Now().UTC()
+	topicLive := result.Topic.DeletedAt == nil && result.Topic.MergedIntoTopicID == nil
 	canonical := topicHref(result.Topic)
 	canonicalPath := canonical
 	if result.Page > 1 {
@@ -122,8 +124,6 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			return
 		}
 	}
-	now := time.Now().UTC()
-	topicLive := result.Topic.DeletedAt == nil && result.Topic.MergedIntoTopicID == nil
 	posts := make([]pages.PostCard, 0, len(result.Posts))
 	for _, listing := range result.Posts {
 		post := listing.Post
@@ -169,6 +169,9 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 	}
 	pagination := paginationData(canonical, result.Page, result.TotalPages)
 	replyAction := fmt.Sprintf("/t/%d/replies", result.Topic.ID)
+	if status == http.StatusOK && r.Method == http.MethodGet {
+		h.recordTopicView(w, r, viewer, result, now)
+	}
 	h.renderPage(w, r, status, result.Topic.Title, "", canonicalPath, func(page layouts.Page) templ.Component {
 		return pages.Topic(pages.TopicData{
 			Page:          page,

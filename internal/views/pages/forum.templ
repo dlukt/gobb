@@ -28,6 +28,14 @@ templ Forum(data ForumData) {
 					if data.HasTopics {
 						<p class="text-sm text-muted-foreground">{ topicCountLabel(data.TotalTopics) }</p>
 					}
+					if data.CanMarkRead {
+						<form method="post" action={ templ.SafeURL(data.MarkReadAction) }>
+							@partials.CSRFInput()
+							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+								Mark forum read
+							}
+						</form>
+					}
 					if data.CanPostTopic {
 						@button.Button(button.Props{Href: data.NewTopicHref, Size: button.SizeSm}) {
 							New topic
@@ -63,6 +71,9 @@ templ Forum(data ForumData) {
 										<tr>
 											<td class="px-4 py-3 align-top">
 												<div class="flex flex-wrap items-center gap-1.5">
+													if topic.Unread {
+														<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground" aria-label="Unread topic">Unread</span>
+													}
 													if topic.IsPinned {
 														<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">Pinned</span>
 													}

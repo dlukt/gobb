@@ -45,7 +45,6 @@ func (h *handler) registerScaffoldRoutes() {
 		"POST /notifications/read-all",
 		"POST /topics/{id}/bookmark",
 		"POST /topics/{id}/subscribe",
-		"POST /forums/{id}/mark-read",
 	}
 	for _, pattern := range account {
 		h.mux.HandleFunc(pattern, h.notImplemented(pattern))

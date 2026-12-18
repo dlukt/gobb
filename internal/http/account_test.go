@@ -1161,11 +1161,19 @@ func TestVerificationWriteGating(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("unverified resend-verification status = %d", rec.Code)
 		}
-		for _, path := range []string{"/topics/1/bookmark", "/topics/1/subscribe", "/forums/1/mark-read"} {
+		for _, path := range []string{"/topics/1/bookmark", "/topics/1/subscribe"} {
 			rec = c.postForm(path, nil)
 			if rec.Code != http.StatusNotImplemented {
 				t.Errorf("unverified POST %s status = %d, want 501 placeholder", path, rec.Code)
 			}
+		}
+		rec = c.postForm("/forums/1/mark-read", nil)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("unverified POST /forums/1/mark-read status = %d, want 404 for missing forum", rec.Code)
+		}
+		rec = c.postForm("/forums/mark-all-read", nil)
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
+			t.Errorf("unverified POST /forums/mark-all-read status=%d location=%q, want 303 /", rec.Code, rec.Header().Get("Location"))
 		}
 
 		// Verifying unlocks writes.

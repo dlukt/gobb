@@ -65,9 +65,10 @@ strong defaults, and a single embedded binary.
 - Guests see only forums with `view` permission granted to the Guests group.
 - Unread state for authenticated users:
   - A topic is unread when `topics.last_post_at` is newer than the user's last
-    read mark.
+    read mark. The effective mark is the later of the topic's `topic_reads`
+    mark and any `forum_reads` mark for its forum.
   - Viewing a topic records the last read post/time.
-  - "Mark forum read" and "mark all read" actions.
+  - "Mark forum read" and "mark all read" actions update `forum_reads`.
 
 ### 3.2 Topics and Posts
 
@@ -294,6 +295,7 @@ plain HTML; Datastar requests receive patched fragments.
 | POST | `/topics/{id}/bookmark` | Toggle bookmark |
 | POST | `/topics/{id}/subscribe` | Toggle subscription |
 | POST | `/forums/{id}/mark-read` | Mark forum read |
+| POST | `/forums/mark-all-read` | Mark all visible forums read |
 | GET | `/search` | Search form/results |
 | GET | `/members` | Member list |
 | GET | `/u/{id}-{username}` | Public profile |

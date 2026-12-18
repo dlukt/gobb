@@ -44,13 +44,13 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2
 - **Current milestone:** M3 — Write and identity
-- **Next task:** 3.5 — Read/unread state
+- **Next task:** 3.6 — M3 verification and handoff
 - **Blocked:** none
-- **Working tree at last update:** M3 task 3.4 complete: post edit form/POST
-  with revision snapshots, edit count/timestamp, edit-window enforcement and
-  moderator override, soft-delete own posts with first-post topic soft-delete,
-  transactional counter/last-post recomputation for both dialects, and
-  topic-view edit/delete controls. Ready to start task 3.5.
+- **Working tree at last update:** M3 task 3.5 complete: `topic_reads`/
+  `forum_reads` migrations, queries, stores, service read-tracking and unread
+  resolution, debounced `topics.view_count` increments, board/category/forum
+  unread indicators, and mark-forum-read/mark-all-read actions. Ready to start
+  task 3.6.
 
 ## Acceptance/verification commands (reference)
 
@@ -483,11 +483,30 @@ gating, read tracking, and profiles.
   > ./...`, `make test`, `make test-e2e`, and full PostgreSQL-backed
   > `TEST_POSTGRES_URL=... go test -count=1 ./...`.
 
-- [ ] **3.5 Read/unread state**
+- [x] **3.5 Read/unread state**
   - Implement `topic_reads`/`forum_reads` updates on topic view, debounced
     `topics.view_count` increments, unread indicators on board/forum lists,
     mark-forum-read, and mark-all-read actions.
   - Verify: store/service tests for unread logic and mark-read; handler tests.
+  > Note: Added `00005_read_state` migrations and dual-dialect read queries/store
+  > methods. Effective topic read marks use the later of `topic_reads` and
+  > `forum_reads`; viewing a topic records the last visible post on the page and
+  > a read timestamp bounded to observed page activity (topic snapshot on the
+  > last page, last displayed post on earlier pages) so later pages and
+  > concurrent replies stay unread. Mark-forum-read/mark-all-read update
+  > `forum_reads` inside transactions after visibility checks (mark-all-read
+  > covers visible forums only). `topics.view_count` increments are debounced
+  > for 15 minutes per topic and viewer (authenticated user ID, or an anonymous
+  > HttpOnly `gobb_guest` session cookie for guests) in a bounded in-process
+  > cache and never update `updated_at`; concurrent callers wait for and retry
+  > failed in-flight increments. Added `POST /forums/mark-all-read` alongside
+  > `POST /forums/{id}/mark-read`, unread badges on board/category/forum pages,
+  > and CSRF-protected mark-read forms available to unverified signed-in users.
+  > Verified with SQLite + PostgreSQL store/service/handler tests including
+  > unread transitions, per-user isolation, monotonic/tie-broken marks,
+  > debounce/concurrent view increments and failure retry, mark-all rollback,
+  > HEAD non-mutation, hidden-resource 404s, guest/CSRF rejection, and
+  > unverified access.
 
 - [ ] **3.6 M3 verification and handoff**
   - Run full formatting/generation/test gates incl. browser tests where available,
@@ -922,3 +941,23 @@ known, what changed, verification run, next step.
   `make sqlc`, `make test`, `make test-e2e`, `go vet ./...`, and full
   `TEST_POSTGRES_URL=... go test -count=1 ./...` passed on local PostgreSQL
   18.7. Next: M3 task 3.5.
+
+- **2026-12-18** — M3 task 3.5 complete. Added `topic_reads`/`forum_reads`
+  migrations, schema snapshots, sqlc queries and dual-dialect store methods;
+  topic views now record the last visible post and an observed-activity read
+  timestamp (so later pages and concurrent replies remain unread) plus
+  debounced `view_count` increments (15-minute bounded in-process window per
+  topic and viewer, using user IDs or an anonymous `gobb_guest` session cookie),
+  with unread indicators on board index, category and forum topic lists. Added
+  effective read-mark resolution (later of topic/forum mark), transactional
+  mark-forum-read and mark-all-read service methods/routes (`POST
+  /forums/{id}/mark-read`, `POST /forums/mark-all-read`) with CSRF,
+  unverified-account access, visible forum scoping, and flash/PRG behavior.
+  Added SQLite/PostgreSQL store, service and HTTP tests covering monotonic and
+  tie-broken marks, unread transitions, per-user isolation, concurrent view
+  debounce/failure retry, mark-all rollback, HEAD non-mutation, guest/CSRF
+  rejection, hidden forum 404s, multipage/concurrent read bounds, and
+  unverified users; documented the mark-all-read route and effective read mark
+  in SPEC. Verification: `make fmt`, `make generate`, `make sqlc`, `make css`,
+  `make test`, `make test-e2e`, `go vet ./...`, and full PostgreSQL-backed
+  `go test -count=1 ./...` passed on local PostgreSQL 18.7. Next: M3 task 3.6.

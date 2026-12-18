@@ -59,9 +59,11 @@ func (h *handler) home(w http.ResponseWriter, r *http.Request) {
 	}
 	h.renderPage(w, r, http.StatusOK, "", "", "/", func(page layouts.Page) templ.Component {
 		return pages.Home(pages.HomeData{
-			Page:        page,
-			Breadcrumbs: []partials.Breadcrumb{{Label: "Forums"}},
-			Categories:  sections,
+			Page:              page,
+			Breadcrumbs:       []partials.Breadcrumb{{Label: "Forums"}},
+			Categories:        sections,
+			CanMarkAllRead:    viewer.IsAuthenticated(),
+			MarkAllReadAction: "/forums/mark-all-read",
 		})
 	})
 }
@@ -156,6 +158,7 @@ func (h *handler) forum(w http.ResponseWriter, r *http.Request) {
 			IsLocked: listing.Topic.IsLocked,
 			Replies:  listing.Topic.ReplyCount,
 			Views:    listing.Topic.ViewCount,
+			Unread:   listing.Unread,
 		}
 		if listing.Author != nil {
 			row.AuthorName = listing.Author.Username
@@ -205,6 +208,8 @@ func (h *handler) forum(w http.ResponseWriter, r *http.Request) {
 			HasTopics:        len(topics) > 0,
 			CanPostTopic:     canPostTopic,
 			NewTopicHref:     newTopicHref,
+			CanMarkRead:      viewer.IsAuthenticated(),
+			MarkReadAction:   fmt.Sprintf("/forums/%d/mark-read", result.Forum.ID),
 			IsArchived:       result.Forum.IsArchived,
 		})
 	})
@@ -389,6 +394,7 @@ func forumSummary(listing forum.ForumListing, formatter dateFormatter) pages.For
 		TopicCount:  listing.Forum.TopicCount,
 		PostCount:   listing.Forum.PostCount,
 		IsArchived:  listing.Forum.IsArchived,
+		Unread:      listing.Unread,
 	}
 	if listing.LastPost != nil {
 		summary.HasLastPost = true

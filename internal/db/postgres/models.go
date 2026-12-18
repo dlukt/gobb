@@ -58,6 +58,13 @@ type ForumPermission struct {
 	Permission string
 }
 
+type ForumRead struct {
+	UserID     uuid.UUID
+	ForumID    int64
+	LastReadAt time.Time
+	UpdatedAt  time.Time
+}
+
 type GlobalPermission struct {
 	GroupID    int64
 	Permission string
@@ -128,6 +135,15 @@ type Topic struct {
 	DeletedBy         pgtype.UUID
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+}
+
+type TopicRead struct {
+	UserID             uuid.UUID
+	TopicID            int64
+	LastReadPostID     pgtype.Int8
+	LastReadPostNumber pgtype.Int8
+	LastReadAt         time.Time
+	UpdatedAt          time.Time
 }
 
 type User struct {

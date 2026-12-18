@@ -9,9 +9,11 @@ import (
 
 // HomeData is the board index page model.
 type HomeData struct {
-	Page        layouts.Page
-	Breadcrumbs []partials.Breadcrumb
-	Categories  []CategorySection
+	Page              layouts.Page
+	Breadcrumbs       []partials.Breadcrumb
+	Categories        []CategorySection
+	CanMarkAllRead    bool
+	MarkAllReadAction string
 }
 
 // CategorySection is one category block on the board index.
@@ -37,6 +39,7 @@ type ForumSummary struct {
 	LastPosterName string
 	LastPosterHref string
 	LastPostTime   string
+	Unread         bool
 }
 
 // CategoryData is the category page model.
@@ -60,6 +63,8 @@ type ForumData struct {
 	HasTopics        bool
 	CanPostTopic     bool
 	NewTopicHref     string
+	CanMarkRead      bool
+	MarkReadAction   string
 	IsArchived       bool
 }
 
@@ -76,6 +81,7 @@ type TopicRow struct {
 	LastPosterName string
 	LastPosterHref string
 	LastPostTime   string
+	Unread         bool
 }
 
 func countLabel(count int64, singular string) string {

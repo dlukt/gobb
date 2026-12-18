@@ -32,6 +32,7 @@ type LastPostSummary struct {
 type ForumListing struct {
 	Forum    store.Forum
 	LastPost *LastPostSummary
+	Unread   bool
 }
 
 // CategoryGroup is a category together with its visible forums in board order.
@@ -45,6 +46,7 @@ type TopicListing struct {
 	Topic      store.Topic
 	Author     *UserSummary
 	LastPoster *UserSummary
+	Unread     bool
 }
 
 // TopicPage is one page of a forum's topic list.
@@ -71,6 +73,9 @@ func (s *Service) ListCategoryGroups(ctx context.Context, viewer *auth.Viewer) (
 	}
 	listings, err := s.enrichForums(ctx, forums)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.markForumsUnread(ctx, viewer, listings); err != nil {
 		return nil, err
 	}
 	byCategory := make(map[int64][]ForumListing, len(categories))
@@ -101,6 +106,9 @@ func (s *Service) GetCategoryGroup(ctx context.Context, viewer *auth.Viewer, cat
 	}
 	listings, err := s.enrichForums(ctx, forums)
 	if err != nil {
+		return CategoryGroup{}, err
+	}
+	if err := s.markForumsUnread(ctx, viewer, listings); err != nil {
 		return CategoryGroup{}, err
 	}
 	return CategoryGroup{Category: category, Forums: listings}, nil
@@ -155,9 +163,13 @@ func (s *Service) GetForumTopicsPage(ctx context.Context, viewer *auth.Viewer, f
 	if err != nil {
 		return TopicPage{}, err
 	}
+	unreadStates, err := s.topicUnreadStates(ctx, viewer, forum.ID, topics)
+	if err != nil {
+		return TopicPage{}, err
+	}
 	listings := make([]TopicListing, 0, len(topics))
 	for _, topic := range topics {
-		listing := TopicListing{Topic: topic}
+		listing := TopicListing{Topic: topic, Unread: unreadStates[topic.ID]}
 		if username := usernames[topic.AuthorUserID]; username != "" {
 			listing.Author = &UserSummary{ID: topic.AuthorUserID, Username: username}
 		}
