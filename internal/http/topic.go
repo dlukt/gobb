@@ -46,7 +46,7 @@ func (h *handler) topic(w http.ResponseWriter, r *http.Request) {
 		h.renderBoardError(w, r, err)
 		return
 	}
-	dateLayout, err := h.dateLayout(r.Context())
+	formatter, err := h.displayFormatter(r.Context(), viewer)
 	if err != nil {
 		h.renderBoardError(w, r, err)
 		return
@@ -60,17 +60,19 @@ func (h *handler) topic(w http.ResponseWriter, r *http.Request) {
 			Anchor:     fmt.Sprintf("post-%d", post.ID),
 			Permalink:  fmt.Sprintf("/p/%d", post.ID),
 			BodyHTML:   post.BodyHTML,
-			PostedAt:   formatTime(&post.CreatedAt, dateLayout),
+			PostedAt:   formatter.Time(&post.CreatedAt),
 		}
 		if post.EditedAt != nil && post.EditCount > 0 {
-			card.EditedAt = formatTime(post.EditedAt, dateLayout)
+			card.EditedAt = formatter.Time(post.EditedAt)
 		}
 		if listing.Author != nil {
 			card.AuthorName = listing.Author.User.Username
 			card.AuthorHref = userHref(listing.Author.User)
 			card.AuthorPostCount = listing.Author.PostCount
 			joined := listing.Author.JoinedAt
-			card.AuthorJoined = formatTime(&joined, dateLayout)
+			card.AuthorJoined = formatter.Time(&joined)
+			card.AuthorSignatureMD = listing.Author.SignatureMD
+			card.AuthorSignatureHTML = listing.Author.SignatureHTML
 		}
 		posts = append(posts, card)
 	}

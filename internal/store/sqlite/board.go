@@ -33,6 +33,29 @@ func (s *Store) GetUserProfile(ctx context.Context, userID string) (store.UserPr
 	return convertUserProfile(row), nil
 }
 
+func (s *Store) UpdateUserProfile(ctx context.Context, profile store.UserProfile) (store.UserProfile, error) {
+	updatedAt := profile.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdateUserProfile(ctx, dbgen.UpdateUserProfileParams{
+		Bio:           profile.Bio,
+		Location:      profile.Location,
+		Website:       profile.Website,
+		SignatureMd:   profile.SignatureMD,
+		SignatureHtml: profile.SignatureHTML,
+		UpdatedAt:     updatedAt,
+		UserID:        profile.UserID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.UserProfile{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.UserProfile{}, err
+	}
+	return convertUserProfile(row), nil
+}
+
 func (s *Store) EnsureUserSettings(ctx context.Context, userID string) (store.UserSettings, error) {
 	if err := s.q.EnsureUserSettings(ctx, dbgen.EnsureUserSettingsParams{
 		UserID:    userID,
@@ -52,6 +75,78 @@ func (s *Store) GetUserSettings(ctx context.Context, userID string) (store.UserS
 		return store.UserSettings{}, err
 	}
 	return convertUserSettings(row), nil
+}
+
+func (s *Store) UpdateUserSettings(ctx context.Context, settings store.UserSettings) (store.UserSettings, error) {
+	updatedAt := settings.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdateUserSettings(ctx, dbgen.UpdateUserSettingsParams{
+		Timezone:         settings.Timezone,
+		Theme:            settings.Theme,
+		PostsPerPage:     nullInt64(settings.PostsPerPage),
+		AutoSubscribeOwn: boolToInt64(settings.AutoSubscribeOwn),
+		NotifyReply:      boolToInt64(settings.NotifyReply),
+		NotifyQuote:      boolToInt64(settings.NotifyQuote),
+		NotifyMention:    boolToInt64(settings.NotifyMention),
+		NotifyPm:         boolToInt64(settings.NotifyPM),
+		UpdatedAt:        updatedAt,
+		UserID:           settings.UserID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.UserSettings{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.UserSettings{}, err
+	}
+	return convertUserSettings(row), nil
+}
+
+func (s *Store) ListRecentTopicsByAuthor(ctx context.Context, authorUserID string, forumIDs []int64, limit int64) ([]store.RecentTopic, error) {
+	if limit < 0 {
+		return nil, store.ErrInvalidPagination
+	}
+	topics := make([]store.RecentTopic, 0)
+	if limit == 0 || len(forumIDs) == 0 {
+		return topics, nil
+	}
+	rows, err := s.q.ListRecentTopicsByAuthor(ctx, dbgen.ListRecentTopicsByAuthorParams{
+		AuthorUserID: authorUserID,
+		ForumIds:     forumIDs,
+		Limit:        limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	topics = make([]store.RecentTopic, 0, len(rows))
+	for _, row := range rows {
+		topics = append(topics, convertRecentTopicRow(row))
+	}
+	return topics, nil
+}
+
+func (s *Store) ListRecentPostsByAuthor(ctx context.Context, authorUserID string, forumIDs []int64, limit int64) ([]store.RecentPost, error) {
+	if limit < 0 {
+		return nil, store.ErrInvalidPagination
+	}
+	posts := make([]store.RecentPost, 0)
+	if limit == 0 || len(forumIDs) == 0 {
+		return posts, nil
+	}
+	rows, err := s.q.ListRecentPostsByAuthor(ctx, dbgen.ListRecentPostsByAuthorParams{
+		AuthorUserID: authorUserID,
+		ForumIds:     forumIDs,
+		Limit:        limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	posts = make([]store.RecentPost, 0, len(rows))
+	for _, row := range rows {
+		posts = append(posts, convertRecentPostRow(row))
+	}
+	return posts, nil
 }
 
 func (s *Store) CreateCategory(ctx context.Context, category store.Category) (store.Category, error) {
@@ -412,11 +507,67 @@ func convertUserProfile(row dbgen.UserProfile) store.UserProfile {
 		Location:        row.Location,
 		Website:         row.Website,
 		SignatureMD:     row.SignatureMd,
+		SignatureHTML:   row.SignatureHtml,
 		LastActiveAt:    timePtr(row.LastActiveAt),
 		PostCount:       row.PostCount,
 		TopicCount:      row.TopicCount,
 		CreatedAt:       row.CreatedAt,
 		UpdatedAt:       row.UpdatedAt,
+	}
+}
+
+func convertRecentTopicRow(row dbgen.ListRecentTopicsByAuthorRow) store.RecentTopic {
+	return store.RecentTopic{
+		Topic: store.Topic{
+			ID:                row.ID,
+			ForumID:           row.ForumID,
+			AuthorUserID:      row.AuthorUserID,
+			Title:             row.Title,
+			Slug:              row.Slug,
+			IsPinned:          row.IsPinned != 0,
+			PinnedAt:          timePtr(row.PinnedAt),
+			IsLocked:          row.IsLocked != 0,
+			LockedAt:          timePtr(row.LockedAt),
+			MergedIntoTopicID: int64Ptr(row.MergedIntoTopicID),
+			MovedFromForumID:  int64Ptr(row.MovedFromForumID),
+			ReplyCount:        row.ReplyCount,
+			ViewCount:         row.ViewCount,
+			NextPostNumber:    row.NextPostNumber,
+			LastPostID:        int64Ptr(row.LastPostID),
+			LastPostAt:        timePtr(row.LastPostAt),
+			LastPosterUserID:  stringPtr(row.LastPosterUserID),
+			DeletedAt:         timePtr(row.DeletedAt),
+			DeletedBy:         stringPtr(row.DeletedBy),
+			CreatedAt:         row.CreatedAt,
+			UpdatedAt:         row.UpdatedAt,
+		},
+		ForumTitle: row.ForumTitle,
+		ForumSlug:  row.ForumSlug,
+	}
+}
+
+func convertRecentPostRow(row dbgen.ListRecentPostsByAuthorRow) store.RecentPost {
+	return store.RecentPost{
+		Post: store.Post{
+			ID:            row.ID,
+			TopicID:       row.TopicID,
+			ForumID:       row.ForumID,
+			AuthorUserID:  row.AuthorUserID,
+			PostNumber:    row.PostNumber,
+			BodyMD:        row.BodyMd,
+			BodyHTML:      row.BodyHtml,
+			ReplyToPostID: int64Ptr(row.ReplyToPostID),
+			EditedAt:      timePtr(row.EditedAt),
+			EditCount:     row.EditCount,
+			DeletedAt:     timePtr(row.DeletedAt),
+			DeletedBy:     stringPtr(row.DeletedBy),
+			CreatedAt:     row.CreatedAt,
+			UpdatedAt:     row.UpdatedAt,
+		},
+		TopicTitle: row.TopicTitle,
+		TopicSlug:  row.TopicSlug,
+		ForumTitle: row.ForumTitle,
+		ForumSlug:  row.ForumSlug,
 	}
 }
 

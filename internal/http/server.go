@@ -146,6 +146,7 @@ func (h *handler) registerRoutes() {
 	h.mux.HandleFunc("GET /healthz", h.healthz)
 	h.mux.Handle("GET /assets/", staticHandler(assets.Files))
 	h.registerAccountRoutes()
+	h.registerProfileRoutes()
 	h.registerScaffoldRoutes()
 }
 
@@ -231,6 +232,21 @@ func (h *handler) basePage(w http.ResponseWriter, r *http.Request, section, desc
 	if description == "" {
 		description = tagline
 	}
+	theme := "system"
+	viewer := appauth.ViewerFromContext(r.Context())
+	if h.store != nil && viewer.IsAuthenticated() {
+		settings, err := h.store.GetUserSettings(r.Context(), string(viewer.User.ID))
+		switch {
+		case err == nil:
+			switch settings.Theme {
+			case "system", "light", "dark":
+				theme = settings.Theme
+			}
+		case errors.Is(err, store.ErrNotFound):
+		default:
+			return layouts.Page{}, err
+		}
+	}
 	return layouts.Page{
 		Title:       title,
 		Description: description,
@@ -238,6 +254,7 @@ func (h *handler) basePage(w http.ResponseWriter, r *http.Request, section, desc
 		SiteName:    siteName,
 		Tagline:     tagline,
 		ActivePath:  r.URL.Path,
+		Theme:       theme,
 		Viewer:      viewerForLayout(r),
 		Flash:       h.takeFlash(w, r),
 	}, nil

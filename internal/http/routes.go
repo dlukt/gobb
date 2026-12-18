@@ -15,7 +15,6 @@ func (h *handler) registerScaffoldRoutes() {
 	public := []string{
 		"GET /search",
 		"GET /members",
-		"GET /u/{idUsername}",
 		"GET /attachments/{id}",
 		"GET /avatars/{userID}",
 		"GET /bookmarks",
@@ -48,9 +47,6 @@ func (h *handler) registerScaffoldRoutes() {
 	}
 
 	account := []string{
-		"GET /settings/profile",
-		"POST /settings/profile",
-		"GET /settings/notifications",
 		"GET /notifications",
 		"POST /notifications/{id}/read",
 		"POST /notifications/read-all",

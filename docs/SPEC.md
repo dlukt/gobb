@@ -1,7 +1,7 @@
 # gobb — Classic Forum Software Specification
 
 **Status:** Draft v0.1
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-18
 **Stack:** Go, templ, Datastar, shadcn-templ, sqlc, pgx/v5, modernc SQLite, goose, `github.com/deicod/auth`
 
 ## 1. Vision and Scope
@@ -315,7 +315,7 @@ plain HTML; Datastar requests receive patched fragments.
 | GET/POST | `/settings/profile` | Profile/signature/preferences |
 | GET/POST | `/settings/account` | Username/email changes |
 | GET/POST | `/settings/password` | Change password (current + new; signs out all sessions) |
-| GET | `/settings/notifications` | Notification preferences |
+| GET/POST | `/settings/notifications` | Notification preferences |
 | POST | `/settings/sessions/revoke-all` | Revoke all sessions |
 | GET | `/notifications` | Notification list |
 | POST | `/notifications/{id}/read`, `/notifications/read-all` | Mark read |
@@ -518,6 +518,7 @@ alongside them in the same database.
   - `avatar_key` nullable, `avatar_updated_at` nullable
   - `bio` text, `location` text, `website` text
   - `signature_md` text
+  - `signature_html` text (sanitized Markdown cache, defensively re-sanitized on render)
   - `last_active_at` nullable timestamp
   - `post_count` integer default 0, `topic_count` integer default 0
   - `created_at`, `updated_at`
@@ -855,6 +856,8 @@ proxies participate in client IP extraction.
 
 Allowed attachment types remain JPEG, PNG, GIF, WebP, PDF, plain text, and ZIP;
 avatars accept JPEG, PNG, GIF, and WebP (content-sniffed and re-encoded).
+Profile fields are bounded server-side: bio 5000 characters, location 200
+characters, and website 500 characters as an absolute `http`/`https` URL.
 
 ### Locale and formatting
 

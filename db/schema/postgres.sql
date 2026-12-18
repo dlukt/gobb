@@ -66,6 +66,7 @@ CREATE TABLE user_profiles (
     location TEXT NOT NULL DEFAULT '',
     website TEXT NOT NULL DEFAULT '',
     signature_md TEXT NOT NULL DEFAULT '',
+    signature_html TEXT NOT NULL DEFAULT '',
     last_active_at TIMESTAMPTZ,
     post_count BIGINT NOT NULL DEFAULT 0,
     topic_count BIGINT NOT NULL DEFAULT 0,

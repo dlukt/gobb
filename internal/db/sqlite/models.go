@@ -155,6 +155,7 @@ type UserProfile struct {
 	Location        string
 	Website         string
 	SignatureMd     string
+	SignatureHtml   string
 	LastActiveAt    sql.NullTime
 	PostCount       int64
 	TopicCount      int64

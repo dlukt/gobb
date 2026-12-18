@@ -76,6 +76,15 @@ templ Topic(data TopicData) {
 										</div>
 									</header>
 									@partials.MarkdownHTML(post.BodyHTML)
+									if post.AuthorSignatureHTML != "" || post.AuthorSignatureMD != "" {
+										<footer aria-label="Signature" class="mt-4 border-t border-border pt-3 text-sm text-muted-foreground">
+											if post.AuthorSignatureHTML != "" {
+												@partials.MarkdownHTML(post.AuthorSignatureHTML)
+											} else {
+												@partials.Markdown(post.AuthorSignatureMD)
+											}
+										</footer>
+									}
 								</div>
 							</article>
 						}

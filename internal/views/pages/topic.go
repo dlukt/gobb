@@ -24,17 +24,19 @@ type TopicData struct {
 
 // PostCard is one post in the topic view.
 type PostCard struct {
-	ID              int64
-	PostNumber      int64
-	Anchor          string
-	Permalink       string
-	BodyHTML        string
-	PostedAt        string
-	EditedAt        string
-	AuthorName      string
-	AuthorHref      string
-	AuthorPostCount int64
-	AuthorJoined    string
+	ID                  int64
+	PostNumber          int64
+	Anchor              string
+	Permalink           string
+	BodyHTML            string
+	PostedAt            string
+	EditedAt            string
+	AuthorName          string
+	AuthorHref          string
+	AuthorPostCount     int64
+	AuthorJoined        string
+	AuthorSignatureMD   string
+	AuthorSignatureHTML string
 }
 
 func authorInitials(name string) string {

@@ -11,9 +11,11 @@ import (
 
 // AuthorCard is the author detail shown beside a post.
 type AuthorCard struct {
-	User      UserSummary
-	PostCount int64
-	JoinedAt  time.Time
+	User          UserSummary
+	PostCount     int64
+	JoinedAt      time.Time
+	SignatureMD   string
+	SignatureHTML string
 }
 
 // PostListing combines a post with its author card.
@@ -99,9 +101,11 @@ func (s *Service) GetTopicPage(ctx context.Context, viewer *auth.Viewer, topicID
 		listing := PostListing{Post: post}
 		if summary, ok := summaries[post.AuthorUserID]; ok {
 			listing.Author = &AuthorCard{
-				User:      UserSummary{ID: summary.ID, Username: summary.Username},
-				JoinedAt:  summary.JoinedAt,
-				PostCount: summary.PostCount,
+				User:          UserSummary{ID: summary.ID, Username: summary.Username},
+				JoinedAt:      summary.JoinedAt,
+				PostCount:     summary.PostCount,
+				SignatureMD:   summary.SignatureMD,
+				SignatureHTML: summary.SignatureHTML,
 			}
 		}
 		listings = append(listings, listing)

@@ -157,6 +157,7 @@ type UserProfile struct {
 	Location        string
 	Website         string
 	SignatureMd     string
+	SignatureHtml   string
 	LastActiveAt    pgtype.Timestamptz
 	PostCount       int64
 	TopicCount      int64

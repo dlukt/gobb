@@ -360,13 +360,10 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	for _, path := range []string{
 		"/search",
 		"/members",
-		"/u/1-alice",
 		"/attachments/1",
 		"/avatars/1",
 		"/bookmarks",
 		"/subscriptions",
-		"/settings/profile",
-		"/settings/notifications",
 		"/notifications",
 		"/mod/reports",
 	} {
@@ -389,10 +386,19 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		}
 	}
 
-	for _, path := range []string{"/c/1-general", "/f/1-general", "/t/1-hello", "/p/42"} {
+	for _, path := range []string{
+		"/c/1-general", "/f/1-general", "/t/1-hello", "/p/42",
+		"/u/018f0000-0000-7000-8000-000000000001-alice",
+	} {
 		rec := get(t, routeHandler, path)
 		if rec.Code != http.StatusInternalServerError {
 			t.Errorf("GET %s without store status = %d, want 500", path, rec.Code)
+		}
+	}
+	for _, path := range []string{"/u/1-alice", "/u/018f0000-0000-7000-8000-000000000001-"} {
+		rec := get(t, routeHandler, path)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s malformed profile status = %d, want 404", path, rec.Code)
 		}
 	}
 
@@ -402,7 +408,7 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 			t.Errorf("GET %s without auth status = %d, want 500", path, rec.Code)
 		}
 	}
-	for _, path := range []string{"/settings/account", "/settings/password"} {
+	for _, path := range []string{"/settings/account", "/settings/password", "/settings/profile", "/settings/notifications"} {
 		rec := get(t, routeHandler, path)
 		if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/login") {
 			t.Errorf("guest GET %s status = %d location = %q, want 303 to /login", path, rec.Code, rec.Header().Get("Location"))

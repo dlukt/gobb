@@ -17,7 +17,7 @@ templ navLink(href string, label string, active bool) {
 
 templ Base(data Page) {
 	<!DOCTYPE html>
-	<html lang="en" data-nonce={ templ.GetNonce(ctx) }>
+	<html lang="en" data-nonce={ templ.GetNonce(ctx) } class={ data.HTMLClass() }>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>

@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math"
 	"time"
 
 	dbgen "github.com/dlukt/gobb/internal/db/postgres"
@@ -43,6 +45,33 @@ func (s *Store) GetUserProfile(ctx context.Context, userID string) (store.UserPr
 	return convertUserProfile(row), nil
 }
 
+func (s *Store) UpdateUserProfile(ctx context.Context, profile store.UserProfile) (store.UserProfile, error) {
+	uid, err := uuid.Parse(profile.UserID)
+	if err != nil {
+		return store.UserProfile{}, err
+	}
+	updatedAt := profile.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdateUserProfile(ctx, dbgen.UpdateUserProfileParams{
+		Bio:           profile.Bio,
+		Location:      profile.Location,
+		Website:       profile.Website,
+		SignatureMd:   profile.SignatureMD,
+		SignatureHtml: profile.SignatureHTML,
+		UpdatedAt:     updatedAt,
+		UserID:        uid,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.UserProfile{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.UserProfile{}, err
+	}
+	return convertUserProfile(row), nil
+}
+
 func (s *Store) EnsureUserSettings(ctx context.Context, userID string) (store.UserSettings, error) {
 	uid, err := uuid.Parse(userID)
 	if err != nil {
@@ -70,6 +99,93 @@ func (s *Store) GetUserSettings(ctx context.Context, userID string) (store.UserS
 		return store.UserSettings{}, err
 	}
 	return convertUserSettings(row), nil
+}
+
+func (s *Store) UpdateUserSettings(ctx context.Context, settings store.UserSettings) (store.UserSettings, error) {
+	uid, err := uuid.Parse(settings.UserID)
+	if err != nil {
+		return store.UserSettings{}, err
+	}
+	if settings.PostsPerPage != nil && (*settings.PostsPerPage < math.MinInt32 || *settings.PostsPerPage > math.MaxInt32) {
+		return store.UserSettings{}, fmt.Errorf("posts_per_page out of range: %d", *settings.PostsPerPage)
+	}
+	updatedAt := settings.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdateUserSettings(ctx, dbgen.UpdateUserSettingsParams{
+		Timezone:         settings.Timezone,
+		Theme:            settings.Theme,
+		PostsPerPage:     pgInt4(settings.PostsPerPage),
+		AutoSubscribeOwn: settings.AutoSubscribeOwn,
+		NotifyReply:      settings.NotifyReply,
+		NotifyQuote:      settings.NotifyQuote,
+		NotifyMention:    settings.NotifyMention,
+		NotifyPm:         settings.NotifyPM,
+		UpdatedAt:        updatedAt,
+		UserID:           uid,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.UserSettings{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.UserSettings{}, err
+	}
+	return convertUserSettings(row), nil
+}
+
+func (s *Store) ListRecentTopicsByAuthor(ctx context.Context, authorUserID string, forumIDs []int64, limit int64) ([]store.RecentTopic, error) {
+	if limit < 0 {
+		return nil, store.ErrInvalidPagination
+	}
+	topics := make([]store.RecentTopic, 0)
+	if limit == 0 || len(forumIDs) == 0 {
+		return topics, nil
+	}
+	authorID, err := uuid.Parse(authorUserID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListRecentTopicsByAuthor(ctx, dbgen.ListRecentTopicsByAuthorParams{
+		AuthorUserID: authorID,
+		ForumIds:     forumIDs,
+		PageLimit:    limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	topics = make([]store.RecentTopic, 0, len(rows))
+	for _, row := range rows {
+		topics = append(topics, convertRecentTopicRow(row))
+	}
+	return topics, nil
+}
+
+func (s *Store) ListRecentPostsByAuthor(ctx context.Context, authorUserID string, forumIDs []int64, limit int64) ([]store.RecentPost, error) {
+	if limit < 0 {
+		return nil, store.ErrInvalidPagination
+	}
+	posts := make([]store.RecentPost, 0)
+	if limit == 0 || len(forumIDs) == 0 {
+		return posts, nil
+	}
+	authorID, err := uuid.Parse(authorUserID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListRecentPostsByAuthor(ctx, dbgen.ListRecentPostsByAuthorParams{
+		AuthorUserID: authorID,
+		ForumIds:     forumIDs,
+		PageLimit:    limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	posts = make([]store.RecentPost, 0, len(rows))
+	for _, row := range rows {
+		posts = append(posts, convertRecentPostRow(row))
+	}
+	return posts, nil
 }
 
 func (s *Store) CreateCategory(ctx context.Context, category store.Category) (store.Category, error) {
@@ -454,11 +570,67 @@ func convertUserProfile(row dbgen.UserProfile) store.UserProfile {
 		Location:        row.Location,
 		Website:         row.Website,
 		SignatureMD:     row.SignatureMd,
+		SignatureHTML:   row.SignatureHtml,
 		LastActiveAt:    pgTimePtr(row.LastActiveAt),
 		PostCount:       row.PostCount,
 		TopicCount:      row.TopicCount,
 		CreatedAt:       row.CreatedAt,
 		UpdatedAt:       row.UpdatedAt,
+	}
+}
+
+func convertRecentTopicRow(row dbgen.ListRecentTopicsByAuthorRow) store.RecentTopic {
+	return store.RecentTopic{
+		Topic: store.Topic{
+			ID:                row.ID,
+			ForumID:           row.ForumID,
+			AuthorUserID:      row.AuthorUserID.String(),
+			Title:             row.Title,
+			Slug:              row.Slug,
+			IsPinned:          row.IsPinned,
+			PinnedAt:          pgTimePtr(row.PinnedAt),
+			IsLocked:          row.IsLocked,
+			LockedAt:          pgTimePtr(row.LockedAt),
+			MergedIntoTopicID: pgInt8Ptr(row.MergedIntoTopicID),
+			MovedFromForumID:  pgInt8Ptr(row.MovedFromForumID),
+			ReplyCount:        row.ReplyCount,
+			ViewCount:         row.ViewCount,
+			NextPostNumber:    row.NextPostNumber,
+			LastPostID:        pgInt8Ptr(row.LastPostID),
+			LastPostAt:        pgTimePtr(row.LastPostAt),
+			LastPosterUserID:  pgUUIDPtr(row.LastPosterUserID),
+			DeletedAt:         pgTimePtr(row.DeletedAt),
+			DeletedBy:         pgUUIDPtr(row.DeletedBy),
+			CreatedAt:         row.CreatedAt,
+			UpdatedAt:         row.UpdatedAt,
+		},
+		ForumTitle: row.ForumTitle,
+		ForumSlug:  row.ForumSlug,
+	}
+}
+
+func convertRecentPostRow(row dbgen.ListRecentPostsByAuthorRow) store.RecentPost {
+	return store.RecentPost{
+		Post: store.Post{
+			ID:            row.ID,
+			TopicID:       row.TopicID,
+			ForumID:       row.ForumID,
+			AuthorUserID:  row.AuthorUserID.String(),
+			PostNumber:    row.PostNumber,
+			BodyMD:        row.BodyMd,
+			BodyHTML:      row.BodyHtml,
+			ReplyToPostID: pgInt8Ptr(row.ReplyToPostID),
+			EditedAt:      pgTimePtr(row.EditedAt),
+			EditCount:     row.EditCount,
+			DeletedAt:     pgTimePtr(row.DeletedAt),
+			DeletedBy:     pgUUIDPtr(row.DeletedBy),
+			CreatedAt:     row.CreatedAt,
+			UpdatedAt:     row.UpdatedAt,
+		},
+		TopicTitle: row.TopicTitle,
+		TopicSlug:  row.TopicSlug,
+		ForumTitle: row.ForumTitle,
+		ForumSlug:  row.ForumSlug,
 	}
 }
 
@@ -607,6 +779,13 @@ func pgInt8Ptr(value pgtype.Int8) *int64 {
 	}
 	v := value.Int64
 	return &v
+}
+
+func pgInt4(value *int64) pgtype.Int4 {
+	if value == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: int32(*value), Valid: true}
 }
 
 func pgInt4Ptr(value pgtype.Int4) *int64 {

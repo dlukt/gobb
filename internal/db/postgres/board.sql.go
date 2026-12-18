@@ -590,7 +590,7 @@ func (q *Queries) GetTopicBySlug(ctx context.Context, arg GetTopicBySlugParams) 
 }
 
 const getUserProfile = `-- name: GetUserProfile :one
-SELECT user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md,
+SELECT user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
        last_active_at, post_count, topic_count, created_at, updated_at
 FROM user_profiles
 WHERE user_id = $1
@@ -607,6 +607,7 @@ func (q *Queries) GetUserProfile(ctx context.Context, userID uuid.UUID) (UserPro
 		&i.Location,
 		&i.Website,
 		&i.SignatureMd,
+		&i.SignatureHtml,
 		&i.LastActiveAt,
 		&i.PostCount,
 		&i.TopicCount,

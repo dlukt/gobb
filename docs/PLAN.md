@@ -1,7 +1,7 @@
 # gobb — Implementation Plan
 
 **Status:** Active
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-18
 **Spec:** [docs/SPEC.md](SPEC.md)
 
 This is the working checklist for implementing gobb. It exists so work can resume
@@ -44,16 +44,14 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2
 - **Current milestone:** M3 — Write and identity
-- **Next task:** 3.2 — Profiles and preferences
+- **Next task:** 3.3 — Topic and reply write flows
 - **Blocked:** none
-- **Working tree at last update:** M3 task 3.1 complete after review fixes:
-  account routes/forms (register, login, logout, verify-email,
-  resend-verification, forgot/reset password, email change initiate/confirm,
-  change password, revoke-all), verification write-gating guard applied to
-  write/PM scaffold routes, rate-limit hook interface wired for all sensitive
-  account actions with user/IP keys and three new SPEC §13 defaults, accessible
-  form error association, settings nav active state, and full account handler/
-  flow tests on SQLite and PostgreSQL. Ready to start task 3.2.
+- **Working tree at last update:** M3 task 3.2 complete: public profile route
+  with permission-filtered recent topics/posts, profile/signature/preferences
+  and notification settings pages, sanitized signature storage/render under
+  posts, theme/timezone preference handling, migration 00004 for
+  `signature_html`, dual-dialect store queries, and handler/store/XSS tests on
+  SQLite and PostgreSQL. Ready to start task 3.3.
 
 ## Acceptance/verification commands (reference)
 
@@ -421,13 +419,25 @@ gating, read tracking, and profiles.
   > both SQLite and PostgreSQL, full `go test ./...`, `go vet`, and
   > `make test-e2e`.
 
-- [ ] **3.2 Profiles and preferences**
+- [x] **3.2 Profiles and preferences**
   - Implement public profile `/u/{id}-{username}` (bio, location, website,
     signature, counts, join date; recent content respecting permissions) and
     settings pages (profile/signature, notification prefs, timezone/theme/
     posts-per-page).
   - Store sanitized Markdown signatures; render signatures under posts.
   - Verify: handler/store tests; XSS tests for profile/signature fields.
+  > Note: Added migration `00004_profile_signatures` with `signature_html`
+  > (sanitized Markdown cache, re-sanitized on render), documented in SPEC §8.
+  > Public profiles show public fields/counts/join date and up to five recent
+  > topics/posts filtered through central forum visibility; deleted/merged
+  > content is excluded. Settings store timezone/theme/posts-per-page at
+  > `/settings/profile` and notification toggles at
+  > `/settings/notifications` (POST added to SPEC §4). Settings save atomically
+  > updates profile + settings; theme applies to `<html>` and timezone to date
+  > formatting. Unverified accounts may manage settings; website URLs are
+  > validated http(s), profile fields bounded (SPEC §13 note), and signatures
+  > render safely under posts and on profiles. Verified with store/handler/XSS
+  > tests on SQLite + PostgreSQL, `make test`, `make test-e2e`, and `go vet`.
 
 - [ ] **3.3 Topic and reply write flows**
   - Implement new topic form (`/new-topic?forum=`) and create topic POST with
@@ -837,3 +847,16 @@ known, what changed, verification run, next step.
   rate-limit hook calls. Verification: `make fmt`, `make generate`, `make css`,
   `go test ./... -count=1`, `go vet`, full PostgreSQL suite, and
   `make test-e2e` passed. Next: M3 task 3.2.
+- **2026-12-18** — M3 task 3.2 complete. Added public profile
+  `/u/{id}-{username}` with bio/location/website/signature, counts, join date,
+  rank/initials, canonical slug redirects, and permission-filtered recent
+  topics/posts; added profile/signature/preferences and notification settings
+  pages with atomic profile+settings updates, theme/timezone/posts-per-page
+  application, and settings navigation. Added `signature_html` migration/schema/
+  queries and store update/recent-content methods for both dialects; signatures
+  are sanitized on save and defensively re-sanitized when rendered under posts
+  and on profiles. Added SQLite/PostgreSQL store tests and handler/XSS/CSRF/auth
+  tests. Verification: `make fmt`, `make generate`, `make sqlc`, `make css`,
+  `make test`, `make test-e2e`, `go vet ./...`, and full
+  `TEST_POSTGRES_URL=... go test -count=1 ./...` passed (local PostgreSQL 18.7;
+  baseline remains 19+). Next: M3 task 3.3.

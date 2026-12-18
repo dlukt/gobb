@@ -38,7 +38,7 @@ func (h *handler) home(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	dateLayout, err := h.dateLayout(r.Context())
+	formatter, err := h.displayFormatter(r.Context(), viewer)
 	if err != nil {
 		h.renderBoardError(w, r, err)
 		return
@@ -47,7 +47,7 @@ func (h *handler) home(w http.ResponseWriter, r *http.Request) {
 	for _, group := range groups {
 		forums := make([]pages.ForumSummary, 0, len(group.Forums))
 		for _, listing := range group.Forums {
-			forums = append(forums, forumSummary(listing, dateLayout))
+			forums = append(forums, forumSummary(listing, formatter))
 		}
 		sections = append(sections, pages.CategorySection{
 			HeadingID:   fmt.Sprintf("category-%d", group.Category.ID),
@@ -87,14 +87,14 @@ func (h *handler) category(w http.ResponseWriter, r *http.Request) {
 		h.renderLookupError(w, r, err)
 		return
 	}
-	dateLayout, err := h.dateLayout(r.Context())
+	formatter, err := h.displayFormatter(r.Context(), viewer)
 	if err != nil {
 		h.renderBoardError(w, r, err)
 		return
 	}
 	forums := make([]pages.ForumSummary, 0, len(group.Forums))
 	for _, listing := range group.Forums {
-		forums = append(forums, forumSummary(listing, dateLayout))
+		forums = append(forums, forumSummary(listing, formatter))
 	}
 	breadcrumbs := []partials.Breadcrumb{
 		{Label: "Forums", Href: "/"},
@@ -142,7 +142,7 @@ func (h *handler) forum(w http.ResponseWriter, r *http.Request) {
 		h.renderBoardError(w, r, err)
 		return
 	}
-	dateLayout, err := h.dateLayout(r.Context())
+	formatter, err := h.displayFormatter(r.Context(), viewer)
 	if err != nil {
 		h.renderBoardError(w, r, err)
 		return
@@ -170,7 +170,7 @@ func (h *handler) forum(w http.ResponseWriter, r *http.Request) {
 			created := listing.Topic.CreatedAt
 			lastPostAt = &created
 		}
-		row.LastPostTime = formatTime(lastPostAt, dateLayout)
+		row.LastPostTime = formatter.Time(lastPostAt)
 		topics = append(topics, row)
 	}
 	canonicalPath := canonical
@@ -200,6 +200,51 @@ func (h *handler) forum(w http.ResponseWriter, r *http.Request) {
 func (h *handler) renderBoardError(w http.ResponseWriter, r *http.Request, err error) {
 	h.logger.Error("load board page failed", "method", r.Method, "path", r.URL.Path, "error", err)
 	h.renderStatus(w, r, http.StatusInternalServerError, "Something went wrong", "An unexpected error occurred. Please try again.")
+}
+
+type dateFormatter struct {
+	layout   string
+	location *time.Location
+}
+
+func (f dateFormatter) Time(value *time.Time) string {
+	if value == nil {
+		return ""
+	}
+	return value.In(f.location).Format(f.layout)
+}
+
+func (f dateFormatter) TimeValue(value time.Time) string {
+	return value.In(f.location).Format(f.layout)
+}
+
+func (h *handler) displayFormatter(ctx context.Context, viewer *appauth.Viewer) (dateFormatter, error) {
+	layout, err := h.dateLayout(ctx)
+	if err != nil {
+		return dateFormatter{}, err
+	}
+	timezone := ""
+	if h.store != nil && viewer != nil && viewer.IsAuthenticated() {
+		settings, err := h.store.GetUserSettings(ctx, string(viewer.User.ID))
+		switch {
+		case err == nil:
+			timezone = strings.TrimSpace(settings.Timezone)
+		case errors.Is(err, store.ErrNotFound):
+		default:
+			return dateFormatter{}, err
+		}
+	}
+	if timezone == "" {
+		timezone, err = h.stringSetting(ctx, "locale.default_timezone", "UTC")
+		if err != nil {
+			return dateFormatter{}, err
+		}
+	}
+	location, err := time.LoadLocation(timezone)
+	if err != nil {
+		location = time.UTC
+	}
+	return dateFormatter{layout: layout, location: location}, nil
 }
 
 func (h *handler) dateLayout(ctx context.Context) (string, error) {
@@ -323,7 +368,7 @@ func pageHref(base string, page int64) string {
 	return fmt.Sprintf("%s?page=%d", base, page)
 }
 
-func forumSummary(listing forum.ForumListing, dateLayout string) pages.ForumSummary {
+func forumSummary(listing forum.ForumListing, formatter dateFormatter) pages.ForumSummary {
 	summary := pages.ForumSummary{
 		Title:       listing.Forum.Title,
 		Href:        forumHref(listing.Forum),
@@ -336,20 +381,13 @@ func forumSummary(listing forum.ForumListing, dateLayout string) pages.ForumSumm
 		summary.HasLastPost = true
 		summary.LastTopicTitle = listing.LastPost.TopicTitle
 		summary.LastTopicHref = fmt.Sprintf("/t/%d-%s", listing.LastPost.TopicID, url.PathEscape(listing.LastPost.TopicSlug))
-		summary.LastPostTime = formatTime(listing.LastPost.At, dateLayout)
+		summary.LastPostTime = formatter.Time(listing.LastPost.At)
 		if listing.LastPost.Author != nil {
 			summary.LastPosterName = listing.LastPost.Author.Username
 			summary.LastPosterHref = userHref(*listing.LastPost.Author)
 		}
 	}
 	return summary
-}
-
-func formatTime(value *time.Time, layout string) string {
-	if value == nil {
-		return ""
-	}
-	return value.UTC().Format(layout)
 }
 
 func categoryHref(category store.Category) string {

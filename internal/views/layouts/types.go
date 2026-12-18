@@ -40,8 +40,21 @@ type Page struct {
 	SiteName    string
 	Tagline     string
 	ActivePath  string
+	Theme       string
 	Viewer      Viewer
 	Flash       *Flash
+}
+
+// HTMLClass returns the root element class for the selected theme.
+func (p Page) HTMLClass() string {
+	switch p.Theme {
+	case "dark":
+		return "dark"
+	case "light":
+		return "light"
+	default:
+		return ""
+	}
 }
 
 // SettingsActive reports whether ActivePath points into the settings area.

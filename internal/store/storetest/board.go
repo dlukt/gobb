@@ -25,7 +25,7 @@ func runBoard(t *testing.T, factory Factory) {
 		}
 		if profile.UserID != userID || profile.AvatarKey != nil || profile.AvatarUpdatedAt != nil ||
 			profile.Bio != "" || profile.Location != "" || profile.Website != "" ||
-			profile.SignatureMD != "" || profile.LastActiveAt != nil ||
+			profile.SignatureMD != "" || profile.SignatureHTML != "" || profile.LastActiveAt != nil ||
 			profile.PostCount != 0 || profile.TopicCount != 0 ||
 			profile.CreatedAt.IsZero() || profile.UpdatedAt.IsZero() {
 			t.Fatalf("EnsureUserProfile = %+v", profile)
@@ -36,6 +36,49 @@ func runBoard(t *testing.T, factory Factory) {
 		}
 		if !again.CreatedAt.Equal(profile.CreatedAt) || !again.UpdatedAt.Equal(profile.UpdatedAt) {
 			t.Fatalf("EnsureUserProfile changed existing row: %+v vs %+v", again, profile)
+		}
+		profileUpdatedAt := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+		updatedProfile, err := s.UpdateUserProfile(ctx, store.UserProfile{
+			UserID:        userID,
+			Bio:           "Bio text",
+			Location:      "Earth",
+			Website:       "https://example.com",
+			SignatureMD:   "**sig**",
+			SignatureHTML: "<p><strong>sig</strong></p>",
+			UpdatedAt:     profileUpdatedAt,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if updatedProfile.UserID != userID || updatedProfile.Bio != "Bio text" ||
+			updatedProfile.Location != "Earth" || updatedProfile.Website != "https://example.com" ||
+			updatedProfile.SignatureMD != "**sig**" ||
+			updatedProfile.SignatureHTML != "<p><strong>sig</strong></p>" ||
+			!updatedProfile.CreatedAt.Equal(profile.CreatedAt) ||
+			!updatedProfile.UpdatedAt.Equal(profileUpdatedAt) ||
+			updatedProfile.PostCount != 0 || updatedProfile.TopicCount != 0 {
+			t.Fatalf("UpdateUserProfile = %+v", updatedProfile)
+		}
+		gotProfile, err := s.GetUserProfile(ctx, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gotProfile != updatedProfile {
+			t.Fatalf("GetUserProfile after update = %+v, want %+v", gotProfile, updatedProfile)
+		}
+		summaries, err := s.LookupUserSummaries(ctx, []string{userID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		summary, ok := summaries[userID]
+		if !ok || summary.SignatureMD != "**sig**" ||
+			summary.SignatureHTML != "<p><strong>sig</strong></p>" {
+			t.Fatalf("LookupUserSummaries signature = %+v, ok=%t", summary, ok)
+		}
+		if _, err := s.UpdateUserProfile(ctx, store.UserProfile{
+			UserID: "00000000-0000-0000-0000-000000000000",
+		}); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("UpdateUserProfile missing error = %v, want ErrNotFound", err)
 		}
 
 		if _, err := s.GetUserSettings(ctx, userID); !errors.Is(err, store.ErrNotFound) {
@@ -57,6 +100,202 @@ func runBoard(t *testing.T, factory Factory) {
 		}
 		if !settingsAgain.UpdatedAt.Equal(settings.UpdatedAt) {
 			t.Fatalf("EnsureUserSettings changed existing row: %+v vs %+v", settingsAgain, settings)
+		}
+		settingsUpdatedAt := time.Date(2026, 2, 3, 5, 6, 7, 0, time.UTC)
+		settings.PostsPerPage = int64Ptr(25)
+		settings.Timezone = "Europe/Berlin"
+		settings.Theme = "dark"
+		settings.AutoSubscribeOwn = false
+		settings.NotifyReply = false
+		settings.NotifyQuote = false
+		settings.NotifyMention = false
+		settings.NotifyPM = false
+		settings.UpdatedAt = settingsUpdatedAt
+		updatedSettings, err := s.UpdateUserSettings(ctx, settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if updatedSettings.UserID != userID || updatedSettings.Timezone != "Europe/Berlin" ||
+			updatedSettings.Theme != "dark" || updatedSettings.PostsPerPage == nil ||
+			*updatedSettings.PostsPerPage != 25 || updatedSettings.AutoSubscribeOwn ||
+			updatedSettings.NotifyReply || updatedSettings.NotifyQuote ||
+			updatedSettings.NotifyMention || updatedSettings.NotifyPM ||
+			!updatedSettings.UpdatedAt.Equal(settingsUpdatedAt) {
+			t.Fatalf("UpdateUserSettings = %+v", updatedSettings)
+		}
+		gotSettings, err := s.GetUserSettings(ctx, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gotSettings.Theme != "dark" || gotSettings.PostsPerPage == nil || *gotSettings.PostsPerPage != 25 {
+			t.Fatalf("GetUserSettings after update = %+v", gotSettings)
+		}
+		updatedSettings.PostsPerPage = nil
+		clearedSettings, err := s.UpdateUserSettings(ctx, updatedSettings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if clearedSettings.PostsPerPage != nil {
+			t.Fatalf("UpdateUserSettings cleared PostsPerPage = %+v", clearedSettings.PostsPerPage)
+		}
+		if _, err := s.UpdateUserSettings(ctx, store.UserSettings{
+			UserID: "00000000-0000-0000-0000-000000000000",
+		}); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("UpdateUserSettings missing error = %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("recent_profile_content", func(t *testing.T) {
+		s, userID := factory(t)
+		base := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+		category, err := s.CreateCategory(ctx, store.Category{Title: "Cat", Slug: "cat", IsVisible: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		forum1, err := s.CreateForum(ctx, store.Forum{CategoryID: category.ID, Title: "Forum One", Slug: "forum-one"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		forum2, err := s.CreateForum(ctx, store.Forum{CategoryID: category.ID, Title: "Forum Two", Slug: "forum-two"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		forum3, err := s.CreateForum(ctx, store.Forum{CategoryID: category.ID, Title: "Forum Three", Slug: "forum-three"})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		oldTopic, err := s.CreateTopic(ctx, store.Topic{
+			ForumID: forum1.ID, AuthorUserID: userID, Title: "Old topic", Slug: "old-topic",
+			CreatedAt: base, UpdatedAt: base,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		newTopic, err := s.CreateTopic(ctx, store.Topic{
+			ForumID: forum2.ID, AuthorUserID: userID, Title: "New topic", Slug: "new-topic",
+			CreatedAt: base.Add(2 * time.Hour), UpdatedAt: base.Add(2 * time.Hour),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		privateTopic, err := s.CreateTopic(ctx, store.Topic{
+			ForumID: forum3.ID, AuthorUserID: userID, Title: "Private topic", Slug: "private-topic",
+			CreatedAt: base.Add(time.Hour), UpdatedAt: base.Add(time.Hour),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		deletedAt := base.Add(3 * time.Hour)
+		deletedTopic, err := s.CreateTopic(ctx, store.Topic{
+			ForumID: forum1.ID, AuthorUserID: userID, Title: "Deleted topic", Slug: "deleted-topic",
+			DeletedAt: &deletedAt, CreatedAt: base.Add(3 * time.Hour), UpdatedAt: base.Add(3 * time.Hour),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mergedTopic, err := s.CreateTopic(ctx, store.Topic{
+			ForumID: forum1.ID, AuthorUserID: userID, Title: "Merged topic", Slug: "merged-topic",
+			MergedIntoTopicID: &oldTopic.ID, CreatedAt: base.Add(4 * time.Hour), UpdatedAt: base.Add(4 * time.Hour),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mergedTopic.MergedIntoTopicID == nil {
+			t.Fatal("merged topic pointer not persisted")
+		}
+
+		visibleForums := []int64{forum1.ID, forum2.ID}
+		topics, err := s.ListRecentTopicsByAuthor(ctx, userID, visibleForums, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(topics) != 2 || topics[0].Topic.ID != newTopic.ID || topics[1].Topic.ID != oldTopic.ID {
+			t.Fatalf("ListRecentTopicsByAuthor = %+v", topics)
+		}
+		if topics[0].ForumTitle != "Forum Two" || topics[0].ForumSlug != "forum-two" ||
+			topics[1].ForumTitle != "Forum One" || topics[1].ForumSlug != "forum-one" {
+			t.Fatalf("ListRecentTopicsByAuthor forum fields = %+v", topics)
+		}
+		if topics[0].Topic.CreatedAt.IsZero() || topics[0].Topic.NextPostNumber != 2 {
+			t.Fatalf("ListRecentTopicsByAuthor topic fields = %+v", topics[0].Topic)
+		}
+		limitedTopics, err := s.ListRecentTopicsByAuthor(ctx, userID, visibleForums, 1)
+		if err != nil || len(limitedTopics) != 1 || limitedTopics[0].Topic.ID != newTopic.ID {
+			t.Fatalf("ListRecentTopicsByAuthor limit = %+v, %v", limitedTopics, err)
+		}
+		emptyTopics, err := s.ListRecentTopicsByAuthor(ctx, userID, nil, 10)
+		if err != nil || len(emptyTopics) != 0 {
+			t.Fatalf("ListRecentTopicsByAuthor empty forums = %+v, %v", emptyTopics, err)
+		}
+		if _, err := s.ListRecentTopicsByAuthor(ctx, userID, visibleForums, -1); !errors.Is(err, store.ErrInvalidPagination) {
+			t.Fatalf("ListRecentTopicsByAuthor negative limit = %v, want ErrInvalidPagination", err)
+		}
+
+		post1, err := s.CreatePost(ctx, store.Post{
+			TopicID: oldTopic.ID, ForumID: forum1.ID, AuthorUserID: userID, PostNumber: 1,
+			BodyMD: "First **post**", BodyHTML: "<p>First <strong>post</strong></p>",
+			CreatedAt: base.Add(10 * time.Minute), UpdatedAt: base.Add(10 * time.Minute),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		post2, err := s.CreatePost(ctx, store.Post{
+			TopicID: newTopic.ID, ForumID: forum2.ID, AuthorUserID: userID, PostNumber: 1,
+			BodyMD: "Second post", BodyHTML: "<p>Second post</p>",
+			CreatedAt: base.Add(2*time.Hour + 5*time.Minute), UpdatedAt: base.Add(2*time.Hour + 5*time.Minute),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.CreatePost(ctx, store.Post{
+			TopicID: privateTopic.ID, ForumID: forum3.ID, AuthorUserID: userID, PostNumber: 1,
+			BodyMD: "Private post", BodyHTML: "<p>Private post</p>",
+			CreatedAt: base.Add(time.Hour + 5*time.Minute), UpdatedAt: base.Add(time.Hour + 5*time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		deletedPostAt := base.Add(2*time.Hour + 10*time.Minute)
+		if _, err := s.CreatePost(ctx, store.Post{
+			TopicID: newTopic.ID, ForumID: forum2.ID, AuthorUserID: userID, PostNumber: 2,
+			BodyMD: "Deleted post", BodyHTML: "<p>Deleted post</p>",
+			DeletedAt: &deletedPostAt, CreatedAt: deletedPostAt, UpdatedAt: deletedPostAt,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.CreatePost(ctx, store.Post{
+			TopicID: deletedTopic.ID, ForumID: forum1.ID, AuthorUserID: userID, PostNumber: 1,
+			BodyMD: "Post in deleted topic", BodyHTML: "<p>Post in deleted topic</p>",
+			CreatedAt: base.Add(3*time.Hour + 5*time.Minute), UpdatedAt: base.Add(3*time.Hour + 5*time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		posts, err := s.ListRecentPostsByAuthor(ctx, userID, visibleForums, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(posts) != 2 || posts[0].Post.ID != post2.ID || posts[1].Post.ID != post1.ID {
+			t.Fatalf("ListRecentPostsByAuthor = %+v", posts)
+		}
+		if posts[0].TopicTitle != "New topic" || posts[0].TopicSlug != "new-topic" ||
+			posts[0].ForumTitle != "Forum Two" || posts[0].ForumSlug != "forum-two" ||
+			posts[0].Post.BodyMD != "Second post" || posts[0].Post.CreatedAt.IsZero() {
+			t.Fatalf("ListRecentPostsByAuthor row fields = %+v", posts[0])
+		}
+		if posts[1].TopicTitle != "Old topic" || posts[1].ForumTitle != "Forum One" {
+			t.Fatalf("ListRecentPostsByAuthor second row = %+v", posts[1])
+		}
+		limitedPosts, err := s.ListRecentPostsByAuthor(ctx, userID, visibleForums, 1)
+		if err != nil || len(limitedPosts) != 1 || limitedPosts[0].Post.ID != post2.ID {
+			t.Fatalf("ListRecentPostsByAuthor limit = %+v, %v", limitedPosts, err)
+		}
+		emptyPosts, err := s.ListRecentPostsByAuthor(ctx, userID, nil, 10)
+		if err != nil || len(emptyPosts) != 0 {
+			t.Fatalf("ListRecentPostsByAuthor empty forums = %+v, %v", emptyPosts, err)
+		}
+		if _, err := s.ListRecentPostsByAuthor(ctx, userID, visibleForums, -1); !errors.Is(err, store.ErrInvalidPagination) {
+			t.Fatalf("ListRecentPostsByAuthor negative limit = %v, want ErrInvalidPagination", err)
 		}
 	})
 

@@ -7,7 +7,9 @@ WHERE id IN (sqlc.slice('user_ids'));
 SELECT u.id,
        u.username,
        u.created_at AS joined_at,
-       COALESCE(p.post_count, 0) AS post_count
+       COALESCE(p.post_count, 0) AS post_count,
+       COALESCE(p.signature_md, '') AS signature_md,
+       COALESCE(p.signature_html, '') AS signature_html
 FROM users u
 LEFT JOIN user_profiles p ON p.user_id = u.id
 WHERE u.id IN (sqlc.slice('user_ids'));

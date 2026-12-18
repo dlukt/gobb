@@ -48,10 +48,12 @@ type AuditEntry struct {
 
 // UserSummary holds the public author details shown alongside posts.
 type UserSummary struct {
-	ID        string
-	Username  string
-	JoinedAt  time.Time
-	PostCount int64
+	ID            string
+	Username      string
+	JoinedAt      time.Time
+	PostCount     int64
+	SignatureMD   string
+	SignatureHTML string
 }
 
 // UserProfile holds forum-specific profile fields for an auth user.
@@ -63,11 +65,28 @@ type UserProfile struct {
 	Location        string
 	Website         string
 	SignatureMD     string
+	SignatureHTML   string
 	LastActiveAt    *time.Time
 	PostCount       int64
 	TopicCount      int64
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+// RecentTopic is an authored topic combined with its forum display fields.
+type RecentTopic struct {
+	Topic      Topic
+	ForumTitle string
+	ForumSlug  string
+}
+
+// RecentPost is an authored post combined with its topic and forum display fields.
+type RecentPost struct {
+	Post       Post
+	TopicTitle string
+	TopicSlug  string
+	ForumTitle string
+	ForumSlug  string
 }
 
 // UserSettings holds per-user forum preferences.
@@ -208,8 +227,16 @@ type Store interface {
 
 	EnsureUserProfile(ctx context.Context, userID string) (UserProfile, error)
 	GetUserProfile(ctx context.Context, userID string) (UserProfile, error)
+	UpdateUserProfile(ctx context.Context, profile UserProfile) (UserProfile, error)
 	EnsureUserSettings(ctx context.Context, userID string) (UserSettings, error)
 	GetUserSettings(ctx context.Context, userID string) (UserSettings, error)
+	UpdateUserSettings(ctx context.Context, settings UserSettings) (UserSettings, error)
+	// ListRecentTopicsByAuthor returns a user's non-deleted, non-merged topics
+	// in the given visible forums, newest first.
+	ListRecentTopicsByAuthor(ctx context.Context, authorUserID string, forumIDs []int64, limit int64) ([]RecentTopic, error)
+	// ListRecentPostsByAuthor returns a user's non-deleted posts in visible,
+	// non-deleted topics in the given forums, newest first.
+	ListRecentPostsByAuthor(ctx context.Context, authorUserID string, forumIDs []int64, limit int64) ([]RecentPost, error)
 
 	CreateCategory(ctx context.Context, category Category) (Category, error)
 	GetCategoryByID(ctx context.Context, id int64) (Category, error)

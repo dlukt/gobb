@@ -1,0 +1,357 @@
+package pages
+
+import (
+	"strconv"
+
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/components/input"
+	"github.com/dlukt/gobb/components/label"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ settingsNavLink(href string, labelText string, active bool) {
+	if active {
+		<a href={ templ.SafeURL(href) } class={ layouts.NavLinkClass(true) } aria-current="page">{ labelText }</a>
+	} else {
+		<a href={ templ.SafeURL(href) } class={ layouts.NavLinkClass(false) }>{ labelText }</a>
+	}
+}
+
+templ settingsNav(active string) {
+	<nav aria-label="Settings" class="mb-6 flex flex-wrap items-center gap-1 border-b border-border pb-2">
+		@settingsNavLink("/settings/profile", "Profile", active == "profile")
+		@settingsNavLink("/settings/notifications", "Notifications", active == "notifications")
+		@settingsNavLink("/settings/account", "Account", active == "account")
+		@settingsNavLink("/settings/password", "Password", active == "password")
+	</nav>
+}
+
+templ profileTextInput(id string, name string, labelText string, inputType string, value string, placeholder string, autocomplete string, required bool, describedBy string, invalid bool, minValue string, maxValue string) {
+	<div class="space-y-1.5">
+		@label.Label(label.Props{For: id}) {
+			{ labelText }
+		}
+		@input.Input(input.Props{
+			ID:          id,
+			Name:        name,
+			Type:        inputType,
+			Value:       value,
+			Placeholder: placeholder,
+			Required:    required,
+			Attributes:  profileFieldAttributes(autocomplete, describedBy, invalid, minValue, maxValue),
+		})
+	</div>
+}
+
+templ profileTextArea(id string, name string, labelText string, value string, hint string, rows int, describedBy string, invalid bool) {
+	<div class="space-y-1.5">
+		@label.Label(label.Props{For: id}) {
+			{ labelText }
+		}
+		<textarea
+			id={ id }
+			name={ name }
+			rows={ strconv.Itoa(rows) }
+			if describedBy != "" {
+				aria-describedby={ describedBy }
+			}
+			if invalid {
+				aria-invalid="true"
+			}
+			class="min-h-24 w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+		>{ value }</textarea>
+		if hint != "" {
+			<p id={ id + "-hint" } class="text-xs text-muted-foreground">{ hint }</p>
+		}
+	</div>
+}
+
+templ profileSelect(id string, name string, labelText string, value string, options []Option, describedBy string, invalid bool) {
+	<div class="space-y-1.5">
+		@label.Label(label.Props{For: id}) {
+			{ labelText }
+		}
+		<select
+			id={ id }
+			name={ name }
+			if describedBy != "" {
+				aria-describedby={ describedBy }
+			}
+			if invalid {
+				aria-invalid="true"
+			}
+			class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+		>
+			for _, option := range options {
+				if option.Value == value {
+					<option value={ option.Value } selected>{ option.Label }</option>
+				} else {
+					<option value={ option.Value }>{ option.Label }</option>
+				}
+			}
+		</select>
+	</div>
+}
+
+templ profileCheckbox(id string, name string, labelText string, description string, checked bool) {
+	<div class="flex items-start gap-3">
+		<input
+			id={ id }
+			name={ name }
+			type="checkbox"
+			value="1"
+			checked?={ checked }
+			class="mt-0.5 size-4 rounded border border-input accent-primary"
+		/>
+		<div class="space-y-0.5">
+			@label.Label(label.Props{For: id}) {
+				{ labelText }
+			}
+			if description != "" {
+				<p class="text-xs text-muted-foreground">{ description }</p>
+			}
+		</div>
+	</div>
+}
+
+templ PublicProfile(data PublicProfileData) {
+	@layouts.Base(data.Page) {
+		@partials.Breadcrumbs(data.Breadcrumbs)
+		<section aria-labelledby="profile-heading" class="mt-6 grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+			<aside class="space-y-4">
+				<div class="flex items-center gap-3">
+					<span aria-hidden="true" class="flex size-16 shrink-0 items-center justify-center rounded-full bg-muted text-xl font-semibold text-muted-foreground">{ authorInitials(data.Username) }</span>
+					<div class="min-w-0">
+						<h1 id="profile-heading" class="truncate text-2xl font-semibold tracking-tight">{ data.Username }</h1>
+						if data.RankTitle != "" {
+							<p class="text-sm text-muted-foreground">{ data.RankTitle }</p>
+						}
+					</div>
+				</div>
+				if data.IsSelf {
+					@button.Button(button.Props{Href: "/settings/profile", Variant: button.VariantOutline, Size: button.SizeSm}) {
+						Edit profile
+					}
+				}
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-3"}) {
+						<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+							<dt class="text-muted-foreground">Posts</dt>
+							<dd class="tabular-nums">{ strconv.FormatInt(data.PostCount, 10) }</dd>
+							<dt class="text-muted-foreground">Topics</dt>
+							<dd class="tabular-nums">{ strconv.FormatInt(data.TopicCount, 10) }</dd>
+							<dt class="text-muted-foreground">Joined</dt>
+							<dd>{ data.JoinedAt }</dd>
+							if data.Location != "" {
+								<dt class="text-muted-foreground">Location</dt>
+								<dd class="break-words">{ data.Location }</dd>
+							}
+							if data.WebsiteHref != "" {
+								<dt class="text-muted-foreground">Website</dt>
+								<dd class="min-w-0 break-all">
+									<a href={ templ.SafeURL(data.WebsiteHref) } rel="nofollow ugc noopener" target="_blank" class="text-primary hover:underline">{ data.WebsiteHref }</a>
+								</dd>
+							}
+						</dl>
+					}
+				}
+			</aside>
+			<div class="min-w-0 space-y-6">
+				if data.Bio != "" {
+					@card.Card() {
+						@card.Header() {
+							@card.Title() {
+								About
+							}
+						}
+						@card.Content() {
+							<p class="whitespace-pre-line break-words text-sm">{ data.Bio }</p>
+						}
+					}
+				}
+				if data.SignatureHTML != "" || data.SignatureMD != "" {
+					@card.Card() {
+						@card.Header() {
+							@card.Title() {
+								Signature
+							}
+						}
+						@card.Content() {
+							if data.SignatureHTML != "" {
+								@partials.MarkdownHTML(data.SignatureHTML)
+							} else {
+								@partials.Markdown(data.SignatureMD)
+							}
+						}
+					}
+				}
+				<section aria-labelledby="recent-topics-heading">
+					<h2 id="recent-topics-heading" class="mb-3 text-xl font-semibold tracking-tight">Recent topics</h2>
+					if len(data.RecentTopics) == 0 {
+						@card.Card() {
+							@card.Content(card.ContentProps{Class: "py-2"}) {
+								<p class="py-4 text-sm text-muted-foreground">No visible topics yet.</p>
+							}
+						}
+					} else {
+						@card.Card() {
+							@card.Content(card.ContentProps{Class: "p-0"}) {
+								<ul class="divide-y divide-border">
+									for _, topic := range data.RecentTopics {
+										<li class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 py-3 text-sm">
+											<div class="min-w-0">
+												<a href={ templ.SafeURL(topic.Href) } class="font-medium hover:underline">{ topic.Title }</a>
+												<span class="text-muted-foreground">in <a href={ templ.SafeURL(topic.ForumHref) } class="hover:text-foreground hover:underline">{ topic.ForumTitle }</a></span>
+											</div>
+											<time class="text-xs text-muted-foreground">{ topic.CreatedAt }</time>
+										</li>
+									}
+								</ul>
+							}
+						}
+					}
+				</section>
+				<section aria-labelledby="recent-posts-heading">
+					<h2 id="recent-posts-heading" class="mb-3 text-xl font-semibold tracking-tight">Recent posts</h2>
+					if len(data.RecentPosts) == 0 {
+						@card.Card() {
+							@card.Content(card.ContentProps{Class: "py-2"}) {
+								<p class="py-4 text-sm text-muted-foreground">No visible posts yet.</p>
+							}
+						}
+					} else {
+						@card.Card() {
+							@card.Content(card.ContentProps{Class: "p-0"}) {
+								<ul class="divide-y divide-border">
+									for _, post := range data.RecentPosts {
+										<li class="space-y-1 px-4 py-3 text-sm">
+											<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+												<div class="min-w-0">
+													<a href={ templ.SafeURL(post.Permalink) } class="font-medium hover:underline">{ post.TopicTitle }</a>
+													<span class="text-muted-foreground">in <a href={ templ.SafeURL(post.ForumHref) } class="hover:text-foreground hover:underline">{ post.ForumTitle }</a></span>
+												</div>
+												<time class="text-xs text-muted-foreground">{ post.CreatedAt }</time>
+											</div>
+											if post.Excerpt != "" {
+												<p class="text-muted-foreground">{ post.Excerpt }</p>
+											}
+										</li>
+									}
+								</ul>
+							}
+						}
+					}
+				</section>
+			</div>
+		</section>
+	}
+}
+
+templ SettingsProfile(data SettingsProfileData) {
+	@layouts.Base(data.Page) {
+		<div class="mx-auto w-full max-w-2xl py-8">
+			<div>
+				<h1 class="text-2xl font-semibold tracking-tight">Profile settings</h1>
+				<p class="mt-1 text-sm text-muted-foreground">Update your public profile, signature, and display preferences.</p>
+			</div>
+			<div class="mt-6">
+				@settingsNav("profile")
+			</div>
+			<form method="post" action="/settings/profile" class="space-y-6">
+				@partials.CSRFInput()
+				@card.Card() {
+					@card.Header() {
+						@card.Title() {
+							Public profile
+						}
+						@card.Description() {
+							This information appears on your public profile.
+						}
+					}
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						@formError("profile-bio-error", data.BioError)
+						@profileTextArea("profile-bio", "bio", "Bio", data.Bio, "A short introduction about yourself.", 4, inputDescribedBy("profile-bio-hint", "profile-bio-error", data.BioError != ""), data.BioError != "")
+						@formError("profile-location-error", data.LocationError)
+						@profileTextInput("profile-location", "location", "Location", "text", data.Location, "", "address-level2", false, inputDescribedBy("", "profile-location-error", data.LocationError != ""), data.LocationError != "", "", "")
+						@formError("profile-website-error", data.WebsiteError)
+						@profileTextInput("profile-website", "website", "Website", "url", data.Website, "https://example.com", "url", false, inputDescribedBy("", "profile-website-error", data.WebsiteError != ""), data.WebsiteError != "", "", "")
+						@formError("profile-signature-error", data.SignatureError)
+						@profileTextArea("profile-signature", "signature", "Signature", data.Signature, signatureHint(data.SignatureMaxLength), 4, inputDescribedBy("profile-signature-hint", "profile-signature-error", data.SignatureError != ""), data.SignatureError != "")
+					}
+				}
+				@card.Card() {
+					@card.Header() {
+						@card.Title() {
+							Preferences
+						}
+						@card.Description() {
+							Choose how the board displays dates and pages for you.
+						}
+					}
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						@formError("profile-timezone-error", data.TimezoneError)
+						<div class="space-y-1.5">
+							@label.Label(label.Props{For: "profile-timezone"}) {
+								Timezone
+							}
+							@input.Input(input.Props{
+								ID:         "profile-timezone",
+								Name:       "timezone",
+								Type:       "text",
+								Value:      data.Timezone,
+								Required:   true,
+								Attributes: timezoneFieldAttributes(inputDescribedBy("profile-timezone-hint", "profile-timezone-error", data.TimezoneError != ""), data.TimezoneError != ""),
+							})
+							<p id="profile-timezone-hint" class="text-xs text-muted-foreground">Use an IANA timezone name, for example UTC or Europe/Berlin. Start typing for suggestions.</p>
+							<datalist id="timezone-options">
+								for _, zone := range CommonTimezones {
+									<option value={ zone }></option>
+								}
+							</datalist>
+						</div>
+						@formError("profile-theme-error", data.ThemeError)
+						@profileSelect("profile-theme", "theme", "Theme", data.Theme, ThemeOptions, inputDescribedBy("", "profile-theme-error", data.ThemeError != ""), data.ThemeError != "")
+						@formError("profile-posts-per-page-error", data.PostsPerPageError)
+						@profileTextInput("profile-posts-per-page", "posts_per_page", "Posts per page", "number", data.PostsPerPage, "Site default", "", false, inputDescribedBy("profile-posts-per-page-hint", "profile-posts-per-page-error", data.PostsPerPageError != ""), data.PostsPerPageError != "", strconv.FormatInt(data.MinPostsPerPage, 10), strconv.FormatInt(data.MaxPostsPerPage, 10))
+						<p id="profile-posts-per-page-hint" class="text-xs text-muted-foreground">Leave blank to use the site default. Choose { strconv.FormatInt(data.MinPostsPerPage, 10) }–{ strconv.FormatInt(data.MaxPostsPerPage, 10) } posts per page.</p>
+					}
+				}
+				@button.Button(button.Props{Type: button.TypeSubmit}) {
+					Save profile
+				}
+			</form>
+		</div>
+	}
+}
+
+templ SettingsNotifications(data SettingsNotificationsData) {
+	@layouts.Base(data.Page) {
+		<div class="mx-auto w-full max-w-2xl py-8">
+			<div>
+				<h1 class="text-2xl font-semibold tracking-tight">Notification preferences</h1>
+				<p class="mt-1 text-sm text-muted-foreground">Choose which in-app notifications you receive.</p>
+			</div>
+			<div class="mt-6">
+				@settingsNav("notifications")
+			</div>
+			<form method="post" action="/settings/notifications" class="space-y-6">
+				@partials.CSRFInput()
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-5"}) {
+						@formError("notifications-error", data.Error)
+						@profileCheckbox("notify-auto-subscribe", "auto_subscribe_own", "Auto-subscribe to topics you create", "Automatically subscribe when you create a topic or reply.", data.AutoSubscribeOwn)
+						@profileCheckbox("notify-reply", "notify_reply", "Replies", "Notify me about new replies in subscribed topics.", data.NotifyReply)
+						@profileCheckbox("notify-quote", "notify_quote", "Quotes", "Notify me when someone quotes one of my posts.", data.NotifyQuote)
+						@profileCheckbox("notify-mention", "notify_mention", "Mentions", "Notify me when someone mentions my username.", data.NotifyMention)
+						@profileCheckbox("notify-pm", "notify_pm", "Private messages", "Notify me about new private messages.", data.NotifyPM)
+					}
+				}
+				@button.Button(button.Props{Type: button.TypeSubmit}) {
+					Save preferences
+				}
+			</form>
+		</div>
+	}
+}

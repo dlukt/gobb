@@ -16,17 +16,21 @@ const listUserCardsByIDs = `-- name: ListUserCardsByIDs :many
 SELECT u.id,
        u.username,
        u.created_at AS joined_at,
-       COALESCE(p.post_count, 0)::bigint AS post_count
+       COALESCE(p.post_count, 0)::bigint AS post_count,
+       COALESCE(p.signature_md, '') AS signature_md,
+       COALESCE(p.signature_html, '') AS signature_html
 FROM users u
 LEFT JOIN user_profiles p ON p.user_id = u.id
 WHERE u.id = ANY($1::uuid[])
 `
 
 type ListUserCardsByIDsRow struct {
-	ID        uuid.UUID
-	Username  string
-	JoinedAt  time.Time
-	PostCount int64
+	ID            uuid.UUID
+	Username      string
+	JoinedAt      time.Time
+	PostCount     int64
+	SignatureMd   string
+	SignatureHtml string
 }
 
 func (q *Queries) ListUserCardsByIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]ListUserCardsByIDsRow, error) {
@@ -43,6 +47,8 @@ func (q *Queries) ListUserCardsByIDs(ctx context.Context, dollar_1 []uuid.UUID) 
 			&i.Username,
 			&i.JoinedAt,
 			&i.PostCount,
+			&i.SignatureMd,
+			&i.SignatureHtml,
 		); err != nil {
 			return nil, err
 		}
