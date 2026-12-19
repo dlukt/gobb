@@ -11,6 +11,9 @@ import (
 type Viewer struct {
 	User    *core.UserPublic
 	Session *core.SessionPublic
+	// ClientIP is the request's resolved client address, used for IP ban checks
+	// inside service transactions.
+	ClientIP string
 	// requireEmailVerification records the active site policy for write gating.
 	requireEmailVerification bool
 }

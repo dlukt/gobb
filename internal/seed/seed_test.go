@@ -168,12 +168,28 @@ func testSeed(t *testing.T, h *testdb.Harness) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(settings) != len(expectedDefaults) {
-		t.Fatalf("setting count = %d, want %d", len(settings), len(expectedDefaults))
+	if len(settings) != len(expectedDefaults)+1 {
+		t.Fatalf("setting count = %d, want %d", len(settings), len(expectedDefaults)+1)
+	}
+	if settings["_seed.ranks_initialized"] != "true" {
+		t.Fatalf("rank seed marker = %q, want true", settings["_seed.ranks_initialized"])
 	}
 	for key, want := range expectedDefaults {
 		if got, ok := settings[key]; !ok || got != want {
 			t.Fatalf("setting %q = %q (present=%v), want %q", key, got, ok, want)
+		}
+	}
+
+	ranks, err := st.ListRanks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ranks) != len(seed.DefaultRanks) {
+		t.Fatalf("rank count = %d, want %d", len(ranks), len(seed.DefaultRanks))
+	}
+	for i, rank := range seed.DefaultRanks {
+		if ranks[i].Title != rank.Title || ranks[i].MinPosts != int64(rank.MinPosts) {
+			t.Fatalf("rank[%d] = %+v, want %+v", i, ranks[i], rank)
 		}
 	}
 
@@ -198,6 +214,40 @@ func testSeed(t *testing.T, h *testdb.Harness) {
 	}
 	if got, err := st.GetSetting(ctx, "site.name"); err != nil || got != "Custom Forum" {
 		t.Fatalf("site.name after second seed = %q, %v", got, err)
+	}
+
+	ranksAgain, err := st.ListRanks(ctx)
+	if err != nil || len(ranksAgain) != len(ranks) {
+		t.Fatalf("rank count after second seed = %d, %v, want %d", len(ranksAgain), err, len(ranks))
+	}
+	// Admin rank edits/deletions must survive restarts/seeding.
+	if _, err := st.UpdateRank(ctx, store.Rank{ID: ranks[0].ID, Title: "Rookie", MinPosts: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteRank(ctx, ranks[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Apply(ctx, st); err != nil {
+		t.Fatalf("third seed.Apply: %v", err)
+	}
+	ranksAfter, err := st.ListRanks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ranksAfter) != len(ranks)-1 {
+		t.Fatalf("rank count after admin edit/delete + seed = %d, want %d", len(ranksAfter), len(ranks)-1)
+	}
+	foundRookie := false
+	for _, rank := range ranksAfter {
+		if rank.ID == ranks[0].ID && rank.Title == "Rookie" && rank.MinPosts == 1 {
+			foundRookie = true
+		}
+		if rank.ID == ranks[1].ID {
+			t.Fatalf("deleted rank %d was restored by re-seed", rank.ID)
+		}
+	}
+	if !foundRookie {
+		t.Fatal("admin-edited rank did not survive re-seed")
 	}
 
 	// Admin-edited global permissions must survive restarts/seeding. Removing a

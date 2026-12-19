@@ -96,7 +96,7 @@ func TestViewerMiddlewareBansAndInvalidSessions(t *testing.T) {
 		AppSecret: cfg.AppSecret,
 		Logger:    discardLogger(),
 		Hooks: Hooks{
-			IsBanned: func(context.Context, core.UserPublic) (bool, error) {
+			IsBanned: func(context.Context, core.UserPublic, string) (bool, error) {
 				return banned, nil
 			},
 		},

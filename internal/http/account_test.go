@@ -211,6 +211,13 @@ func newAccountFixtureWithHarness(t *testing.T, open func(*testing.T, email.Send
 		BaseURL:   testBaseURL,
 		AppSecret: secret,
 		Hooks: appauth.Hooks{
+			IsBanned: func(ctx context.Context, user core.UserPublic, clientIP string) (bool, error) {
+				return st.HasActiveBan(ctx, store.BanCheck{
+					UserID: string(user.ID),
+					Email:  user.Email,
+					IP:     clientIP,
+				}, time.Now().UTC())
+			},
 			RequireEmailVerification: func(ctx context.Context) (bool, error) {
 				raw, err := st.GetSetting(ctx, "verification.require_email")
 				if errors.Is(err, store.ErrNotFound) {
@@ -314,6 +321,8 @@ type accountClient struct {
 	sessionName    string
 	cookies        map[string]*http.Cookie
 	csrfToken      string
+	remoteAddr     string
+	extraHeaders   map[string]string
 }
 
 func newAccountClient(fx *accountFixture) *accountClient {
@@ -345,6 +354,12 @@ func (c *accountClient) absorb(rec *httptest.ResponseRecorder) {
 }
 
 func (c *accountClient) serve(req *http.Request) *httptest.ResponseRecorder {
+	if c.remoteAddr != "" {
+		req.RemoteAddr = c.remoteAddr
+	}
+	for key, value := range c.extraHeaders {
+		req.Header.Set(key, value)
+	}
 	if req.Method != http.MethodGet && req.Method != http.MethodHead && req.Header.Get("Origin") == "" {
 		req.Header.Set("Origin", c.baseURL)
 	}

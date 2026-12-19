@@ -254,10 +254,11 @@ Admin panel (`/admin`, requires auth role `admin`):
 
 - Startup applies idempotent seeds for system data only: system groups (Guests,
   Registered, Moderators, Administrators), global permissions, default site
-  settings, and forum permission defaults. Default global permissions are
-  applied only when a system group is first created, so administrator changes
-  (including revoked permissions) survive restarts. No administrator account,
-  categories, or forums are seeded automatically.
+  settings, default ranks (seeded once so administrator edits and deletions
+  survive restarts), and forum permission defaults. Default global permissions
+  are applied only when a system group is first created, so administrator
+  changes (including revoked permissions) survive restarts. No administrator
+  account, categories, or forums are seeded automatically.
 - The first administrator is created from the command line:
   - `server create-admin` runs interactively by default, prompting for
     username, email, and password (hidden input), validating with the same
@@ -342,7 +343,10 @@ plain HTML; Datastar requests receive patched fragments.
   include parent forum breadcrumbs. Group management exposes edit, membership,
   global permission, and per-forum permission matrix POST actions; membership
   changes in the Administrators group synchronize the auth `admin` role via
-  auth transactions.
+  auth transactions. User management exposes search/detail pages plus
+  username, role, session-revocation, group-assignment, and ban POST actions;
+  rank management exposes CRUD forms; ban management exposes create and revoke
+  actions with user, email, or IP identifiers and optional expiry.
 - Admin panel access requires auth role `admin`; all admin actions are
   permission-checked server-side and audited.
 

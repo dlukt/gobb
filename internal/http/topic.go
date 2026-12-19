@@ -124,6 +124,11 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			return
 		}
 	}
+	ranks, err := h.store.ListRanks(r.Context())
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
 	posts := make([]pages.PostCard, 0, len(result.Posts))
 	for _, listing := range result.Posts {
 		post := listing.Post
@@ -154,6 +159,7 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			card.AuthorName = listing.Author.User.Username
 			card.AuthorHref = userHref(listing.Author.User)
 			card.AuthorPostCount = listing.Author.PostCount
+			card.AuthorRank = forum.RankTitle(ranks, listing.Author.PostCount)
 			joined := listing.Author.JoinedAt
 			card.AuthorJoined = formatter.Time(&joined)
 			card.AuthorSignatureMD = listing.Author.SignatureMD

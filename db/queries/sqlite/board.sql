@@ -325,7 +325,7 @@ RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signat
           last_active_at, post_count, topic_count, created_at, updated_at;
 
 -- name: GetUserAuthState :one
-SELECT role, is_verified
+SELECT role, is_verified, email
 FROM users
 WHERE id = ?;
 

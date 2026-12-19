@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	authpkg "github.com/deicod/auth"
 	"github.com/deicod/auth/core"
 	"github.com/dlukt/gobb/internal/auth"
 	"github.com/dlukt/gobb/internal/store"
@@ -34,6 +35,19 @@ type AuditAction struct {
 	TargetID   string
 	ForumID    *int64
 	Metadata   map[string]any
+}
+
+func runAdminAuthTx(ctx context.Context, authSvc authpkg.ManagementService, fn func(tx store.Store, bound auth.TxManagement) error) error {
+	if authSvc == nil {
+		return errors.New("admin service requires an auth service")
+	}
+	return auth.InTx(ctx, authSvc, func(nativeTx any, bound auth.TxManagement) error {
+		txStore, err := bindTxStore(nativeTx)
+		if err != nil {
+			return err
+		}
+		return fn(txStore, bound)
+	})
 }
 
 func requireAdminState(ctx context.Context, st store.Store, viewer *auth.Viewer) error {

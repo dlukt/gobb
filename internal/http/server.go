@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -50,23 +51,30 @@ type Config struct {
 	AppSecret []byte
 	// Logger receives server-side diagnostics. Nil uses slog.Default.
 	Logger *slog.Logger
+	// TrustedProxies lists proxy prefixes whose forwarding headers are trusted
+	// for client IP resolution (rate limits, IP bans, logging).
+	TrustedProxies []netip.Prefix
 	// RateLimiter, when set, receives abuse-control checks for sensitive
 	// account actions. Nil allows all requests until M6 installs the default.
 	RateLimiter RateLimiter
 }
 
 type handler struct {
-	base        *url.URL
-	mux         *http.ServeMux
-	store       store.Store
-	forums      *forum.Service
-	adminBoard  *adminpkg.BoardService
-	adminGroups *adminpkg.GroupService
-	auth        *appauth.Adapter
-	ping        func(context.Context) error
-	flash       *flashCodec
-	logger      *slog.Logger
-	rateLimiter RateLimiter
+	base           *url.URL
+	mux            *http.ServeMux
+	store          store.Store
+	forums         *forum.Service
+	adminBoard     *adminpkg.BoardService
+	adminGroups    *adminpkg.GroupService
+	adminUsers     *adminpkg.UserService
+	adminRanks     *adminpkg.RankService
+	adminBans      *adminpkg.BanService
+	auth           *appauth.Adapter
+	ping           func(context.Context) error
+	trustedProxies []netip.Prefix
+	flash          *flashCodec
+	logger         *slog.Logger
+	rateLimiter    RateLimiter
 }
 
 // NewHandler builds the HTTP handler.
@@ -110,6 +118,9 @@ func newHandler(cfg Config) (*handler, error) {
 	var forums *forum.Service
 	var adminBoard *adminpkg.BoardService
 	var adminGroups *adminpkg.GroupService
+	var adminUsers *adminpkg.UserService
+	var adminRanks *adminpkg.RankService
+	var adminBans *adminpkg.BanService
 	if cfg.Store != nil {
 		forums = forum.NewService(cfg.Store)
 		adminBoard = adminpkg.NewBoardService(cfg.Store)
@@ -118,19 +129,26 @@ func newHandler(cfg Config) (*handler, error) {
 			authSvc = cfg.Auth.Management()
 		}
 		adminGroups = adminpkg.NewGroupService(cfg.Store, authSvc)
+		adminUsers = adminpkg.NewUserService(cfg.Store, authSvc)
+		adminRanks = adminpkg.NewRankService(cfg.Store)
+		adminBans = adminpkg.NewBanService(cfg.Store, authSvc)
 	}
 	h := &handler{
-		base:        base,
-		mux:         http.NewServeMux(),
-		store:       cfg.Store,
-		forums:      forums,
-		adminBoard:  adminBoard,
-		adminGroups: adminGroups,
-		auth:        cfg.Auth,
-		ping:        cfg.Ping,
-		flash:       flash,
-		logger:      logger,
-		rateLimiter: cfg.RateLimiter,
+		base:           base,
+		mux:            http.NewServeMux(),
+		store:          cfg.Store,
+		forums:         forums,
+		adminBoard:     adminBoard,
+		adminGroups:    adminGroups,
+		adminUsers:     adminUsers,
+		adminRanks:     adminRanks,
+		adminBans:      adminBans,
+		auth:           cfg.Auth,
+		ping:           cfg.Ping,
+		trustedProxies: append([]netip.Prefix(nil), cfg.TrustedProxies...),
+		flash:          flash,
+		logger:         logger,
+		rateLimiter:    cfg.RateLimiter,
 	}
 	h.registerRoutes()
 	return h, nil
@@ -148,7 +166,7 @@ func ConfigFromEnv(getenv func(string) string) (Config, string, error) {
 	if err != nil {
 		return Config{}, "", err
 	}
-	return Config{BaseURL: full.BaseURL, AppSecret: full.AppSecret}, full.Addr, nil
+	return Config{BaseURL: full.BaseURL, AppSecret: full.AppSecret, TrustedProxies: full.TrustedProxies}, full.Addr, nil
 }
 
 func (h *handler) registerRoutes() {

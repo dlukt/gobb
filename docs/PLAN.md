@@ -44,12 +44,12 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3
 - **Current milestone:** M4 — Moderation and administration
-- **Next task:** 4.4 — User administration, ranks, bans
+- **Next task:** 4.5 — Moderation actions
 - **Blocked:** none
-- **Working tree at last update:** M4 task 4.3 complete: group CRUD/membership,
-  global permissions, per-forum permission matrix, Administrators/auth role
-  sync, and global permission resolution are verified. Ready to start user
-  administration, ranks, and bans.
+- **Working tree at last update:** M4 task 4.4 complete: user search/detail,
+  username/role/session/group actions, rank CRUD and display, and user/email/IP
+  bans with expiry, session revocation, login/session/post blocking, and
+  trusted-proxy IP resolution are verified. Ready to start moderation actions.
 
 ## Acceptance/verification commands (reference)
 
@@ -594,12 +594,32 @@ audit logging.
   > PostgreSQL service/store/HTTP/forum tests, `make fmt`, `make generate`,
   > `make sqlc`, `make css`, `go vet ./...`, `make test`, and `make test-e2e`.
 
-- [ ] **4.4 User administration, ranks, bans**
+- [x] **4.4 User administration, ranks, bans**
   - Admin user search/list/detail, username updates, role updates, session
     revocation, group assignments, bans/unbans (user/email/optional IP) with
     session revocation and login/session/post blocking; ban expiry.
   - Rank CRUD and user rank assignment/display.
   - Verify: tests for ban enforcement, role/group sync, admin user actions.
+  > Note: Added migration `00008` (`ranks`, `bans`, and an internal
+  > `admin_locks` ban gate), dual-dialect queries/store methods, admin services,
+  > routes, and pages for `/admin/users`, `/admin/ranks`, and `/admin/bans`.
+  > User detail supports search, profile/group detail, username updates, auth
+  > role + Administrators sync, session revocation, group add/remove, and
+  > direct user bans; all mutations are audited in the same transaction with
+  > deterministic account locks for concurrent renames. Ranks are seeded once
+  > (admin edits/deletions preserved by a persisted marker), CRUD-managed with
+  > audit entries, and resolved by threshold on topic authors and public
+  > profiles. Bans support user/email/IP identifiers, expiry, revocation,
+  > immediate auth session revocation, audit entries, and login/session/post
+  > blocking; login finalization and ban creation serialize on the ban gate,
+  > and forum write transactions revalidate refreshed email + client IP.
+  > Trusted-proxy client IP resolution handles repeated forwarding headers and
+  > is wired through both the auth adapter and HTTP handlers. Verified with
+  > SQLite and PostgreSQL service/store/HTTP/forum tests (including ban
+  > enforcement, race/deadlock regressions, trusted proxies, and rank display),
+  > `make fmt`, `make generate`, `make sqlc`, `make css`, `go vet ./...`,
+  > `make test`, `make test-e2e`, race-targeted tests, and full PostgreSQL
+  > test runs on local PostgreSQL 18.7 (baseline remains 19+).
 
 - [ ] **4.5 Moderation actions**
   - Pin/unpin, lock/unlock, move, soft-delete/restore topics/posts, split/merge
@@ -1059,3 +1079,24 @@ known, what changed, verification run, next step.
   Verified with `make fmt`, `make generate`, `make sqlc`, `make css`,
   `go vet ./...`, `make test`, `make test-e2e`, and full PostgreSQL-backed
   test runs. Next: M4 task 4.4.
+- **2026-12-19** — M4 task 4.4 complete. Added user administration,
+  rank management/display, and user/email/IP bans: migration `00008` with
+  ranks, bans, and the admin ban gate lock table; dual-dialect queries and
+  store methods for admin user listing/locking, ranks, bans, active-ban checks,
+  and gate locking; `admin.UserService`, `RankService`, and `BanService`;
+  `/admin/users`, `/admin/ranks`, and `/admin/bans` pages/routes with audited
+  transactional mutations; auth-transaction session revocation and role/group
+  synchronization; one-time default rank seeding with admin edits/deletions
+  preserved and DB-backed rank titles in topics/profiles; trusted-proxy client
+  IP resolution (including repeated `X-Forwarded-For` headers) wired into auth
+  middleware, login/write checks, and ban enforcement; login/ban-gate race
+  protection; refreshed auth-state email + client IP ban checks inside forum
+  write transactions; and deterministic account locking for concurrent admin
+  renames. Added SQLite/PostgreSQL store, service, HTTP, forum, seed, and
+  client-IP tests covering admin user actions, role/group sync, ban
+  enforcement/expiry/unban/session revocation, trusted proxies, concurrent
+  rename/ban regressions, and rank CRUD/display. Verified with `make fmt`,
+  `make generate`, `make sqlc`, `make css`, `go vet ./...`, `git diff --check`,
+  `make test`, `make test-e2e`, race-targeted tests, and
+  `TEST_POSTGRES_URL=... go test ./... -count=1` on local PostgreSQL 18.7.
+  Next: M4 task 4.5.

@@ -1,0 +1,109 @@
+package pages
+
+import (
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ AdminBans(data AdminBansData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Bans",
+		Description: "Review and manage user, email, and IP bans.",
+	}) {
+		<div class="space-y-8">
+			<section aria-labelledby="new-ban-heading">
+				<h2 id="new-ban-heading" class="mb-3 text-xl font-semibold tracking-tight">New ban</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						@formError("ban-error", data.Error)
+						<form id="create-ban-form" method="post" action="/admin/bans" class="space-y-4" novalidate>
+							@partials.CSRFInput()
+							@adminInputField("ban-user", "user", "User", data.Values.User, "Username, email, or user ID. Optional if an email or IP is given.", false, data.Errors.User)
+							@adminInputField("ban-email", "email", "Email address", data.Values.Email, "Ban anyone using this email address.", false, data.Errors.Email)
+							@adminInputField("ban-ip", "ip", "IP address", data.Values.IP, "Ban a single IPv4 or IPv6 address.", false, data.Errors.IP)
+							@adminTextAreaField("ban-reason", "reason", "Reason", data.Values.Reason, "Optional reason shown in the ban list.", 2, data.Errors.Reason)
+							@adminDateTimeField("ban-expires", "expires_at", "Expires at (UTC, optional)", data.Values.ExpiresAt, "Leave blank for a permanent ban.", data.Errors.ExpiresAt)
+							if data.Errors.Target != "" {
+								<p id="ban-target-error" class="text-sm text-destructive">{ data.Errors.Target }</p>
+							}
+							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantDestructive}) {
+								Create ban
+							}
+						</form>
+					}
+				}
+			</section>
+			<section aria-labelledby="ban-list-heading">
+				<h2 id="ban-list-heading" class="mb-3 text-xl font-semibold tracking-tight">All bans</h2>
+				if len(data.Bans) == 0 {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "py-2"}) {
+							<p class="py-4 text-sm text-muted-foreground">No bans yet.</p>
+						}
+					}
+				} else {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "p-0"}) {
+							<ul class="divide-y divide-border">
+								for _, ban := range data.Bans {
+									<li class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between">
+										<div class="min-w-0 flex-1 space-y-1">
+											<div class="flex flex-wrap items-center gap-2">
+												<h3 class="text-base font-medium">{ ban.TargetLabel }</h3>
+												@banStatusBadge(ban.Status, ban.IsActive)
+											</div>
+											if ban.Reason != "" {
+												<p class="max-w-2xl text-sm text-muted-foreground">{ ban.Reason }</p>
+											}
+											<p class="text-xs text-muted-foreground">
+												Created { ban.CreatedAt }
+												if ban.CreatedBy != "" {
+													<span>by { ban.CreatedBy }</span>
+												}
+												if ban.ExpiresAt != "" {
+													<span>· Expires { ban.ExpiresAt }</span>
+												}
+											</p>
+											if ban.RevokedAt != "" {
+												<p class="text-xs text-muted-foreground">
+													Revoked { ban.RevokedAt }
+													if ban.RevokedBy != "" {
+														<span>by { ban.RevokedBy }</span>
+													}
+												</p>
+											}
+										</div>
+										if ban.IsActive {
+											<form method="post" action={ templ.SafeURL(ban.RevokeAction) } class="inline">
+												@partials.CSRFInput()
+												@button.Button(button.Props{
+													Type:       button.TypeSubmit,
+													Variant:    button.VariantDestructive,
+													Size:       button.SizeSm,
+													Attributes: templ.Attributes{"aria-label": "Revoke ban for " + ban.TargetLabel},
+												}) {
+													Revoke
+												}
+											</form>
+										}
+									</li>
+								}
+							</ul>
+						}
+					}
+				}
+			</section>
+		</div>
+	}
+}
+
+templ banStatusBadge(status string, active bool) {
+	if active {
+		<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">{ status }</span>
+	} else {
+		<span class="rounded-md border border-border px-1.5 py-0.5 text-xs text-muted-foreground">{ status }</span>
+	}
+}

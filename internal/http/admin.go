@@ -1,6 +1,7 @@
 package http
 
 import (
+	"mime"
 	"net/http"
 	"strings"
 
@@ -11,13 +12,33 @@ import (
 	"github.com/dlukt/gobb/internal/views/pages"
 )
 
+const maxAdminFormBytes = 2 << 20
+
+func (h *handler) parseAdminForm(w http.ResponseWriter, r *http.Request) bool {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/x-www-form-urlencoded" {
+		h.renderStatus(w, r, http.StatusBadRequest, "Invalid request", "The submitted form could not be parsed.")
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxAdminFormBytes)
+	if err := r.ParseForm(); err != nil {
+		h.renderStatus(w, r, http.StatusBadRequest, "Invalid request", "The submitted form could not be parsed.")
+		return false
+	}
+	return true
+}
+
 func (h *handler) registerAdminRoutes() {
 	h.mux.HandleFunc("GET /admin", h.requireAdmin(h.adminDashboard))
 	h.registerAdminCategoryRoutes()
 	h.registerAdminForumRoutes()
 	h.registerAdminGroupRoutes()
+	h.registerAdminUserRoutes()
+	h.registerAdminRankRoutes()
+	h.registerAdminBanRoutes()
 	for _, section := range layouts.AdminSections {
-		if section.Key == "categories" || section.Key == "forums" || section.Key == "groups" {
+		switch section.Key {
+		case "categories", "forums", "groups", "users", "ranks", "bans":
 			continue
 		}
 		h.mux.HandleFunc("GET "+section.Href, h.requireAdmin(h.adminSectionPlaceholder(section)))
@@ -78,6 +99,10 @@ func (h *handler) renderAdminSectionPlaceholder(w http.ResponseWriter, r *http.R
 
 func (h *handler) adminActionPlaceholder(w http.ResponseWriter, r *http.Request) {
 	for _, section := range layouts.AdminSections {
+		switch section.Key {
+		case "categories", "forums", "groups", "users", "ranks", "bans":
+			continue
+		}
 		if r.URL.Path == section.Href || strings.HasPrefix(r.URL.Path, section.Href+"/") {
 			h.renderAdminSectionPlaceholder(w, r, section, http.StatusNotImplemented)
 			return

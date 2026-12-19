@@ -5,19 +5,21 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strings"
 
 	authpkg "github.com/deicod/auth"
 	"github.com/deicod/auth/core"
+	"github.com/dlukt/gobb/internal/clientip"
 	"github.com/dlukt/gobb/internal/config"
 )
 
 // Hooks integrates application policy that arrives in later milestones:
 // ban enforcement (M4) and the verification-required write policy (M3).
 type Hooks struct {
-	// IsBanned reports whether an authenticated user is currently banned. A
-	// banned session is cleared and treated as an anonymous guest.
-	IsBanned func(ctx context.Context, user core.UserPublic) (bool, error)
+	// IsBanned reports whether an authenticated user or client IP is currently
+	// banned. A banned session is cleared and treated as an anonymous guest.
+	IsBanned func(ctx context.Context, user core.UserPublic, clientIP string) (bool, error)
 	// RequireEmailVerification reports whether unverified users are blocked
 	// from write actions.
 	RequireEmailVerification func(ctx context.Context) (bool, error)
@@ -25,21 +27,23 @@ type Hooks struct {
 
 // AdapterConfig configures the request-facing auth adapter.
 type AdapterConfig struct {
-	Service   authpkg.ManagementService
-	BaseURL   string
-	AppSecret []byte
-	Hooks     Hooks
-	Logger    *slog.Logger
+	Service        authpkg.ManagementService
+	BaseURL        string
+	AppSecret      []byte
+	TrustedProxies []netip.Prefix
+	Hooks          Hooks
+	Logger         *slog.Logger
 }
 
 // Adapter owns cookie sessions, CSRF protection, and viewer middleware around
 // the external auth management service.
 type Adapter struct {
-	svc      authpkg.ManagementService
-	sessions *CookieManager
-	csrf     *csrfProtection
-	hooks    Hooks
-	logger   *slog.Logger
+	svc            authpkg.ManagementService
+	sessions       *CookieManager
+	csrf           *csrfProtection
+	trustedProxies []netip.Prefix
+	hooks          Hooks
+	logger         *slog.Logger
 }
 
 // NewAdapter validates configuration and builds the auth request adapter.
@@ -61,11 +65,12 @@ func NewAdapter(cfg AdapterConfig) (*Adapter, error) {
 		logger = slog.Default()
 	}
 	return &Adapter{
-		svc:      cfg.Service,
-		sessions: NewCookieManager(cfg.Service, secure),
-		csrf:     csrf,
-		hooks:    cfg.Hooks,
-		logger:   logger,
+		svc:            cfg.Service,
+		sessions:       NewCookieManager(cfg.Service, secure),
+		csrf:           csrf,
+		trustedProxies: append([]netip.Prefix(nil), cfg.TrustedProxies...),
+		hooks:          cfg.Hooks,
+		logger:         logger,
 	}, nil
 }
 
@@ -128,6 +133,7 @@ func (a *Adapter) Middleware(next http.Handler) http.Handler {
 			}
 		}
 
+		clientIP := clientip.Resolve(r, a.trustedProxies)
 		viewer := &Viewer{}
 		if sessionToken := a.sessions.Token(r); sessionToken != "" {
 			user, session, err := a.sessions.Authenticate(ctx, r)
@@ -135,7 +141,7 @@ func (a *Adapter) Middleware(next http.Handler) http.Handler {
 			case err == nil:
 				banned := false
 				if a.hooks.IsBanned != nil {
-					banned, err = a.hooks.IsBanned(ctx, user)
+					banned, err = a.hooks.IsBanned(ctx, user, clientIP)
 					if err != nil {
 						a.logger.Error("ban check failed", "user_id", string(user.ID))
 						http.Error(w, "internal error", http.StatusInternalServerError)
@@ -159,6 +165,7 @@ func (a *Adapter) Middleware(next http.Handler) http.Handler {
 				viewer = &Viewer{
 					User:                     &user,
 					Session:                  &session,
+					ClientIP:                 clientIP,
 					requireEmailVerification: requireVerification,
 				}
 			case errors.Is(err, core.ErrSessionNotFound), errors.Is(err, core.ErrUserNotFound):

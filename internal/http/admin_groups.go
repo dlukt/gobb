@@ -3,7 +3,6 @@ package http
 import (
 	"errors"
 	"fmt"
-	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -42,20 +41,10 @@ func (h *handler) requireAdminGroupService(w http.ResponseWriter, r *http.Reques
 	return false
 }
 
-const maxAdminGroupFormBytes = 2 << 20
+const maxAdminGroupFormBytes = maxAdminFormBytes
 
 func (h *handler) parseAdminGroupForm(w http.ResponseWriter, r *http.Request) bool {
-	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || mediaType != "application/x-www-form-urlencoded" {
-		h.renderStatus(w, r, http.StatusBadRequest, "Invalid request", "The submitted form could not be parsed.")
-		return false
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxAdminGroupFormBytes)
-	if err := r.ParseForm(); err != nil {
-		h.renderStatus(w, r, http.StatusBadRequest, "Invalid request", "The submitted form could not be parsed.")
-		return false
-	}
-	return true
+	return h.parseAdminForm(w, r)
 }
 
 func (h *handler) renderAdminGroupError(w http.ResponseWriter, r *http.Request, action string, err error) {

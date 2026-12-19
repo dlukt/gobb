@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 	authpkg "github.com/deicod/auth"
 	"github.com/deicod/auth/core"
 	appauth "github.com/dlukt/gobb/internal/auth"
+	"github.com/dlukt/gobb/internal/clientip"
 	"github.com/dlukt/gobb/internal/store"
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/pages"
@@ -82,11 +82,8 @@ func (h *handler) redirectWithFlash(w http.ResponseWriter, r *http.Request, loca
 }
 
 func (h *handler) clientIP(r *http.Request) string {
-	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && host != "" {
-		return host
-	}
-	if r.RemoteAddr != "" {
-		return r.RemoteAddr
+	if ip := clientip.Resolve(r, h.trustedProxies); ip != "" {
+		return ip
 	}
 	return "unknown"
 }
@@ -337,6 +334,19 @@ func (h *handler) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	banned, err := h.loginBanned(r.Context(), email, h.clientIP(r), string(result.User.ID))
+	if err != nil {
+		h.renderAccountInternalError(w, r, "login", err)
+		return
+	}
+	if banned {
+		if logoutErr := svc.Logout(r.Context(), result.Token); logoutErr != nil && !errors.Is(logoutErr, core.ErrSessionNotFound) {
+			h.renderAccountInternalError(w, r, "login_ban_revoke", logoutErr)
+			return
+		}
+		renderError(http.StatusForbidden, "Sign-in is unavailable for this account or network.")
+		return
+	}
 	h.auth.SetSession(w, result)
 	h.ensureAccountDefaults(r.Context(), string(result.User.ID))
 	location := next
@@ -344,6 +354,30 @@ func (h *handler) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		location = "/"
 	}
 	h.redirectWithFlash(w, r, location, "success", fmt.Sprintf("Welcome back, %s.", result.User.Username))
+}
+
+// loginBanned revalidates active bans under the shared ban gate after the auth
+// service creates a session. Ban creation and login finalization serialize on
+// the same gate, so a ban committed before this check revokes/rejects the new
+// session and a ban committed after it revokes the session during creation.
+func (h *handler) loginBanned(ctx context.Context, email, ip, userID string) (bool, error) {
+	if h.store == nil {
+		return false, nil
+	}
+	var banned bool
+	err := h.store.WithTx(ctx, func(tx store.Store) error {
+		if err := tx.LockBanGate(ctx); err != nil {
+			return err
+		}
+		var err error
+		banned, err = tx.HasActiveBan(ctx, store.BanCheck{
+			UserID: userID,
+			Email:  email,
+			IP:     ip,
+		}, time.Now().UTC())
+		return err
+	})
+	return banned, err
 }
 
 func (h *handler) logout(w http.ResponseWriter, r *http.Request) {

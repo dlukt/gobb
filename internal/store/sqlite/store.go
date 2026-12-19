@@ -349,6 +349,7 @@ func (s *Store) GetUserAuthState(ctx context.Context, userID string) (store.User
 	return store.UserAuthState{
 		Role:       row.Role,
 		IsVerified: row.IsVerified != 0,
+		Email:      row.Email,
 	}, nil
 }
 

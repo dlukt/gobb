@@ -3,6 +3,7 @@ package http
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/dlukt/gobb/internal/auth"
 	"github.com/dlukt/gobb/internal/forum"
@@ -97,6 +98,22 @@ func (h *handler) requireWriteAccess(w http.ResponseWriter, r *http.Request) boo
 	if !viewer.CanWrite() {
 		h.renderStatus(w, r, http.StatusForbidden, "Verify your email address", "Verify your email address before you can perform that action.")
 		return false
+	}
+	if h.store != nil {
+		banned, err := h.store.HasActiveBan(r.Context(), store.BanCheck{
+			UserID: string(viewer.User.ID),
+			Email:  viewer.User.Email,
+			IP:     h.clientIP(r),
+		}, time.Now().UTC())
+		if err != nil {
+			h.logger.Error("ban check failed", "method", r.Method, "path", r.URL.Path, "error", err)
+			h.renderStatus(w, r, http.StatusInternalServerError, "Something went wrong", "An unexpected error occurred. Please try again.")
+			return false
+		}
+		if banned {
+			h.renderStatus(w, r, http.StatusForbidden, "Account banned", "Your account or network is banned from posting.")
+			return false
+		}
 	}
 	return true
 }

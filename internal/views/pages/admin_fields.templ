@@ -1,0 +1,61 @@
+package pages
+
+import (
+	"github.com/dlukt/gobb/components/input"
+	"github.com/dlukt/gobb/components/label"
+)
+
+templ adminNumberField(id string, name string, labelText string, value string, hint string, required bool, errorMessage string) {
+	<div class="space-y-1.5">
+		@label.Label(label.Props{For: id}) {
+			{ labelText }
+		}
+		@input.Input(input.Props{
+			ID:         id,
+			Name:       name,
+			Type:       "number",
+			Value:      value,
+			Required:   required,
+			Attributes: adminFieldAttributes(id, hint, errorMessage),
+		})
+		if hint != "" {
+			<p id={ id + "-hint" } class="text-xs text-muted-foreground">{ hint }</p>
+		}
+		if errorMessage != "" {
+			<p id={ id + "-error" } class="text-sm text-destructive">{ errorMessage }</p>
+		}
+	</div>
+}
+
+templ adminDateTimeField(id string, name string, labelText string, value string, hint string, errorMessage string) {
+	<div class="space-y-1.5">
+		@label.Label(label.Props{For: id}) {
+			{ labelText }
+		}
+		<input
+			id={ id }
+			name={ name }
+			type="datetime-local"
+			value={ value }
+			if errorMessage != "" {
+				aria-invalid="true"
+				aria-describedby={ id + "-error" }
+			}
+			class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+		/>
+		if hint != "" {
+			<p id={ id + "-hint" } class="text-xs text-muted-foreground">{ hint }</p>
+		}
+		if errorMessage != "" {
+			<p id={ id + "-error" } class="text-sm text-destructive">{ errorMessage }</p>
+		}
+	</div>
+}
+
+func adminFieldAttributes(id, hint, errorMessage string) templ.Attributes {
+	hintID := ""
+	if hint != "" {
+		hintID = id + "-hint"
+	}
+	return inputAttributes("", inputDescribedBy(hintID, id+"-error", errorMessage != ""), errorMessage != "")
+}

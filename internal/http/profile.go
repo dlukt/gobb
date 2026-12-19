@@ -16,7 +16,6 @@ import (
 	"github.com/dlukt/gobb/internal/auth"
 	"github.com/dlukt/gobb/internal/forum"
 	"github.com/dlukt/gobb/internal/markdown"
-	"github.com/dlukt/gobb/internal/seed"
 	"github.com/dlukt/gobb/internal/store"
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/pages"
@@ -127,9 +126,14 @@ func (h *handler) publicProfile(w http.ResponseWriter, r *http.Request) {
 		h.renderBoardError(w, r, err)
 		return
 	}
+	ranks, err := h.store.ListRanks(r.Context())
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
 	data := pages.PublicProfileData{
 		Username:      result.Profile.Username,
-		RankTitle:     rankTitle(result.Profile.PostCount),
+		RankTitle:     forum.RankTitle(ranks, result.Profile.PostCount),
 		JoinedAt:      formatter.TimeValue(result.Profile.JoinedAt),
 		Bio:           result.Profile.Bio,
 		Location:      result.Profile.Location,
@@ -172,16 +176,6 @@ func (h *handler) publicProfile(w http.ResponseWriter, r *http.Request) {
 		data.Breadcrumbs = breadcrumbs
 		return pages.PublicProfile(data)
 	})
-}
-
-func rankTitle(postCount int64) string {
-	title := ""
-	for _, rank := range seed.DefaultRanks {
-		if postCount >= int64(rank.MinPosts) {
-			title = rank.Title
-		}
-	}
-	return title
 }
 
 type profileSettingsValues struct {

@@ -1,0 +1,302 @@
+package pages
+
+import (
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ AdminUsers(data AdminUsersData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Users",
+		Description: "Search users and manage roles, usernames, sessions, groups, and bans.",
+	}) {
+		<div class="space-y-6">
+			<section aria-labelledby="user-search-heading">
+				<h2 id="user-search-heading" class="mb-3 text-xl font-semibold tracking-tight">Search users</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-3"}) {
+						<form id="user-search-form" method="get" action="/admin/users" class="flex flex-wrap items-end gap-2">
+							<div class="min-w-0 flex-1 space-y-1.5">
+								<label for="user-search" class="text-sm font-medium">Username or email</label>
+								<input
+									id="user-search"
+									name="q"
+									type="search"
+									value={ data.Query }
+									placeholder="Search users"
+									class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+								/>
+							</div>
+							@button.Button(button.Props{Type: button.TypeSubmit}) {
+								Search
+							}
+							if data.Query != "" {
+								@button.Button(button.Props{Href: "/admin/users", Variant: button.VariantOutline}) {
+									Clear
+								}
+							}
+						</form>
+					}
+				}
+			</section>
+			<section aria-labelledby="user-list-heading">
+				<h2 id="user-list-heading" class="mb-3 text-xl font-semibold tracking-tight">
+					if data.Query != "" {
+						<span>Search results for “{ data.Query }”</span>
+					} else {
+						<span>All users</span>
+					}
+				</h2>
+				if len(data.Users) >= 200 {
+					<p class="mb-2 text-xs text-muted-foreground">Showing the first 200 users. Refine your search to find more.</p>
+				}
+				if len(data.Users) == 0 {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "py-2"}) {
+							<p class="py-4 text-sm text-muted-foreground">No users found.</p>
+						}
+					}
+				} else {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "p-0"}) {
+							<div class="overflow-x-auto">
+								<table class="w-full text-left text-sm">
+									<caption class="sr-only">Users</caption>
+									<thead class="border-b border-border bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
+										<tr>
+											<th scope="col" class="px-4 py-2.5 font-medium">User</th>
+											<th scope="col" class="px-4 py-2.5 font-medium">Role</th>
+											<th scope="col" class="px-4 py-2.5 font-medium">Status</th>
+											<th scope="col" class="px-4 py-2.5 font-medium">Joined</th>
+											<th scope="col" class="px-4 py-2.5 font-medium">Last login</th>
+											<th scope="col" class="px-4 py-2.5 font-medium"><span class="sr-only">Actions</span></th>
+										</tr>
+									</thead>
+									<tbody class="divide-y divide-border">
+										for _, user := range data.Users {
+											<tr>
+												<th scope="row" class="px-4 py-3 font-normal">
+													<a href={ templ.SafeURL(user.DetailHref) } class="font-medium hover:underline">{ user.Username }</a>
+													<div class="text-xs text-muted-foreground">{ user.Email }</div>
+												</th>
+												<td class="px-4 py-3">
+													if user.IsAdmin {
+														<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">Administrator</span>
+													} else {
+														<span class="rounded-md border border-border px-1.5 py-0.5 text-xs text-muted-foreground">User</span>
+													}
+												</td>
+												<td class="px-4 py-3">
+													if user.IsVerified {
+														<span>Verified</span>
+													} else {
+														<span class="text-muted-foreground">Unverified</span>
+													}
+												</td>
+												<td class="px-4 py-3 text-muted-foreground">{ user.CreatedAt }</td>
+												<td class="px-4 py-3 text-muted-foreground">{ user.LastLoginAt }</td>
+												<td class="px-4 py-3 text-right">
+													@button.Button(button.Props{Href: user.DetailHref, Variant: button.VariantOutline, Size: button.SizeXs}) {
+														Manage
+													}
+												</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						}
+					}
+				}
+			</section>
+		</div>
+	}
+}
+
+templ AdminUserDetail(data AdminUserDetailData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "User: " + data.Username,
+		Description: "Manage account details, roles, sessions, groups, and bans.",
+	}) {
+		<div class="space-y-8">
+			<section aria-labelledby="user-overview-heading">
+				<h2 id="user-overview-heading" class="mb-3 text-xl font-semibold tracking-tight">Account overview</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						<dl class="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
+							<dt class="text-muted-foreground">Username</dt>
+							<dd class="font-medium">{ data.Username }</dd>
+							<dt class="text-muted-foreground">Email</dt>
+							<dd class="break-all">{ data.Email }</dd>
+							<dt class="text-muted-foreground">Role</dt>
+							<dd>
+								if data.IsAdmin {
+									<span>Administrator</span>
+								} else {
+									<span>User</span>
+								}
+							</dd>
+							<dt class="text-muted-foreground">Verification</dt>
+							<dd>
+								if data.IsVerified {
+									<span>Verified</span>
+									if data.VerifiedAt != "" {
+										<span class="text-muted-foreground">· { data.VerifiedAt }</span>
+									}
+								} else {
+									<span class="text-muted-foreground">Unverified</span>
+								}
+							</dd>
+							<dt class="text-muted-foreground">Joined</dt>
+							<dd>{ data.CreatedAt }</dd>
+							<dt class="text-muted-foreground">Last login</dt>
+							<dd>
+								if data.LastLoginAt != "" {
+									{ data.LastLoginAt }
+								} else {
+									<span class="text-muted-foreground">Never</span>
+								}
+							</dd>
+							<dt class="text-muted-foreground">Posts</dt>
+							<dd class="tabular-nums">{ int64String(data.PostCount) }</dd>
+							<dt class="text-muted-foreground">Topics</dt>
+							<dd class="tabular-nums">{ int64String(data.TopicCount) }</dd>
+							if data.Location != "" {
+								<dt class="text-muted-foreground">Location</dt>
+								<dd class="break-words">{ data.Location }</dd>
+							}
+							if data.Website != "" {
+								<dt class="text-muted-foreground">Website</dt>
+								<dd class="break-all">{ data.Website }</dd>
+							}
+						</dl>
+						if data.Bio != "" {
+							<div class="border-t border-border pt-4">
+								<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Bio</p>
+								<p class="mt-1 whitespace-pre-line break-words text-sm">{ data.Bio }</p>
+							</div>
+						}
+						<div class="flex flex-wrap gap-2">
+							@button.Button(button.Props{Href: data.PublicProfileHref, Variant: button.VariantOutline, Size: button.SizeSm}) {
+								View public profile
+							}
+							@button.Button(button.Props{Href: "/admin/users", Variant: button.VariantOutline, Size: button.SizeSm}) {
+								Back to users
+							}
+						</div>
+					}
+				}
+			</section>
+			<section aria-labelledby="username-heading">
+				<h2 id="username-heading" class="mb-3 text-xl font-semibold tracking-tight">Username</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						<form id="update-username-form" method="post" action={ templ.SafeURL("/admin/users/" + data.UserID + "/username") } class="space-y-4" novalidate>
+							@partials.CSRFInput()
+							@adminInputField("user-username", "username", "Username", data.UsernameValue, "3–30 letters, numbers, underscores, or hyphens.", true, data.UsernameError)
+							@button.Button(button.Props{Type: button.TypeSubmit}) {
+								Save username
+							}
+						</form>
+					}
+				}
+			</section>
+			<section aria-labelledby="role-heading">
+				<h2 id="role-heading" class="mb-3 text-xl font-semibold tracking-tight">Role</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						<p class="text-xs text-muted-foreground">Administrator role changes also synchronize membership in the Administrators group.</p>
+						<form id="update-role-form" method="post" action={ templ.SafeURL("/admin/users/" + data.UserID + "/role") } class="space-y-4">
+							@partials.CSRFInput()
+							@adminSelectField("user-role", "role", "Role", data.RoleValue, data.RoleOptions, "", data.RoleError)
+							@button.Button(button.Props{Type: button.TypeSubmit}) {
+								Save role
+							}
+						</form>
+					}
+				}
+			</section>
+			<section aria-labelledby="sessions-heading">
+				<h2 id="sessions-heading" class="mb-3 text-xl font-semibold tracking-tight">Sessions</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "flex flex-wrap items-center justify-between gap-3"}) {
+						<p class="text-sm text-muted-foreground">Revoke all active sessions for this user. They will need to sign in again.</p>
+						<form id="revoke-sessions-form" method="post" action={ templ.SafeURL("/admin/users/" + data.UserID + "/sessions/revoke") }>
+							@partials.CSRFInput()
+							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantDestructive}) {
+								Revoke sessions
+							}
+						</form>
+					}
+				}
+			</section>
+			<section aria-labelledby="user-groups-heading">
+				<h2 id="user-groups-heading" class="mb-3 text-xl font-semibold tracking-tight">Groups</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						if len(data.Groups) == 0 {
+							<p class="text-sm text-muted-foreground">No groups assigned.</p>
+						} else {
+							<ul class="divide-y divide-border rounded-lg border border-border">
+								for _, group := range data.Groups {
+									<li class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+										<div class="min-w-0">
+											<a href={ templ.SafeURL(group.EditHref) } class="font-medium hover:underline">{ group.Name }</a>
+											<p class="text-xs text-muted-foreground">/{ group.Slug }</p>
+										</div>
+										<form method="post" action={ templ.SafeURL(group.RemoveAction) } class="inline">
+											@partials.CSRFInput()
+											@button.Button(button.Props{
+												Type:       button.TypeSubmit,
+												Variant:    button.VariantDestructive,
+												Size:       button.SizeXs,
+												Attributes: templ.Attributes{"aria-label": "Remove " + data.Username + " from " + group.Name},
+											}) {
+												Remove
+											}
+										</form>
+									</li>
+								}
+							</ul>
+						}
+						if len(data.AvailableGroups) > 0 {
+							<form id="add-group-form" method="post" action={ templ.SafeURL("/admin/users/" + data.UserID + "/groups") } class="flex flex-wrap items-end gap-2">
+								@partials.CSRFInput()
+								<div class="min-w-0 flex-1">
+									@adminSelectField("user-add-group", "group_id", "Add to group", "", data.AvailableGroups, "Choose a group", data.GroupError)
+								</div>
+								@button.Button(button.Props{Type: button.TypeSubmit}) {
+									Add to group
+								}
+							</form>
+						} else {
+							@formError("add-group-error", data.GroupError)
+							<p class="text-sm text-muted-foreground">This user is already a member of every group.</p>
+						}
+					}
+				}
+			</section>
+			<section aria-labelledby="ban-user-heading">
+				<h2 id="ban-user-heading" class="mb-3 text-xl font-semibold tracking-tight">Ban user</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						<p class="text-sm text-muted-foreground">Banning this account revokes their active sessions immediately and blocks login and posting.</p>
+						@formError("ban-user-error", data.BanError)
+						<form id="ban-user-form" method="post" action={ templ.SafeURL("/admin/users/" + data.UserID + "/ban") } class="space-y-4" novalidate>
+							@partials.CSRFInput()
+							@adminTextAreaField("ban-user-reason", "reason", "Reason", data.BanReason, "Optional reason shown in the ban list.", 2, "")
+							@adminDateTimeField("ban-user-expires", "expires_at", "Expires at (UTC, optional)", data.BanExpires, "Leave blank for a permanent ban.", "")
+							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantDestructive}) {
+								Ban user
+							}
+						</form>
+					}
+				}
+			</section>
+		</div>
+	}
+}

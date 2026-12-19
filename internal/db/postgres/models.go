@@ -11,6 +11,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdminLock struct {
+	Name string
+}
+
 type AuditLog struct {
 	ID          int64
 	ActorUserID uuid.UUID
@@ -20,6 +24,19 @@ type AuditLog struct {
 	ForumID     pgtype.Int8
 	Metadata    []byte
 	CreatedAt   time.Time
+}
+
+type Ban struct {
+	ID        int64
+	UserID    pgtype.UUID
+	Email     pgtype.Text
+	Ip        pgtype.Text
+	Reason    string
+	ExpiresAt pgtype.Timestamptz
+	CreatedBy uuid.UUID
+	RevokedAt pgtype.Timestamptz
+	RevokedBy pgtype.UUID
+	CreatedAt time.Time
 }
 
 type Category struct {
@@ -105,6 +122,14 @@ type PostRevision struct {
 	Title        pgtype.Text
 	EditReason   string
 	CreatedAt    time.Time
+}
+
+type Rank struct {
+	ID        int64
+	Title     string
+	MinPosts  int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type SiteSetting struct {

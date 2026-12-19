@@ -798,7 +798,7 @@ func (q *Queries) GetTopicBySlug(ctx context.Context, arg GetTopicBySlugParams) 
 }
 
 const getUserAuthState = `-- name: GetUserAuthState :one
-SELECT role, is_verified
+SELECT role, is_verified, email
 FROM users
 WHERE id = ?
 `
@@ -806,12 +806,13 @@ WHERE id = ?
 type GetUserAuthStateRow struct {
 	Role       string
 	IsVerified int64
+	Email      string
 }
 
 func (q *Queries) GetUserAuthState(ctx context.Context, id string) (GetUserAuthStateRow, error) {
 	row := q.db.QueryRowContext(ctx, getUserAuthState, id)
 	var i GetUserAuthStateRow
-	err := row.Scan(&i.Role, &i.IsVerified)
+	err := row.Scan(&i.Role, &i.IsVerified, &i.Email)
 	return i, err
 }
 

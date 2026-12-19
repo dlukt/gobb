@@ -49,7 +49,9 @@ templ Topic(data TopicData) {
 												} else {
 													<span class="font-medium">{ post.AuthorName }</span>
 												}
-												<p class="text-xs text-muted-foreground">{ rankPlaceholder(post.AuthorPostCount) }</p>
+												if post.AuthorRank != "" {
+													<p class="text-xs text-muted-foreground">{ post.AuthorRank }</p>
+												}
 											} else {
 												<span class="font-medium">Unknown author</span>
 											}

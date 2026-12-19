@@ -801,7 +801,7 @@ func (q *Queries) GetTopicBySlug(ctx context.Context, arg GetTopicBySlugParams) 
 }
 
 const getUserAuthState = `-- name: GetUserAuthState :one
-SELECT role, is_verified
+SELECT role, is_verified, email
 FROM users
 WHERE id = $1
 FOR SHARE
@@ -810,12 +810,13 @@ FOR SHARE
 type GetUserAuthStateRow struct {
 	Role       string
 	IsVerified bool
+	Email      string
 }
 
 func (q *Queries) GetUserAuthState(ctx context.Context, id uuid.UUID) (GetUserAuthStateRow, error) {
 	row := q.db.QueryRow(ctx, getUserAuthState, id)
 	var i GetUserAuthStateRow
-	err := row.Scan(&i.Role, &i.IsVerified)
+	err := row.Scan(&i.Role, &i.IsVerified, &i.Email)
 	return i, err
 }
 

@@ -5,9 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/dlukt/gobb/internal/store"
 )
+
+// ranksSeededSettingKey records completion of the one-time default rank seed.
+const ranksSeededSettingKey = "_seed.ranks_initialized"
 
 // SystemGroup describes a built-in group and its default global permissions.
 type SystemGroup struct {
@@ -107,9 +111,9 @@ type Rank struct {
 	MinPosts int
 }
 
-// DefaultRanks are the default titles and post-count thresholds, ordered from
-// lowest to highest. Administrators may edit them once ranks are implemented.
-// Consumed when rank seeding/CRUD is implemented in M4.
+// DefaultRanks are the seeded rank titles and post-count thresholds, ordered
+// from lowest to highest. Administrators can edit or delete them after the
+// one-time rank seed runs.
 var DefaultRanks = []Rank{
 	{Title: "New Member", MinPosts: 0},
 	{Title: "Junior Member", MinPosts: 25},
@@ -127,8 +131,9 @@ var DefaultForumPermissions = map[string][]string{
 	"registered": {"view", "post_topic", "reply", "attach"},
 }
 
-// Apply creates missing system groups, global permissions, and default site
-// settings in one transaction. Existing rows and settings are left unchanged.
+// Apply creates missing system groups, global permissions, default site
+// settings, and the initial rank set in one transaction. Existing rows and
+// settings are left unchanged.
 func Apply(ctx context.Context, st store.Store) error {
 	return st.WithTx(ctx, func(tx store.Store) error {
 		for _, systemGroup := range SystemGroups {
@@ -170,6 +175,36 @@ func Apply(ctx context.Context, st store.Store) error {
 			if err := tx.SetSetting(ctx, setting.Key, setting.Value); err != nil {
 				return fmt.Errorf("seed setting %q: %w", setting.Key, err)
 			}
+		}
+
+		// Seed default ranks once. A persisted marker preserves administrator
+		// edits and intentional rank deletions across restarts.
+		_, markerErr := tx.GetSetting(ctx, ranksSeededSettingKey)
+		switch {
+		case markerErr == nil:
+		case errors.Is(markerErr, store.ErrNotFound):
+			existing, err := tx.ListRanks(ctx)
+			if err != nil {
+				return fmt.Errorf("list ranks before seeding: %w", err)
+			}
+			if len(existing) == 0 {
+				now := time.Now().UTC()
+				for _, rank := range DefaultRanks {
+					if _, err := tx.CreateRank(ctx, store.Rank{
+						Title:     rank.Title,
+						MinPosts:  int64(rank.MinPosts),
+						CreatedAt: now,
+						UpdatedAt: now,
+					}); err != nil {
+						return fmt.Errorf("seed rank %q: %w", rank.Title, err)
+					}
+				}
+			}
+			if err := tx.SetSetting(ctx, ranksSeededSettingKey, "true"); err != nil {
+				return fmt.Errorf("record rank seed marker: %w", err)
+			}
+		default:
+			return fmt.Errorf("read rank seed marker: %w", markerErr)
 		}
 		return nil
 	})

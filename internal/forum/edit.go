@@ -79,6 +79,17 @@ func revalidateViewer(ctx context.Context, st store.Store, viewer *auth.Viewer) 
 	if err != nil {
 		return nil, err
 	}
+	banned, err := st.HasActiveBan(ctx, store.BanCheck{
+		UserID: string(viewer.User.ID),
+		Email:  state.Email,
+		IP:     viewer.ClientIP,
+	}, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if banned {
+		return nil, ErrForbidden
+	}
 	requiresVerification := true
 	raw, err := st.GetSetting(ctx, "verification.require_email")
 	switch {
@@ -98,6 +109,7 @@ func revalidateViewer(ctx context.Context, st store.Store, viewer *auth.Viewer) 
 	copiedUser := *viewer.User
 	copiedUser.Role = core.Role(state.Role)
 	copiedUser.IsVerified = state.IsVerified
+	copiedUser.Email = state.Email
 	copied := *viewer
 	copied.User = &copiedUser
 	return &copied, nil

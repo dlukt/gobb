@@ -5,7 +5,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/dlukt/gobb/internal/seed"
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/partials"
 )
@@ -39,6 +38,7 @@ type PostCard struct {
 	EditedAt            string
 	AuthorName          string
 	AuthorHref          string
+	AuthorRank          string
 	AuthorPostCount     int64
 	AuthorJoined        string
 	AuthorSignatureMD   string
@@ -71,18 +71,6 @@ func authorInitials(name string) string {
 		return "?"
 	}
 	return string(initials)
-}
-
-// rankPlaceholder derives a display title from the documented default rank
-// thresholds until administrator-managed ranks are implemented.
-func rankPlaceholder(postCount int64) string {
-	title := ""
-	for _, rank := range seed.DefaultRanks {
-		if postCount >= int64(rank.MinPosts) {
-			title = rank.Title
-		}
-	}
-	return title
 }
 
 func postNumberLabel(number int64) string {

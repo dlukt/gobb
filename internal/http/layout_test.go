@@ -476,11 +476,18 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	if rec := get(t, adminHandler, "/admin"); rec.Code != http.StatusOK {
 		t.Errorf("admin GET /admin status = %d, want 200", rec.Code)
 	}
-	for _, path := range []string{"/admin/users", "/admin/settings"} {
+	for _, path := range []string{"/admin/ranks", "/admin/bans", "/admin/settings"} {
 		rec := get(t, adminHandler, path)
-		if rec.Code != http.StatusNotImplemented {
-			t.Errorf("admin GET %s status = %d, want 501", path, rec.Code)
+		want := http.StatusNotImplemented
+		if path != "/admin/settings" {
+			want = http.StatusInternalServerError
 		}
+		if rec.Code != want {
+			t.Errorf("admin GET %s status = %d, want %d", path, rec.Code, want)
+		}
+	}
+	if rec := get(t, adminHandler, "/admin/users"); rec.Code != http.StatusInternalServerError {
+		t.Errorf("admin GET /admin/users without store status = %d, want 500", rec.Code)
 	}
 
 	verifiedHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

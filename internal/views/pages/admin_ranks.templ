@@ -1,0 +1,104 @@
+package pages
+
+import (
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ adminRankFormFields(idPrefix string, values AdminRankValues, errors AdminRankErrors) {
+	@adminInputField(idPrefix+"-title", "title", "Title", values.Title, "Displayed on member profiles and posts.", true, errors.Title)
+	@adminNumberField(idPrefix+"-min-posts", "min_posts", "Minimum posts", values.MinPosts, "Users with at least this many posts qualify for the rank.", true, errors.MinPosts)
+}
+
+templ AdminRanks(data AdminRanksData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Ranks",
+		Description: "Configure rank titles and post-count thresholds.",
+	}) {
+		<div class="space-y-8">
+			<section aria-labelledby="new-rank-heading">
+				<h2 id="new-rank-heading" class="mb-3 text-xl font-semibold tracking-tight">New rank</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						<form id="create-rank-form" method="post" action="/admin/ranks" class="space-y-4" novalidate>
+							@partials.CSRFInput()
+							@adminRankFormFields("rank-create", data.CreateValues, data.CreateErrors)
+							@button.Button(button.Props{Type: button.TypeSubmit}) {
+								Create rank
+							}
+						</form>
+					}
+				}
+			</section>
+			<section aria-labelledby="rank-list-heading">
+				<h2 id="rank-list-heading" class="mb-3 text-xl font-semibold tracking-tight">All ranks</h2>
+				if len(data.Ranks) == 0 {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "py-2"}) {
+							<p class="py-4 text-sm text-muted-foreground">No ranks yet. Members will not display a rank title.</p>
+						}
+					}
+				} else {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "p-0"}) {
+							<ul class="divide-y divide-border">
+								for _, rank := range data.Ranks {
+									<li class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+										<div class="min-w-0 flex-1">
+											<h3 class="text-base font-medium">{ rank.Title }</h3>
+											<p class="mt-0.5 text-xs text-muted-foreground">Minimum { countLabel(rank.MinPosts, "post") }</p>
+										</div>
+										<div class="flex flex-wrap items-center gap-2">
+											@button.Button(button.Props{Href: rank.EditHref, Variant: button.VariantOutline, Size: button.SizeSm}) {
+												Edit
+											}
+											<form method="post" action={ templ.SafeURL(rank.DeleteAction) } class="inline">
+												@partials.CSRFInput()
+												@button.Button(button.Props{
+													Type:       button.TypeSubmit,
+													Variant:    button.VariantDestructive,
+													Size:       button.SizeXs,
+													Attributes: templ.Attributes{"aria-label": "Delete " + rank.Title},
+												}) {
+													Delete
+												}
+											</form>
+										</div>
+									</li>
+								}
+							</ul>
+						}
+					}
+				}
+			</section>
+		</div>
+	}
+}
+
+templ AdminRankEdit(data AdminRankEditData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Edit rank",
+		Description: "Update the rank title and minimum post threshold.",
+	}) {
+		@card.Card() {
+			@card.Content(card.ContentProps{Class: "space-y-4"}) {
+				<form id="edit-rank-form" method="post" action={ templ.SafeURL(data.Action) } class="space-y-4" novalidate>
+					@partials.CSRFInput()
+					@adminRankFormFields("rank-edit", data.Values, data.Errors)
+					<div class="flex flex-wrap items-center gap-2">
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Save rank
+						}
+						@button.Button(button.Props{Href: data.CancelHref, Variant: button.VariantOutline}) {
+							Cancel
+						}
+					</div>
+				</form>
+			}
+		}
+	}
+}

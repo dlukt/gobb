@@ -9,6 +9,10 @@ import (
 	"time"
 )
 
+type AdminLock struct {
+	Name string
+}
+
 type AuditLog struct {
 	ID          int64
 	ActorUserID string
@@ -18,6 +22,19 @@ type AuditLog struct {
 	ForumID     sql.NullInt64
 	Metadata    string
 	CreatedAt   time.Time
+}
+
+type Ban struct {
+	ID        int64
+	UserID    sql.NullString
+	Email     sql.NullString
+	Ip        sql.NullString
+	Reason    string
+	ExpiresAt sql.NullTime
+	CreatedBy string
+	RevokedAt sql.NullTime
+	RevokedBy sql.NullString
+	CreatedAt time.Time
 }
 
 type Category struct {
@@ -103,6 +120,14 @@ type PostRevision struct {
 	Title        sql.NullString
 	EditReason   string
 	CreatedAt    time.Time
+}
+
+type Rank struct {
+	ID        int64
+	Title     string
+	MinPosts  int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type SiteSetting struct {

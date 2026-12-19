@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/deicod/auth/core"
 	"github.com/dlukt/gobb/internal/auth"
 	"github.com/dlukt/gobb/internal/config"
 	"github.com/dlukt/gobb/internal/database"
@@ -88,11 +89,12 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 	}
 
 	authAdapter, err := auth.NewAdapter(auth.AdapterConfig{
-		Service:   authSvc,
-		BaseURL:   cfg.BaseURL,
-		AppSecret: cfg.AppSecret,
+		Service:        authSvc,
+		BaseURL:        cfg.BaseURL,
+		AppSecret:      cfg.AppSecret,
+		TrustedProxies: cfg.TrustedProxies,
 		Hooks: auth.Hooks{
-			// Ban storage/hooks arrive with the bans table in M4.
+			IsBanned:                 banCheckHook(st),
 			RequireEmailVerification: requireEmailVerificationHook(st),
 		},
 		Logger: logger,
@@ -101,12 +103,13 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 		return err
 	}
 	handler, err := apphttp.NewHandler(apphttp.Config{
-		BaseURL:   cfg.BaseURL,
-		Auth:      authAdapter,
-		Store:     st,
-		Ping:      db.Ping,
-		AppSecret: cfg.AppSecret,
-		Logger:    logger,
+		BaseURL:        cfg.BaseURL,
+		Auth:           authAdapter,
+		Store:          st,
+		Ping:           db.Ping,
+		AppSecret:      cfg.AppSecret,
+		TrustedProxies: cfg.TrustedProxies,
+		Logger:         logger,
 	})
 	if err != nil {
 		return err
@@ -177,6 +180,16 @@ func newLogger(level string, w io.Writer) *slog.Logger {
 		slogLevel = slog.LevelInfo
 	}
 	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: slogLevel}))
+}
+
+func banCheckHook(st store.Store) func(context.Context, core.UserPublic, string) (bool, error) {
+	return func(ctx context.Context, user core.UserPublic, ip string) (bool, error) {
+		return st.HasActiveBan(ctx, store.BanCheck{
+			UserID: string(user.ID),
+			Email:  user.Email,
+			IP:     ip,
+		}, time.Now().UTC())
+	}
 }
 
 func requireEmailVerificationHook(st store.Store) func(context.Context) (bool, error) {

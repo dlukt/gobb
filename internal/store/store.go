@@ -13,6 +13,49 @@ var ErrNotFound = errors.New("not found")
 // ErrInvalidPagination is returned when a limit or offset is negative.
 var ErrInvalidPagination = errors.New("invalid pagination")
 
+// Rank is a post-count based member rank.
+type Rank struct {
+	ID        int64
+	Title     string
+	MinPosts  int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// AdminUser is the account view used by user administration.
+type AdminUser struct {
+	ID          string
+	Username    string
+	Email       string
+	Role        string
+	IsVerified  bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	VerifiedAt  *time.Time
+	LastLoginAt *time.Time
+}
+
+// Ban is a user, email, or IP ban record.
+type Ban struct {
+	ID        int64
+	UserID    *string
+	Email     *string
+	IP        *string
+	Reason    string
+	ExpiresAt *time.Time
+	CreatedBy string
+	RevokedAt *time.Time
+	RevokedBy *string
+	CreatedAt time.Time
+}
+
+// BanCheck identifies the user, email, and IP to check for an active ban.
+type BanCheck struct {
+	UserID string
+	Email  string
+	IP     string
+}
+
 // Group is a forum permission group.
 type Group struct {
 	ID          int64
@@ -61,6 +104,7 @@ type AuditEntry struct {
 type UserAuthState struct {
 	Role       string
 	IsVerified bool
+	Email      string
 }
 
 // UserSummary holds the public author details shown alongside posts.
@@ -304,6 +348,25 @@ type Store interface {
 	// LookupUserSummaries returns public author details keyed by auth user ID
 	// for the requested IDs. Unknown or malformed IDs are omitted.
 	LookupUserSummaries(ctx context.Context, userIDs []string) (map[string]UserSummary, error)
+
+	ListRanks(ctx context.Context) ([]Rank, error)
+	GetRankByID(ctx context.Context, id int64) (Rank, error)
+	LockRankByID(ctx context.Context, id int64) (Rank, error)
+	CreateRank(ctx context.Context, rank Rank) (Rank, error)
+	UpdateRank(ctx context.Context, rank Rank) (Rank, error)
+	DeleteRank(ctx context.Context, id int64) error
+
+	ListAdminUsers(ctx context.Context, search string) ([]AdminUser, error)
+	GetAdminUserByID(ctx context.Context, userID string) (AdminUser, error)
+	LockAdminUserByID(ctx context.Context, userID string) (AdminUser, error)
+
+	CreateBan(ctx context.Context, ban Ban) (Ban, error)
+	GetBanByID(ctx context.Context, id int64) (Ban, error)
+	ListBans(ctx context.Context) ([]Ban, error)
+	RevokeBan(ctx context.Context, id int64, revokedBy string, at time.Time) (Ban, error)
+	LockBanGate(ctx context.Context) error
+	HasActiveBan(ctx context.Context, check BanCheck, now time.Time) (bool, error)
+	HasActiveBanForLogin(ctx context.Context, email, ip string, now time.Time) (bool, error)
 
 	InsertAudit(ctx context.Context, entry AuditEntry) (AuditEntry, error)
 
