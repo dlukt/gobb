@@ -45,8 +45,55 @@ type PostPermalink struct {
 }
 
 // GetTopicPage returns one page of posts in a visible topic, ordered
-// chronologically by post number.
+// chronologically by post number. If the topic moves or changes visibility
+// while the page is being assembled, the read is retried against the current
+// placement so content cannot leak from a newly restricted forum.
 func (s *Service) GetTopicPage(ctx context.Context, viewer *auth.Viewer, topicID, page, perPage int64) (TopicViewPage, error) {
+	for attempt := 0; attempt < 5; attempt++ {
+		result, err := s.getTopicPageOnce(ctx, viewer, topicID, page, perPage)
+		if err != nil {
+			return TopicViewPage{}, err
+		}
+		if !postsMatchForum(result.Posts, result.Forum.ID) {
+			continue
+		}
+		current, err := s.GetTopic(ctx, viewer, result.Topic.ID)
+		if err != nil {
+			return TopicViewPage{}, err
+		}
+		if sameReadPlacement(result.Topic, current) {
+			return result, nil
+		}
+	}
+	return TopicViewPage{}, store.ErrNotFound
+}
+
+func postsMatchForum(posts []PostListing, forumID int64) bool {
+	for _, listing := range posts {
+		if listing.Post.ForumID != forumID {
+			return false
+		}
+	}
+	return true
+}
+
+func sameReadPlacement(initial, current store.Topic) bool {
+	if initial.ForumID != current.ForumID || initial.Slug != current.Slug ||
+		(initial.DeletedAt == nil) != (current.DeletedAt == nil) ||
+		(initial.MergedIntoTopicID == nil) != (current.MergedIntoTopicID == nil) {
+		return false
+	}
+	return sameInt64Pointer(initial.MovedFromForumID, current.MovedFromForumID)
+}
+
+func sameInt64Pointer(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+func (s *Service) getTopicPageOnce(ctx context.Context, viewer *auth.Viewer, topicID, page, perPage int64) (TopicViewPage, error) {
 	topic, err := s.GetTopic(ctx, viewer, topicID)
 	if err != nil {
 		return TopicViewPage{}, err
@@ -82,7 +129,17 @@ func (s *Service) GetTopicPage(ctx context.Context, viewer *auth.Viewer, topicID
 	if perPage <= 0 {
 		return TopicViewPage{}, store.ErrInvalidPagination
 	}
-	total, err := s.store.CountPostsByTopic(ctx, topic.ID)
+	permissions, err := s.permissionsForForumID(ctx, viewer, topic.ForumID)
+	if err != nil {
+		return TopicViewPage{}, err
+	}
+	canModerate := permissions.Has(PermissionModerate)
+	var total int64
+	if canModerate {
+		total, err = s.store.CountPostsByTopicForModeration(ctx, topic.ID)
+	} else {
+		total, err = s.store.CountPostsByTopic(ctx, topic.ID)
+	}
 	if err != nil {
 		return TopicViewPage{}, err
 	}
@@ -94,7 +151,12 @@ func (s *Service) GetTopicPage(ctx context.Context, viewer *auth.Viewer, topicID
 		return TopicViewPage{}, ErrPageOutOfRange
 	}
 	offset := (page - 1) * perPage
-	posts, err := s.store.ListPostsByTopic(ctx, topic.ID, perPage, offset)
+	var posts []store.Post
+	if canModerate {
+		posts, err = s.store.ListPostsByTopicForModeration(ctx, topic.ID, perPage, offset)
+	} else {
+		posts, err = s.store.ListPostsByTopic(ctx, topic.ID, perPage, offset)
+	}
 	if err != nil {
 		return TopicViewPage{}, err
 	}
@@ -151,15 +213,23 @@ func (s *Service) GetPostPermalink(ctx context.Context, viewer *auth.Viewer, pos
 	if err != nil {
 		return PostPermalink{}, err
 	}
-	before, err := s.store.CountVisiblePostsBefore(ctx, topic.ID, post.PostNumber, post.ID)
+	permissions, err := s.permissionsForForumID(ctx, viewer, topic.ForumID)
+	if err != nil {
+		return PostPermalink{}, err
+	}
+	canModerate := permissions.Has(PermissionModerate)
+	var before int64
+	if canModerate {
+		before, err = s.store.CountAllPostsBefore(ctx, topic.ID, post.PostNumber, post.ID)
+	} else {
+		before, err = s.store.CountVisiblePostsBefore(ctx, topic.ID, post.PostNumber, post.ID)
+	}
 	if err != nil {
 		return PostPermalink{}, err
 	}
 	page := before/perPage + 1
-	if post.DeletedAt != nil {
-		// Deleted posts are only visible to moderators; their anchor is not
-		// rendered yet, so keep the redirect on a page that actually exists.
-		total, err := s.store.CountPostsByTopic(ctx, topic.ID)
+	if canModerate {
+		total, err := s.store.CountPostsByTopicForModeration(ctx, topic.ID)
 		if err != nil {
 			return PostPermalink{}, err
 		}

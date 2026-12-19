@@ -61,6 +61,7 @@ type TopicPage struct {
 	Page        int64
 	PerPage     int64
 	TotalPages  int64
+	CanModerate bool
 }
 
 // ListCategoryGroups returns visible categories with their visible forums in
@@ -150,7 +151,17 @@ func (s *Service) GetForumTopicsPage(ctx context.Context, viewer *auth.Viewer, f
 	if perPage <= 0 {
 		return TopicPage{}, store.ErrInvalidPagination
 	}
-	total, err := s.store.CountTopicsByForum(ctx, forum.ID)
+	permissions, err := s.access.forumPermissions(ctx, viewer, forum)
+	if err != nil {
+		return TopicPage{}, err
+	}
+	canModerate := permissions.Has(PermissionModerate)
+	var total int64
+	if canModerate {
+		total, err = s.store.CountTopicsByForumForModeration(ctx, forum.ID)
+	} else {
+		total, err = s.store.CountTopicsByForum(ctx, forum.ID)
+	}
 	if err != nil {
 		return TopicPage{}, err
 	}
@@ -162,7 +173,12 @@ func (s *Service) GetForumTopicsPage(ctx context.Context, viewer *auth.Viewer, f
 		return TopicPage{}, ErrPageOutOfRange
 	}
 	offset := (page - 1) * perPage
-	topics, err := s.store.ListTopicsByForum(ctx, forum.ID, perPage, offset)
+	var topics []store.Topic
+	if canModerate {
+		topics, err = s.store.ListTopicsByForumForModeration(ctx, forum.ID, perPage, offset)
+	} else {
+		topics, err = s.store.ListTopicsByForum(ctx, forum.ID, perPage, offset)
+	}
 	if err != nil {
 		return TopicPage{}, err
 	}
@@ -205,6 +221,7 @@ func (s *Service) GetForumTopicsPage(ctx context.Context, viewer *auth.Viewer, f
 		Page:        page,
 		PerPage:     perPage,
 		TotalPages:  totalPages,
+		CanModerate: canModerate,
 	}, nil
 }
 

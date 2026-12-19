@@ -51,8 +51,6 @@ func (h *handler) registerScaffoldRoutes() {
 	moderation := []string{
 		"GET /mod/reports",
 		"POST /mod/reports/{id}/resolve",
-		"POST /mod/topics/{id}/{action}",
-		"POST /mod/posts/{id}/{action}",
 	}
 	for _, pattern := range moderation {
 		h.mux.HandleFunc(pattern, h.notImplemented(pattern))

@@ -526,7 +526,7 @@ func TestPostPermalinkRedirectsToTopicPageAnchor(t *testing.T) {
 	}
 }
 
-func TestDeletedPostPermalinkClampsToVisiblePageRange(t *testing.T) {
+func TestDeletedPostPermalinkIncludesModeratorPlaceholderPage(t *testing.T) {
 	fx := newBoardFixture(t)
 	ctx := context.Background()
 	if err := fx.store.SetSetting(ctx, "pagination.posts_per_page", "2"); err != nil {
@@ -557,7 +557,7 @@ func TestDeletedPostPermalinkClampsToVisiblePageRange(t *testing.T) {
 		t.Fatalf("admin deleted post status = %d, want 302", rec.Code)
 	}
 	location := rec.Header().Get("Location")
-	wantLocation := topicHref(topic) + "?page=2#post-" + strconv.FormatInt(deletedPost.ID, 10)
+	wantLocation := topicHref(topic) + "?page=3#post-" + strconv.FormatInt(deletedPost.ID, 10)
 	if location != wantLocation {
 		t.Fatalf("Location = %q, want %q", location, wantLocation)
 	}
@@ -566,5 +566,5 @@ func TestDeletedPostPermalinkClampsToVisiblePageRange(t *testing.T) {
 	if follow.Code != http.StatusOK {
 		t.Fatalf("permalink target GET %s status = %d, want 200", target, follow.Code)
 	}
-	mustContainAll(t, follow.Body.String(), "Page 2 of 2", "Entry 3", "Entry 4")
+	mustContainAll(t, follow.Body.String(), "Page 3 of 3", "This post was deleted.", "Deleted")
 }

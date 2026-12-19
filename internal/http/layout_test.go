@@ -425,6 +425,15 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		"/messages/new",
 		"/forums/1/mark-read",
 		"/forums/mark-all-read",
+		"/mod/topics/1/pin",
+		"/mod/topics/1/lock",
+		"/mod/topics/1/move",
+		"/mod/topics/1/delete",
+		"/mod/topics/1/restore",
+		"/mod/topics/1/split",
+		"/mod/topics/1/merge",
+		"/mod/posts/1/delete",
+		"/mod/posts/1/restore",
 	} {
 		req := httptest.NewRequest(http.MethodPost, path, nil)
 		rec := httptest.NewRecorder()
@@ -438,7 +447,6 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		"/topics/1/bookmark",
 		"/topics/1/subscribe",
 		"/notifications/read-all",
-		"/mod/topics/1/pin",
 	} {
 		req := httptest.NewRequest(http.MethodPost, path, nil)
 		rec := httptest.NewRecorder()

@@ -9,6 +9,19 @@ import (
 	"github.com/dlukt/gobb/internal/views/partials"
 )
 
+// ModerationForumOption is one destination forum in a moderation form.
+type ModerationForumOption struct {
+	ID    int64
+	Title string
+}
+
+// ModerationPostOption is one selectable post in the split form.
+type ModerationPostOption struct {
+	ID         int64
+	PostNumber int64
+	Label      string
+}
+
 // TopicData is the topic view page model.
 type TopicData struct {
 	Page          layouts.Page
@@ -16,6 +29,7 @@ type TopicData struct {
 	TopicTitle    string
 	IsPinned      bool
 	IsLocked      bool
+	IsDeleted     bool
 	Posts         []PostCard
 	Pagination    partials.PaginationData
 	HasPosts      bool
@@ -25,6 +39,18 @@ type TopicData struct {
 	ReplyToPostID int64
 	ReplyError    string
 	ReplyNotice   string
+
+	CanModerate   bool
+	PinAction     string
+	LockAction    string
+	DeleteAction  string
+	RestoreAction string
+	MoveAction    string
+	SplitAction   string
+	MergeAction   string
+	MoveForums    []ModerationForumOption
+	SplitForums   []ModerationForumOption
+	SplitPosts    []ModerationPostOption
 }
 
 // PostCard is one post in the topic view.
@@ -46,6 +72,8 @@ type PostCard struct {
 	QuoteHref           string
 	EditHref            string
 	DeleteAction        string
+	Deleted             bool
+	RestoreAction       string
 }
 
 func authorInitials(name string) string {
@@ -91,4 +119,8 @@ func editLabel(number int64) string {
 
 func deleteLabel(number int64) string {
 	return "Delete post #" + strconv.FormatInt(number, 10)
+}
+
+func restoreLabel(number int64) string {
+	return "Restore post #" + strconv.FormatInt(number, 10)
 }

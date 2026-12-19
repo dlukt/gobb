@@ -74,6 +74,9 @@ templ Forum(data ForumData) {
 													if topic.Unread {
 														<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground" aria-label="Unread topic">Unread</span>
 													}
+													if topic.IsDeleted {
+														<span class="rounded-md border border-destructive/40 px-1.5 py-0.5 text-xs font-medium text-destructive">Deleted</span>
+													}
 													if topic.IsPinned {
 														<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">Pinned</span>
 													}
@@ -81,6 +84,14 @@ templ Forum(data ForumData) {
 														<span class="rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-muted-foreground">Locked</span>
 													}
 													<a href={ templ.SafeURL(topic.Href) } class="font-medium hover:underline">{ topic.Title }</a>
+													if topic.RestoreAction != "" {
+														<form method="post" action={ templ.SafeURL(topic.RestoreAction) } class="inline">
+															@partials.CSRFInput()
+															@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"aria-label": "Restore topic " + topic.Title}}) {
+																Restore
+															}
+														</form>
+													}
 												</div>
 											</td>
 											<td class="px-4 py-3 align-top">

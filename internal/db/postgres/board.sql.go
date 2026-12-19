@@ -80,6 +80,27 @@ func (q *Queries) AllocateTopicPostNumber(ctx context.Context, arg AllocateTopic
 	return column_1, err
 }
 
+const countAllPostsBefore = `-- name: CountAllPostsBefore :one
+SELECT COUNT(*)
+FROM posts
+WHERE topic_id = $1::bigint
+  AND (post_number < $2::bigint
+       OR (post_number = $2::bigint AND id < $3::bigint))
+`
+
+type CountAllPostsBeforeParams struct {
+	TopicID    int64
+	PostNumber int64
+	PostID     int64
+}
+
+func (q *Queries) CountAllPostsBefore(ctx context.Context, arg CountAllPostsBeforeParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countAllPostsBefore, arg.TopicID, arg.PostNumber, arg.PostID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countAllTopicsByForum = `-- name: CountAllTopicsByForum :one
 SELECT COUNT(*)
 FROM topics
@@ -132,6 +153,19 @@ func (q *Queries) CountPostsByTopic(ctx context.Context, topicID int64) (int64, 
 	return count, err
 }
 
+const countPostsByTopicForModeration = `-- name: CountPostsByTopicForModeration :one
+SELECT COUNT(*)
+FROM posts
+WHERE topic_id = $1
+`
+
+func (q *Queries) CountPostsByTopicForModeration(ctx context.Context, topicID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countPostsByTopicForModeration, topicID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countTopicReplies = `-- name: CountTopicReplies :one
 SELECT COUNT(*)
 FROM posts
@@ -153,6 +187,19 @@ WHERE forum_id = $1 AND deleted_at IS NULL AND merged_into_topic_id IS NULL
 
 func (q *Queries) CountTopicsByForum(ctx context.Context, forumID int64) (int64, error) {
 	row := q.db.QueryRow(ctx, countTopicsByForum, forumID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countTopicsByForumForModeration = `-- name: CountTopicsByForumForModeration :one
+SELECT COUNT(*)
+FROM topics
+WHERE forum_id = $1 AND merged_into_topic_id IS NULL
+`
+
+func (q *Queries) CountTopicsByForumForModeration(ctx context.Context, forumID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countTopicsByForumForModeration, forumID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -573,6 +620,37 @@ func (q *Queries) GetCategoryBySlug(ctx context.Context, slug string) (Category,
 	return i, err
 }
 
+const getFirstPostByTopic = `-- name: GetFirstPostByTopic :one
+SELECT id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+       reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at
+FROM posts
+WHERE topic_id = $1
+ORDER BY post_number, id
+LIMIT 1
+`
+
+func (q *Queries) GetFirstPostByTopic(ctx context.Context, topicID int64) (Post, error) {
+	row := q.db.QueryRow(ctx, getFirstPostByTopic, topicID)
+	var i Post
+	err := row.Scan(
+		&i.ID,
+		&i.TopicID,
+		&i.ForumID,
+		&i.AuthorUserID,
+		&i.PostNumber,
+		&i.BodyMd,
+		&i.BodyHtml,
+		&i.ReplyToPostID,
+		&i.EditedAt,
+		&i.EditCount,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getForumByCategoryAndSlug = `-- name: GetForumByCategoryAndSlug :one
 SELECT id, category_id, parent_forum_id, title, slug, description, position, is_archived,
        topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
@@ -675,7 +753,7 @@ const getLastVisiblePostByTopic = `-- name: GetLastVisiblePostByTopic :one
 SELECT id, author_user_id, created_at
 FROM posts
 WHERE topic_id = $1 AND deleted_at IS NULL
-ORDER BY post_number DESC, id DESC
+ORDER BY created_at DESC, id DESC
 LIMIT 1
 `
 
@@ -978,6 +1056,49 @@ func (q *Queries) InsertPostRevision(ctx context.Context, arg InsertPostRevision
 	return i, err
 }
 
+const listAllPostsByTopic = `-- name: ListAllPostsByTopic :many
+SELECT id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+       reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at
+FROM posts
+WHERE topic_id = $1
+ORDER BY post_number, id
+`
+
+func (q *Queries) ListAllPostsByTopic(ctx context.Context, topicID int64) ([]Post, error) {
+	rows, err := q.db.Query(ctx, listAllPostsByTopic, topicID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.ID,
+			&i.TopicID,
+			&i.ForumID,
+			&i.AuthorUserID,
+			&i.PostNumber,
+			&i.BodyMd,
+			&i.BodyHtml,
+			&i.ReplyToPostID,
+			&i.EditedAt,
+			&i.EditCount,
+			&i.DeletedAt,
+			&i.DeletedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCategories = `-- name: ListCategories :many
 SELECT id, title, slug, description, position, is_visible, created_at, updated_at
 FROM categories
@@ -1247,6 +1368,56 @@ func (q *Queries) ListPostsByTopic(ctx context.Context, arg ListPostsByTopicPara
 	return items, nil
 }
 
+const listPostsByTopicForModeration = `-- name: ListPostsByTopicForModeration :many
+SELECT id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+       reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at
+FROM posts
+WHERE topic_id = $1
+ORDER BY post_number, id
+LIMIT $3::bigint OFFSET $2::bigint
+`
+
+type ListPostsByTopicForModerationParams struct {
+	TopicID    int64
+	PageOffset int64
+	PageLimit  int64
+}
+
+func (q *Queries) ListPostsByTopicForModeration(ctx context.Context, arg ListPostsByTopicForModerationParams) ([]Post, error) {
+	rows, err := q.db.Query(ctx, listPostsByTopicForModeration, arg.TopicID, arg.PageOffset, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.ID,
+			&i.TopicID,
+			&i.ForumID,
+			&i.AuthorUserID,
+			&i.PostNumber,
+			&i.BodyMd,
+			&i.BodyHtml,
+			&i.ReplyToPostID,
+			&i.EditedAt,
+			&i.EditCount,
+			&i.DeletedAt,
+			&i.DeletedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecentPostRevisionsByPost = `-- name: ListRecentPostRevisionsByPost :many
 SELECT id, post_id, editor_user_id, body_md, title, edit_reason, created_at
 FROM post_revisions
@@ -1338,6 +1509,64 @@ type ListTopicsByForumParams struct {
 
 func (q *Queries) ListTopicsByForum(ctx context.Context, arg ListTopicsByForumParams) ([]Topic, error) {
 	rows, err := q.db.Query(ctx, listTopicsByForum, arg.ForumID, arg.PageOffset, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Topic
+	for rows.Next() {
+		var i Topic
+		if err := rows.Scan(
+			&i.ID,
+			&i.ForumID,
+			&i.AuthorUserID,
+			&i.Title,
+			&i.Slug,
+			&i.IsPinned,
+			&i.PinnedAt,
+			&i.IsLocked,
+			&i.LockedAt,
+			&i.MergedIntoTopicID,
+			&i.MovedFromForumID,
+			&i.ReplyCount,
+			&i.ViewCount,
+			&i.NextPostNumber,
+			&i.LastPostID,
+			&i.LastPostAt,
+			&i.LastPosterUserID,
+			&i.DeletedAt,
+			&i.DeletedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTopicsByForumForModeration = `-- name: ListTopicsByForumForModeration :many
+SELECT id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+       merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+       last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+FROM topics
+WHERE forum_id = $1 AND merged_into_topic_id IS NULL
+ORDER BY is_pinned DESC, COALESCE(last_post_at, created_at) DESC, id DESC
+LIMIT $3::bigint OFFSET $2::bigint
+`
+
+type ListTopicsByForumForModerationParams struct {
+	ForumID    int64
+	PageOffset int64
+	PageLimit  int64
+}
+
+func (q *Queries) ListTopicsByForumForModeration(ctx context.Context, arg ListTopicsByForumForModerationParams) ([]Topic, error) {
+	rows, err := q.db.Query(ctx, listTopicsByForumForModeration, arg.ForumID, arg.PageOffset, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -1475,6 +1704,111 @@ FOR UPDATE
 
 func (q *Queries) LockTopicByID(ctx context.Context, id int64) (Topic, error) {
 	row := q.db.QueryRow(ctx, lockTopicByID, id)
+	var i Topic
+	err := row.Scan(
+		&i.ID,
+		&i.ForumID,
+		&i.AuthorUserID,
+		&i.Title,
+		&i.Slug,
+		&i.IsPinned,
+		&i.PinnedAt,
+		&i.IsLocked,
+		&i.LockedAt,
+		&i.MergedIntoTopicID,
+		&i.MovedFromForumID,
+		&i.ReplyCount,
+		&i.ViewCount,
+		&i.NextPostNumber,
+		&i.LastPostID,
+		&i.LastPostAt,
+		&i.LastPosterUserID,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const markTopicMerged = `-- name: MarkTopicMerged :one
+UPDATE topics
+SET merged_into_topic_id = $1::bigint,
+    reply_count = 0,
+    last_post_id = NULL,
+    last_post_at = NULL,
+    last_poster_user_id = NULL,
+    next_post_number = 2,
+    updated_at = $2::timestamptz
+WHERE id = $3::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+`
+
+type MarkTopicMergedParams struct {
+	MergedIntoTopicID int64
+	UpdatedAt         time.Time
+	TopicID           int64
+}
+
+func (q *Queries) MarkTopicMerged(ctx context.Context, arg MarkTopicMergedParams) (Topic, error) {
+	row := q.db.QueryRow(ctx, markTopicMerged, arg.MergedIntoTopicID, arg.UpdatedAt, arg.TopicID)
+	var i Topic
+	err := row.Scan(
+		&i.ID,
+		&i.ForumID,
+		&i.AuthorUserID,
+		&i.Title,
+		&i.Slug,
+		&i.IsPinned,
+		&i.PinnedAt,
+		&i.IsLocked,
+		&i.LockedAt,
+		&i.MergedIntoTopicID,
+		&i.MovedFromForumID,
+		&i.ReplyCount,
+		&i.ViewCount,
+		&i.NextPostNumber,
+		&i.LastPostID,
+		&i.LastPostAt,
+		&i.LastPosterUserID,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const moveTopic = `-- name: MoveTopic :one
+UPDATE topics
+SET forum_id = $1::bigint,
+    slug = $2,
+    moved_from_forum_id = $3::bigint,
+    updated_at = $4::timestamptz
+WHERE id = $5::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+`
+
+type MoveTopicParams struct {
+	ForumID          int64
+	Slug             string
+	MovedFromForumID int64
+	UpdatedAt        time.Time
+	TopicID          int64
+}
+
+func (q *Queries) MoveTopic(ctx context.Context, arg MoveTopicParams) (Topic, error) {
+	row := q.db.QueryRow(ctx, moveTopic,
+		arg.ForumID,
+		arg.Slug,
+		arg.MovedFromForumID,
+		arg.UpdatedAt,
+		arg.TopicID,
+	)
 	var i Topic
 	err := row.Scan(
 		&i.ID,
@@ -1691,6 +2025,88 @@ func (q *Queries) RecordTopicReply(ctx context.Context, arg RecordTopicReplyPara
 	return i, err
 }
 
+const restorePost = `-- name: RestorePost :one
+UPDATE posts
+SET deleted_at = NULL,
+    deleted_by = NULL,
+    updated_at = $1::timestamptz
+WHERE id = $2::bigint AND deleted_at IS NOT NULL
+RETURNING id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+          reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at
+`
+
+type RestorePostParams struct {
+	UpdatedAt time.Time
+	PostID    int64
+}
+
+func (q *Queries) RestorePost(ctx context.Context, arg RestorePostParams) (Post, error) {
+	row := q.db.QueryRow(ctx, restorePost, arg.UpdatedAt, arg.PostID)
+	var i Post
+	err := row.Scan(
+		&i.ID,
+		&i.TopicID,
+		&i.ForumID,
+		&i.AuthorUserID,
+		&i.PostNumber,
+		&i.BodyMd,
+		&i.BodyHtml,
+		&i.ReplyToPostID,
+		&i.EditedAt,
+		&i.EditCount,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const restoreTopic = `-- name: RestoreTopic :one
+UPDATE topics
+SET deleted_at = NULL,
+    deleted_by = NULL,
+    updated_at = $1::timestamptz
+WHERE id = $2::bigint AND deleted_at IS NOT NULL
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+`
+
+type RestoreTopicParams struct {
+	UpdatedAt time.Time
+	TopicID   int64
+}
+
+func (q *Queries) RestoreTopic(ctx context.Context, arg RestoreTopicParams) (Topic, error) {
+	row := q.db.QueryRow(ctx, restoreTopic, arg.UpdatedAt, arg.TopicID)
+	var i Topic
+	err := row.Scan(
+		&i.ID,
+		&i.ForumID,
+		&i.AuthorUserID,
+		&i.Title,
+		&i.Slug,
+		&i.IsPinned,
+		&i.PinnedAt,
+		&i.IsLocked,
+		&i.LockedAt,
+		&i.MergedIntoTopicID,
+		&i.MovedFromForumID,
+		&i.ReplyCount,
+		&i.ViewCount,
+		&i.NextPostNumber,
+		&i.LastPostID,
+		&i.LastPostAt,
+		&i.LastPosterUserID,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const setTopicFirstPost = `-- name: SetTopicFirstPost :one
 UPDATE topics
 SET last_post_id = $1::bigint,
@@ -1716,6 +2132,110 @@ func (q *Queries) SetTopicFirstPost(ctx context.Context, arg SetTopicFirstPostPa
 		arg.PostID,
 		arg.PostAt,
 		arg.PosterUserID,
+		arg.UpdatedAt,
+		arg.TopicID,
+	)
+	var i Topic
+	err := row.Scan(
+		&i.ID,
+		&i.ForumID,
+		&i.AuthorUserID,
+		&i.Title,
+		&i.Slug,
+		&i.IsPinned,
+		&i.PinnedAt,
+		&i.IsLocked,
+		&i.LockedAt,
+		&i.MergedIntoTopicID,
+		&i.MovedFromForumID,
+		&i.ReplyCount,
+		&i.ViewCount,
+		&i.NextPostNumber,
+		&i.LastPostID,
+		&i.LastPostAt,
+		&i.LastPosterUserID,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const setTopicLocked = `-- name: SetTopicLocked :one
+UPDATE topics
+SET is_locked = $1::boolean,
+    locked_at = $2::timestamptz,
+    updated_at = $3::timestamptz
+WHERE id = $4::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+`
+
+type SetTopicLockedParams struct {
+	IsLocked  bool
+	LockedAt  pgtype.Timestamptz
+	UpdatedAt time.Time
+	TopicID   int64
+}
+
+func (q *Queries) SetTopicLocked(ctx context.Context, arg SetTopicLockedParams) (Topic, error) {
+	row := q.db.QueryRow(ctx, setTopicLocked,
+		arg.IsLocked,
+		arg.LockedAt,
+		arg.UpdatedAt,
+		arg.TopicID,
+	)
+	var i Topic
+	err := row.Scan(
+		&i.ID,
+		&i.ForumID,
+		&i.AuthorUserID,
+		&i.Title,
+		&i.Slug,
+		&i.IsPinned,
+		&i.PinnedAt,
+		&i.IsLocked,
+		&i.LockedAt,
+		&i.MergedIntoTopicID,
+		&i.MovedFromForumID,
+		&i.ReplyCount,
+		&i.ViewCount,
+		&i.NextPostNumber,
+		&i.LastPostID,
+		&i.LastPostAt,
+		&i.LastPosterUserID,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const setTopicPinned = `-- name: SetTopicPinned :one
+UPDATE topics
+SET is_pinned = $1::boolean,
+    pinned_at = $2::timestamptz,
+    updated_at = $3::timestamptz
+WHERE id = $4::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+`
+
+type SetTopicPinnedParams struct {
+	IsPinned  bool
+	PinnedAt  pgtype.Timestamptz
+	UpdatedAt time.Time
+	TopicID   int64
+}
+
+func (q *Queries) SetTopicPinned(ctx context.Context, arg SetTopicPinnedParams) (Topic, error) {
+	row := q.db.QueryRow(ctx, setTopicPinned,
+		arg.IsPinned,
+		arg.PinnedAt,
 		arg.UpdatedAt,
 		arg.TopicID,
 	)
@@ -2038,6 +2558,111 @@ func (q *Queries) UpdatePostEdit(ctx context.Context, arg UpdatePostEditParams) 
 		&i.ReplyToPostID,
 		&i.EditedAt,
 		&i.EditCount,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updatePostPlacement = `-- name: UpdatePostPlacement :one
+UPDATE posts
+SET topic_id = $1::bigint,
+    forum_id = $2::bigint,
+    post_number = $3::bigint
+WHERE id = $4::bigint
+RETURNING id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+          reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at
+`
+
+type UpdatePostPlacementParams struct {
+	TopicID    int64
+	ForumID    int64
+	PostNumber int64
+	PostID     int64
+}
+
+func (q *Queries) UpdatePostPlacement(ctx context.Context, arg UpdatePostPlacementParams) (Post, error) {
+	row := q.db.QueryRow(ctx, updatePostPlacement,
+		arg.TopicID,
+		arg.ForumID,
+		arg.PostNumber,
+		arg.PostID,
+	)
+	var i Post
+	err := row.Scan(
+		&i.ID,
+		&i.TopicID,
+		&i.ForumID,
+		&i.AuthorUserID,
+		&i.PostNumber,
+		&i.BodyMd,
+		&i.BodyHtml,
+		&i.ReplyToPostID,
+		&i.EditedAt,
+		&i.EditCount,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updatePostsForumByTopic = `-- name: UpdatePostsForumByTopic :exec
+UPDATE posts
+SET forum_id = $1::bigint
+WHERE topic_id = $2::bigint
+`
+
+type UpdatePostsForumByTopicParams struct {
+	ForumID int64
+	TopicID int64
+}
+
+func (q *Queries) UpdatePostsForumByTopic(ctx context.Context, arg UpdatePostsForumByTopicParams) error {
+	_, err := q.db.Exec(ctx, updatePostsForumByTopic, arg.ForumID, arg.TopicID)
+	return err
+}
+
+const updateTopicNextPostNumber = `-- name: UpdateTopicNextPostNumber :one
+UPDATE topics
+SET next_post_number = $1::bigint,
+    updated_at = $2::timestamptz
+WHERE id = $3::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+`
+
+type UpdateTopicNextPostNumberParams struct {
+	NextPostNumber int64
+	UpdatedAt      time.Time
+	TopicID        int64
+}
+
+func (q *Queries) UpdateTopicNextPostNumber(ctx context.Context, arg UpdateTopicNextPostNumberParams) (Topic, error) {
+	row := q.db.QueryRow(ctx, updateTopicNextPostNumber, arg.NextPostNumber, arg.UpdatedAt, arg.TopicID)
+	var i Topic
+	err := row.Scan(
+		&i.ID,
+		&i.ForumID,
+		&i.AuthorUserID,
+		&i.Title,
+		&i.Slug,
+		&i.IsPinned,
+		&i.PinnedAt,
+		&i.IsLocked,
+		&i.LockedAt,
+		&i.MergedIntoTopicID,
+		&i.MovedFromForumID,
+		&i.ReplyCount,
+		&i.ViewCount,
+		&i.NextPostNumber,
+		&i.LastPostID,
+		&i.LastPostAt,
+		&i.LastPosterUserID,
 		&i.DeletedAt,
 		&i.DeletedBy,
 		&i.CreatedAt,

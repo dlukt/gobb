@@ -461,7 +461,13 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 }
 
 func uniqueTopicSlug(ctx context.Context, tx store.Store, forumID int64, title string) (string, error) {
-	base := slugifyTopicTitle(title)
+	return uniqueSlugForForum(ctx, tx, forumID, slugifyTopicTitle(title))
+}
+
+func uniqueSlugForForum(ctx context.Context, tx store.Store, forumID int64, base string) (string, error) {
+	if base == "" {
+		base = "topic"
+	}
 	candidate := base
 	for suffix := 2; suffix <= 1000; suffix++ {
 		_, err := tx.GetTopicBySlug(ctx, forumID, candidate)

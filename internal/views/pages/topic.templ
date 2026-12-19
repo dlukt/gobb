@@ -13,8 +13,11 @@ import (
 templ Topic(data TopicData) {
 	@layouts.Base(data.Page) {
 		<h1>{ data.TopicTitle }</h1>
-		if data.IsPinned || data.IsLocked {
+		if data.IsPinned || data.IsLocked || data.IsDeleted {
 			<div class="mt-2 flex flex-wrap items-center gap-2">
+				if data.IsDeleted {
+					<span class="rounded-md border border-destructive/40 px-1.5 py-0.5 text-xs font-medium text-destructive">Deleted</span>
+				}
 				if data.IsPinned {
 					<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">Pinned</span>
 				}
@@ -24,6 +27,136 @@ templ Topic(data TopicData) {
 			</div>
 		}
 		@partials.Breadcrumbs(data.Breadcrumbs)
+		if data.CanModerate {
+			<section aria-label="Moderation" class="mt-6 rounded-lg border border-border bg-muted/30 p-4">
+				if data.IsDeleted {
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<div>
+							<h2 class="text-base font-medium">Deleted topic</h2>
+							<p class="text-sm text-muted-foreground">This topic is hidden from regular members. Restore it to make it visible again.</p>
+						</div>
+						<form id="mod-restore-topic-form" method="post" action={ templ.SafeURL(data.RestoreAction) }>
+							@partials.CSRFInput()
+							@button.Button(button.Props{Type: button.TypeSubmit, Size: button.SizeSm}) {
+								Restore topic
+							}
+						</form>
+					</div>
+				} else {
+					<h2 class="text-base font-medium">Moderation</h2>
+					<div class="mt-3 flex flex-wrap items-center gap-2">
+						<form method="post" action={ templ.SafeURL(data.PinAction) }>
+							@partials.CSRFInput()
+							if data.IsPinned {
+								<input type="hidden" name="pinned" value="0"/>
+							} else {
+								<input type="hidden" name="pinned" value="1"/>
+							}
+							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+								if data.IsPinned {
+									Unpin
+								} else {
+									Pin
+								}
+							}
+						</form>
+						<form method="post" action={ templ.SafeURL(data.LockAction) }>
+							@partials.CSRFInput()
+							if data.IsLocked {
+								<input type="hidden" name="locked" value="0"/>
+							} else {
+								<input type="hidden" name="locked" value="1"/>
+							}
+							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+								if data.IsLocked {
+									Unlock
+								} else {
+									Lock
+								}
+							}
+						</form>
+						<form id="mod-delete-form" method="post" action={ templ.SafeURL(data.DeleteAction) }>
+							@partials.CSRFInput()
+							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantDestructive, Size: button.SizeSm}) {
+								Delete topic
+							}
+						</form>
+					</div>
+					<details id="mod-move-panel" class="mt-3">
+						<summary class="cursor-pointer text-sm font-medium">Move topic</summary>
+						<form id="mod-move-form" method="post" action={ templ.SafeURL(data.MoveAction) } class="mt-2 flex flex-wrap items-end gap-2">
+							@partials.CSRFInput()
+							<div class="space-y-1">
+								@label.Label(label.Props{For: "mod-move-forum"}) {
+									Destination forum
+								}
+								<select id="mod-move-forum" name="forum_id" class="rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm">
+									for _, option := range data.MoveForums {
+										<option value={ strconv.FormatInt(option.ID, 10) }>{ option.Title }</option>
+									}
+								</select>
+							</div>
+							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+								Move topic
+							}
+						</form>
+					</details>
+					<details id="mod-split-panel" class="mt-3">
+						<summary class="cursor-pointer text-sm font-medium">Split topic</summary>
+						<form id="mod-split-form" method="post" action={ templ.SafeURL(data.SplitAction) } class="mt-2 space-y-3">
+							@partials.CSRFInput()
+							<div class="space-y-1">
+								@label.Label(label.Props{For: "mod-split-title"}) {
+									New topic title
+								}
+								<input id="mod-split-title" type="text" name="title" required maxlength="200" class="w-full max-w-md rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm"/>
+							</div>
+							<div class="space-y-1">
+								@label.Label(label.Props{For: "mod-split-forum"}) {
+									Destination forum
+								}
+								<select id="mod-split-forum" name="forum_id" class="rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm">
+									for _, option := range data.SplitForums {
+										<option value={ strconv.FormatInt(option.ID, 10) }>{ option.Title }</option>
+									}
+								</select>
+							</div>
+							if len(data.SplitPosts) > 0 {
+								<fieldset class="space-y-1">
+									<legend class="text-sm font-medium">Posts to move</legend>
+									for _, post := range data.SplitPosts {
+										<label class="flex items-center gap-2 text-sm">
+											<input type="checkbox" name="post_ids" value={ strconv.FormatInt(post.ID, 10) }/>
+											<span>{ post.Label }</span>
+										</label>
+									}
+								</fieldset>
+								@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+									Split posts
+								}
+							} else {
+								<p class="text-sm text-muted-foreground">No live replies are available to split.</p>
+							}
+						</form>
+					</details>
+					<details id="mod-merge-panel" class="mt-3">
+						<summary class="cursor-pointer text-sm font-medium">Merge topic</summary>
+						<form id="mod-merge-form" method="post" action={ templ.SafeURL(data.MergeAction) } class="mt-2 flex flex-wrap items-end gap-2">
+							@partials.CSRFInput()
+							<div class="space-y-1">
+								@label.Label(label.Props{For: "mod-merge-target"}) {
+									Target topic ID
+								}
+								<input id="mod-merge-target" type="number" min="1" name="target_topic_id" required class="w-40 rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm"/>
+							</div>
+							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+								Merge into target
+							}
+						</form>
+					</details>
+				}
+			</section>
+		}
 		<section aria-label="Posts" class="mt-8 space-y-4">
 			if !data.HasPosts {
 				@card.Card() {
@@ -68,38 +201,54 @@ templ Topic(data TopicData) {
 								</aside>
 								<div class="min-w-0">
 									<header class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2 text-xs text-muted-foreground">
-										<span>{ postNumberLabel(post.PostNumber) }</span>
+										<div class="flex flex-wrap items-center gap-2">
+											<span>{ postNumberLabel(post.PostNumber) }</span>
+											if post.Deleted {
+												<span class="rounded-md border border-destructive/40 px-1.5 py-0.5 text-xs font-medium text-destructive">Deleted</span>
+											}
+										</div>
 										<div class="flex flex-wrap items-center gap-2">
 											if post.PostedAt != "" {
 												<span>{ post.PostedAt }</span>
 											}
-											if post.EditedAt != "" {
-												<span>Edited { post.EditedAt }</span>
-											}
-											if post.QuoteHref != "" {
-												<a href={ templ.SafeURL(post.QuoteHref) } class="hover:text-foreground hover:underline" aria-label={ quoteLabel(post.PostNumber) }>Quote</a>
-											}
-											if post.EditHref != "" {
-												<a href={ templ.SafeURL(post.EditHref) } class="hover:text-foreground hover:underline" aria-label={ editLabel(post.PostNumber) }>Edit</a>
-											}
-											if post.DeleteAction != "" {
-												<form method="post" action={ templ.SafeURL(post.DeleteAction) } class="inline">
+											if !post.Deleted {
+												if post.EditedAt != "" {
+													<span>Edited { post.EditedAt }</span>
+												}
+												if post.QuoteHref != "" {
+													<a href={ templ.SafeURL(post.QuoteHref) } class="hover:text-foreground hover:underline" aria-label={ quoteLabel(post.PostNumber) }>Quote</a>
+												}
+												if post.EditHref != "" {
+													<a href={ templ.SafeURL(post.EditHref) } class="hover:text-foreground hover:underline" aria-label={ editLabel(post.PostNumber) }>Edit</a>
+												}
+												if post.DeleteAction != "" {
+													<form method="post" action={ templ.SafeURL(post.DeleteAction) } class="inline">
+														@partials.CSRFInput()
+														<button type="submit" class="hover:text-foreground hover:underline" aria-label={ deleteLabel(post.PostNumber) }>Delete</button>
+													</form>
+												}
+											} else if post.RestoreAction != "" {
+												<form method="post" action={ templ.SafeURL(post.RestoreAction) } class="inline">
 													@partials.CSRFInput()
-													<button type="submit" class="hover:text-foreground hover:underline" aria-label={ deleteLabel(post.PostNumber) }>Delete</button>
+													<button type="submit" class="hover:text-foreground hover:underline" aria-label={ restoreLabel(post.PostNumber) }>Restore</button>
 												</form>
 											}
 											<a href={ templ.SafeURL(post.Permalink) } class="hover:text-foreground hover:underline" aria-label={ permalinkLabel(post.PostNumber) }>Permalink</a>
 										</div>
 									</header>
-									@partials.MarkdownHTML(post.BodyHTML)
-									if post.AuthorSignatureHTML != "" || post.AuthorSignatureMD != "" {
-										<footer aria-label="Signature" class="mt-4 border-t border-border pt-3 text-sm text-muted-foreground">
-											if post.AuthorSignatureHTML != "" {
-												@partials.MarkdownHTML(post.AuthorSignatureHTML)
-											} else {
-												@partials.Markdown(post.AuthorSignatureMD)
-											}
-										</footer>
+									if post.Deleted {
+										<p class="rounded-md border border-dashed border-border bg-muted/40 px-3 py-4 text-sm text-muted-foreground">This post was deleted. Moderators can restore it.</p>
+									} else {
+										@partials.MarkdownHTML(post.BodyHTML)
+										if post.AuthorSignatureHTML != "" || post.AuthorSignatureMD != "" {
+											<footer aria-label="Signature" class="mt-4 border-t border-border pt-3 text-sm text-muted-foreground">
+												if post.AuthorSignatureHTML != "" {
+													@partials.MarkdownHTML(post.AuthorSignatureHTML)
+												} else {
+													@partials.Markdown(post.AuthorSignatureMD)
+												}
+											</footer>
+										}
 									}
 								</div>
 							</article>

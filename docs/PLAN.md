@@ -44,12 +44,13 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3
 - **Current milestone:** M4 — Moderation and administration
-- **Next task:** 4.5 — Moderation actions
+- **Next task:** 4.6 — Reports and audit log
 - **Blocked:** none
-- **Working tree at last update:** M4 task 4.4 complete: user search/detail,
-  username/role/session/group actions, rank CRUD and display, and user/email/IP
-  bans with expiry, session revocation, login/session/post blocking, and
-  trusted-proxy IP resolution are verified. Ready to start moderation actions.
+- **Working tree at last update:** M4 task 4.5 complete: pin/lock/unpin/unlock,
+  move, topic/post soft-delete and restore, split with contiguous target
+  renumbering, merge with contiguous renumbering and source redirects, audited
+  moderation routes, and moderator deleted placeholders are verified. Ready to
+  start reports and audit log.
 
 ## Acceptance/verification commands (reference)
 
@@ -621,11 +622,46 @@ audit logging.
   > `make test`, `make test-e2e`, race-targeted tests, and full PostgreSQL
   > test runs on local PostgreSQL 18.7 (baseline remains 19+).
 
-- [ ] **4.5 Moderation actions**
+- [x] **4.5 Moderation actions**
   - Pin/unpin, lock/unlock, move, soft-delete/restore topics/posts, split/merge
     topics with renumbering/redirect/counter/search updates and audit log.
   - Verify: transaction tests for move/split/merge counters, post_number rules,
     permissions; handler/browser tests.
+  > Note: Added moderation service methods and audited `/mod/topics/{id}/{pin,
+  > unpin,lock,unlock,move,delete,restore,split,merge}` plus `/mod/posts/{id}/
+  > {delete,restore}` routes and `TopicData`/forum moderation forms. Actions
+  > revalidate the viewer and forum permissions (including both source and
+  > destination forums) inside category → topic(s) → forum(s) → post locks with
+  > retries on concurrent structure changes. Move updates every post's
+  > denormalized forum ID, resolves slug collisions in the destination, records
+  > `moved_from_forum_id`, and recomputes both forums. Split preserves the first
+  > selected post's author as the new topic author, renumbers split targets
+  > 1..N while leaving source post-number gaps, keeps source `next_post_number`,
+  > and adjusts topic/user counters. Merge moves all source post rows (including
+  > deleted placeholders) into the target, renumbers both target and appended
+  > posts contiguously through temporary negative ranges to preserve uniqueness
+  > on both dialects, keeps the source as a merged redirect, and recomputes
+  > topic/forum/user counters and pointers. Moderators now see deleted topic and
+  > post placeholders with restore controls; merged source links redirect to
+  > the target. Moderation requires both `view` and `moderate`; topic/forum
+  > last-post pointers use the latest creation time so appending older merged
+  > posts cannot regress activity/unread state; topic page and post-list reads
+  > revalidate slug/forum/moved-from placement and each post's forum after
+  > loading so concurrent moves to restricted forums cannot leak content;
+  > merged targets cannot be archived; post-restore redirects use the
+  > post-aware paginated permalink. Merge renumbering uses per-row disjoint
+  > temporary negative numbers to avoid unique-constraint collisions regardless
+  > of creation order, including real split-numbering gaps. Search index
+  > maintenance is intentionally wired in M5 task 5.3
+  > together with the dialect search tables/service created there (none exist
+  > yet); all moderation mutations already update the denormalized
+  > topic/forum/deleted state transactionally for those index hooks. Verified
+  > with SQLite + PostgreSQL service transaction tests for counters, pointers,
+  > post_number rules, permissions, audit rollback, and HTTP/CSRF/unverified
+  > tests plus a Chromium moderation browser test. Running `make fmt`,
+  > `make generate`, `make sqlc`, `make css`, `go vet ./...`,
+  > `git diff --check`, `make test`, `make test-e2e`, and full PostgreSQL-backed
+  > `TEST_POSTGRES_URL=... go test -count=1 ./...` all passed.
 
 - [ ] **4.6 Reports and audit log**
   - Post report submit form/endpoint; mod report queue resolve/dismiss; audit log
@@ -1100,3 +1136,21 @@ known, what changed, verification run, next step.
   `make test`, `make test-e2e`, race-targeted tests, and
   `TEST_POSTGRES_URL=... go test ./... -count=1` on local PostgreSQL 18.7.
   Next: M4 task 4.5.
+
+- **2026-12-19** — M4 task 4.5 complete. Implemented moderator actions across
+  `internal/forum/moderation.go`, dual-dialect sqlc/store queries, and
+  `internal/http/moderation.go`: pin/unpin, lock/unlock, move, topic/post
+  soft-delete and restore, split (selected replies into a renumbered new topic
+  with author preservation and source gaps), and merge (contiguous renumbering,
+  source redirect, counters/pointers). Added moderator placeholders and forms
+  to topic/forum views, deleted-topic/post restore controls, merged-topic
+  redirects, and editable/restorable moderator topic-page controls with CSRF
+  enforcement. Added SQLite/PostgreSQL transaction tests for move/split/merge
+  counters and post_number rules, permissions, audit rollback, and
+  HTTP/handler plus Chromium browser moderation tests. Search index updates
+  are deferred to task 5.3 where the search tables/service are introduced (the
+  moderation mutations keep topic/forum/deleted state ready for transactional
+  indexing). Verified with `make fmt`, `make generate`, `make sqlc`,
+  `make css`, `go vet ./...`, `git diff --check`, `make test`,
+  `make test-e2e`, and full `TEST_POSTGRES_URL=... go test -count=1 ./...`
+  (local PostgreSQL 18.7). Next: M4 task 4.6.

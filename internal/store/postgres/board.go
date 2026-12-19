@@ -803,6 +803,241 @@ func (s *Store) AdjustUserPostStats(ctx context.Context, userID string, postDelt
 	return convertUserProfile(row), nil
 }
 
+func (s *Store) ListTopicsByForumForModeration(ctx context.Context, forumID, limit, offset int64) ([]store.Topic, error) {
+	if limit < 0 || offset < 0 {
+		return nil, store.ErrInvalidPagination
+	}
+	rows, err := s.q.ListTopicsByForumForModeration(ctx, dbgen.ListTopicsByForumForModerationParams{
+		ForumID:    forumID,
+		PageOffset: offset,
+		PageLimit:  limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	topics := make([]store.Topic, 0, len(rows))
+	for _, row := range rows {
+		topics = append(topics, convertTopic(row))
+	}
+	return topics, nil
+}
+
+func (s *Store) CountTopicsByForumForModeration(ctx context.Context, forumID int64) (int64, error) {
+	return s.q.CountTopicsByForumForModeration(ctx, forumID)
+}
+
+func (s *Store) ListPostsByTopicForModeration(ctx context.Context, topicID, limit, offset int64) ([]store.Post, error) {
+	if limit < 0 || offset < 0 {
+		return nil, store.ErrInvalidPagination
+	}
+	rows, err := s.q.ListPostsByTopicForModeration(ctx, dbgen.ListPostsByTopicForModerationParams{
+		TopicID:    topicID,
+		PageOffset: offset,
+		PageLimit:  limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	posts := make([]store.Post, 0, len(rows))
+	for _, row := range rows {
+		posts = append(posts, convertPost(row))
+	}
+	return posts, nil
+}
+
+func (s *Store) CountPostsByTopicForModeration(ctx context.Context, topicID int64) (int64, error) {
+	return s.q.CountPostsByTopicForModeration(ctx, topicID)
+}
+
+func (s *Store) CountAllPostsBefore(ctx context.Context, topicID, postNumber, postID int64) (int64, error) {
+	return s.q.CountAllPostsBefore(ctx, dbgen.CountAllPostsBeforeParams{
+		TopicID:    topicID,
+		PostNumber: postNumber,
+		PostID:     postID,
+	})
+}
+
+func (s *Store) ListAllPostsByTopic(ctx context.Context, topicID int64) ([]store.Post, error) {
+	rows, err := s.q.ListAllPostsByTopic(ctx, topicID)
+	if err != nil {
+		return nil, err
+	}
+	posts := make([]store.Post, 0, len(rows))
+	for _, row := range rows {
+		posts = append(posts, convertPost(row))
+	}
+	return posts, nil
+}
+
+func (s *Store) GetFirstPostByTopic(ctx context.Context, topicID int64) (store.Post, error) {
+	row, err := s.q.GetFirstPostByTopic(ctx, topicID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Post{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Post{}, err
+	}
+	return convertPost(row), nil
+}
+
+func (s *Store) SetTopicPinned(ctx context.Context, topicID int64, pinned bool, pinnedAt *time.Time, updatedAt time.Time) (store.Topic, error) {
+	updatedAt = updatedAt.UTC()
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.SetTopicPinned(ctx, dbgen.SetTopicPinnedParams{
+		IsPinned:  pinned,
+		PinnedAt:  pgTime(pinnedAt),
+		UpdatedAt: updatedAt,
+		TopicID:   topicID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Topic{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Topic{}, err
+	}
+	return convertTopic(row), nil
+}
+
+func (s *Store) SetTopicLocked(ctx context.Context, topicID int64, locked bool, lockedAt *time.Time, updatedAt time.Time) (store.Topic, error) {
+	updatedAt = updatedAt.UTC()
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.SetTopicLocked(ctx, dbgen.SetTopicLockedParams{
+		IsLocked:  locked,
+		LockedAt:  pgTime(lockedAt),
+		UpdatedAt: updatedAt,
+		TopicID:   topicID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Topic{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Topic{}, err
+	}
+	return convertTopic(row), nil
+}
+
+func (s *Store) MoveTopic(ctx context.Context, topicID, forumID int64, slug string, movedFromForumID int64, updatedAt time.Time) (store.Topic, error) {
+	updatedAt = updatedAt.UTC()
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.MoveTopic(ctx, dbgen.MoveTopicParams{
+		ForumID:          forumID,
+		Slug:             slug,
+		MovedFromForumID: movedFromForumID,
+		UpdatedAt:        updatedAt,
+		TopicID:          topicID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Topic{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Topic{}, err
+	}
+	return convertTopic(row), nil
+}
+
+func (s *Store) UpdateTopicNextPostNumber(ctx context.Context, topicID, nextPostNumber int64, updatedAt time.Time) (store.Topic, error) {
+	updatedAt = updatedAt.UTC()
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdateTopicNextPostNumber(ctx, dbgen.UpdateTopicNextPostNumberParams{
+		NextPostNumber: nextPostNumber,
+		UpdatedAt:      updatedAt,
+		TopicID:        topicID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Topic{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Topic{}, err
+	}
+	return convertTopic(row), nil
+}
+
+func (s *Store) MarkTopicMerged(ctx context.Context, topicID, targetTopicID int64, updatedAt time.Time) (store.Topic, error) {
+	updatedAt = updatedAt.UTC()
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.MarkTopicMerged(ctx, dbgen.MarkTopicMergedParams{
+		MergedIntoTopicID: targetTopicID,
+		UpdatedAt:         updatedAt,
+		TopicID:           topicID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Topic{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Topic{}, err
+	}
+	return convertTopic(row), nil
+}
+
+func (s *Store) UpdatePostsForumByTopic(ctx context.Context, topicID, forumID int64) error {
+	return s.q.UpdatePostsForumByTopic(ctx, dbgen.UpdatePostsForumByTopicParams{
+		ForumID: forumID,
+		TopicID: topicID,
+	})
+}
+
+func (s *Store) UpdatePostPlacement(ctx context.Context, postID, topicID, forumID, postNumber int64) (store.Post, error) {
+	row, err := s.q.UpdatePostPlacement(ctx, dbgen.UpdatePostPlacementParams{
+		TopicID:    topicID,
+		ForumID:    forumID,
+		PostNumber: postNumber,
+		PostID:     postID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Post{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Post{}, err
+	}
+	return convertPost(row), nil
+}
+
+func (s *Store) RestorePost(ctx context.Context, postID int64, updatedAt time.Time) (store.Post, error) {
+	updatedAt = updatedAt.UTC()
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.RestorePost(ctx, dbgen.RestorePostParams{
+		UpdatedAt: updatedAt,
+		PostID:    postID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Post{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Post{}, err
+	}
+	return convertPost(row), nil
+}
+
+func (s *Store) RestoreTopic(ctx context.Context, topicID int64, updatedAt time.Time) (store.Topic, error) {
+	updatedAt = updatedAt.UTC()
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.RestoreTopic(ctx, dbgen.RestoreTopicParams{
+		UpdatedAt: updatedAt,
+		TopicID:   topicID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Topic{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Topic{}, err
+	}
+	return convertTopic(row), nil
+}
+
 func (s *Store) CountVisiblePostsBefore(ctx context.Context, topicID, postNumber, postID int64) (int64, error) {
 	return s.q.CountVisiblePostsBefore(ctx, dbgen.CountVisiblePostsBeforeParams{
 		TopicID:    topicID,

@@ -152,13 +152,17 @@ func (h *handler) forum(w http.ResponseWriter, r *http.Request) {
 	topics := make([]pages.TopicRow, 0, len(result.Topics))
 	for _, listing := range result.Topics {
 		row := pages.TopicRow{
-			Title:    listing.Topic.Title,
-			Href:     topicHref(listing.Topic),
-			IsPinned: listing.Topic.IsPinned,
-			IsLocked: listing.Topic.IsLocked,
-			Replies:  listing.Topic.ReplyCount,
-			Views:    listing.Topic.ViewCount,
-			Unread:   listing.Unread,
+			Title:     listing.Topic.Title,
+			Href:      topicHref(listing.Topic),
+			IsPinned:  listing.Topic.IsPinned,
+			IsLocked:  listing.Topic.IsLocked,
+			IsDeleted: listing.Topic.DeletedAt != nil,
+			Replies:   listing.Topic.ReplyCount,
+			Views:     listing.Topic.ViewCount,
+			Unread:    listing.Unread,
+		}
+		if result.CanModerate && listing.Topic.DeletedAt != nil {
+			row.RestoreAction = fmt.Sprintf("/mod/topics/%d/restore", listing.Topic.ID)
 		}
 		if listing.Author != nil {
 			row.AuthorName = listing.Author.Username

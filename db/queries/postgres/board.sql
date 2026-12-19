@@ -418,7 +418,7 @@ WHERE topic_id = $1 AND deleted_at IS NULL AND post_number > 1;
 SELECT id, author_user_id, created_at
 FROM posts
 WHERE topic_id = $1 AND deleted_at IS NULL
-ORDER BY post_number DESC, id DESC
+ORDER BY created_at DESC, id DESC
 LIMIT 1;
 
 -- name: UpdateTopicPostState :one
@@ -468,3 +468,139 @@ WHERE id = sqlc.arg(forum_id)::bigint
 RETURNING id, category_id, parent_forum_id, title, slug, description, position, is_archived,
           topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
           created_at, updated_at;
+
+-- name: ListTopicsByForumForModeration :many
+SELECT id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+       merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+       last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+FROM topics
+WHERE forum_id = $1 AND merged_into_topic_id IS NULL
+ORDER BY is_pinned DESC, COALESCE(last_post_at, created_at) DESC, id DESC
+LIMIT sqlc.arg(page_limit)::bigint OFFSET sqlc.arg(page_offset)::bigint;
+
+-- name: CountTopicsByForumForModeration :one
+SELECT COUNT(*)
+FROM topics
+WHERE forum_id = $1 AND merged_into_topic_id IS NULL;
+
+-- name: ListPostsByTopicForModeration :many
+SELECT id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+       reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at
+FROM posts
+WHERE topic_id = $1
+ORDER BY post_number, id
+LIMIT sqlc.arg(page_limit)::bigint OFFSET sqlc.arg(page_offset)::bigint;
+
+-- name: CountPostsByTopicForModeration :one
+SELECT COUNT(*)
+FROM posts
+WHERE topic_id = $1;
+
+-- name: CountAllPostsBefore :one
+SELECT COUNT(*)
+FROM posts
+WHERE topic_id = sqlc.arg(topic_id)::bigint
+  AND (post_number < sqlc.arg(post_number)::bigint
+       OR (post_number = sqlc.arg(post_number)::bigint AND id < sqlc.arg(post_id)::bigint));
+
+-- name: ListAllPostsByTopic :many
+SELECT id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+       reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at
+FROM posts
+WHERE topic_id = $1
+ORDER BY post_number, id;
+
+-- name: GetFirstPostByTopic :one
+SELECT id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+       reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at
+FROM posts
+WHERE topic_id = $1
+ORDER BY post_number, id
+LIMIT 1;
+
+-- name: SetTopicPinned :one
+UPDATE topics
+SET is_pinned = sqlc.arg(is_pinned)::boolean,
+    pinned_at = sqlc.narg(pinned_at)::timestamptz,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(topic_id)::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: SetTopicLocked :one
+UPDATE topics
+SET is_locked = sqlc.arg(is_locked)::boolean,
+    locked_at = sqlc.narg(locked_at)::timestamptz,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(topic_id)::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: MoveTopic :one
+UPDATE topics
+SET forum_id = sqlc.arg(forum_id)::bigint,
+    slug = sqlc.arg(slug),
+    moved_from_forum_id = sqlc.arg(moved_from_forum_id)::bigint,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(topic_id)::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: UpdateTopicNextPostNumber :one
+UPDATE topics
+SET next_post_number = sqlc.arg(next_post_number)::bigint,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(topic_id)::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: MarkTopicMerged :one
+UPDATE topics
+SET merged_into_topic_id = sqlc.arg(merged_into_topic_id)::bigint,
+    reply_count = 0,
+    last_post_id = NULL,
+    last_post_at = NULL,
+    last_poster_user_id = NULL,
+    next_post_number = 2,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(topic_id)::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: RestorePost :one
+UPDATE posts
+SET deleted_at = NULL,
+    deleted_by = NULL,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(post_id)::bigint AND deleted_at IS NOT NULL
+RETURNING id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+          reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: RestoreTopic :one
+UPDATE topics
+SET deleted_at = NULL,
+    deleted_by = NULL,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(topic_id)::bigint AND deleted_at IS NOT NULL
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
+
+-- name: UpdatePostsForumByTopic :exec
+UPDATE posts
+SET forum_id = sqlc.arg(forum_id)::bigint
+WHERE topic_id = sqlc.arg(topic_id)::bigint;
+
+-- name: UpdatePostPlacement :one
+UPDATE posts
+SET topic_id = sqlc.arg(topic_id)::bigint,
+    forum_id = sqlc.arg(forum_id)::bigint,
+    post_number = sqlc.arg(post_number)::bigint
+WHERE id = sqlc.arg(post_id)::bigint
+RETURNING id, topic_id, forum_id, author_user_id, post_number, body_md, body_html,
+          reply_to_post_id, edited_at, edit_count, deleted_at, deleted_by, created_at, updated_at;

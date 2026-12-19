@@ -75,6 +75,8 @@ type TopicRow struct {
 	Href           string
 	IsPinned       bool
 	IsLocked       bool
+	IsDeleted      bool
+	RestoreAction  string
 	AuthorName     string
 	AuthorHref     string
 	Replies        int64

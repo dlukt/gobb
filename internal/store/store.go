@@ -422,6 +422,12 @@ type Store interface {
 	GetTopicBySlug(ctx context.Context, forumID int64, slug string) (Topic, error)
 	ListTopicsByForum(ctx context.Context, forumID, limit, offset int64) ([]Topic, error)
 	CountTopicsByForum(ctx context.Context, forumID int64) (int64, error)
+	// ListTopicsByForumForModeration includes soft-deleted topics (excluding
+	// merged redirects) so moderators can see and restore them.
+	ListTopicsByForumForModeration(ctx context.Context, forumID, limit, offset int64) ([]Topic, error)
+	// CountTopicsByForumForModeration counts live and soft-deleted topics in a
+	// forum, excluding merged redirects.
+	CountTopicsByForumForModeration(ctx context.Context, forumID int64) (int64, error)
 
 	CreatePost(ctx context.Context, post Post) (Post, error)
 	GetPostByID(ctx context.Context, id int64) (Post, error)
@@ -443,6 +449,19 @@ type Store interface {
 	AdjustUserPostStats(ctx context.Context, userID string, postDelta, topicDelta int64, at time.Time) (UserProfile, error)
 	ListPostsByTopic(ctx context.Context, topicID, limit, offset int64) ([]Post, error)
 	CountPostsByTopic(ctx context.Context, topicID int64) (int64, error)
+	// ListPostsByTopicForModeration includes soft-deleted posts as placeholders.
+	ListPostsByTopicForModeration(ctx context.Context, topicID, limit, offset int64) ([]Post, error)
+	// CountPostsByTopicForModeration counts all posts in a topic, including
+	// soft-deleted placeholders.
+	CountPostsByTopicForModeration(ctx context.Context, topicID int64) (int64, error)
+	// CountAllPostsBefore counts every post in the topic ordered before the
+	// post identified by postNumber and postID, including deleted posts.
+	CountAllPostsBefore(ctx context.Context, topicID, postNumber, postID int64) (int64, error)
+	// ListAllPostsByTopic returns every post in a topic in post-number order,
+	// including soft-deleted posts.
+	ListAllPostsByTopic(ctx context.Context, topicID int64) ([]Post, error)
+	// GetFirstPostByTopic returns the lowest-numbered post in a topic.
+	GetFirstPostByTopic(ctx context.Context, topicID int64) (Post, error)
 	// CountVisiblePostsBefore counts non-deleted posts in the topic ordered
 	// before the post identified by postNumber and postID.
 	CountVisiblePostsBefore(ctx context.Context, topicID, postNumber, postID int64) (int64, error)
@@ -467,11 +486,36 @@ type Store interface {
 	// SoftDeleteTopic marks a live topic deleted, returning ErrNotFound when it
 	// is missing or already deleted.
 	SoftDeleteTopic(ctx context.Context, topicID int64, deletedBy string, deletedAt time.Time) (Topic, error)
+	// RestorePost clears a soft-deleted post's deletion markers, returning
+	// ErrNotFound when it is missing or not deleted.
+	RestorePost(ctx context.Context, postID int64, updatedAt time.Time) (Post, error)
+	// RestoreTopic clears a soft-deleted topic's deletion markers, returning
+	// ErrNotFound when it is missing or not deleted.
+	RestoreTopic(ctx context.Context, topicID int64, updatedAt time.Time) (Topic, error)
+
+	// SetTopicPinned updates a topic's pin state and timestamp.
+	SetTopicPinned(ctx context.Context, topicID int64, pinned bool, pinnedAt *time.Time, updatedAt time.Time) (Topic, error)
+	// SetTopicLocked updates a topic's lock state and timestamp.
+	SetTopicLocked(ctx context.Context, topicID int64, locked bool, lockedAt *time.Time, updatedAt time.Time) (Topic, error)
+	// MoveTopic relocates a topic to another forum with a possibly new slug
+	// and records the origin forum.
+	MoveTopic(ctx context.Context, topicID, forumID int64, slug string, movedFromForumID int64, updatedAt time.Time) (Topic, error)
+	// UpdateTopicNextPostNumber replaces a topic's next post number.
+	UpdateTopicNextPostNumber(ctx context.Context, topicID, nextPostNumber int64, updatedAt time.Time) (Topic, error)
+	// MarkTopicMerged marks a topic as a redirect to another topic and clears
+	// its derived post counters/pointers.
+	MarkTopicMerged(ctx context.Context, topicID, targetTopicID int64, updatedAt time.Time) (Topic, error)
+	// UpdatePostsForumByTopic updates the denormalized forum ID of every post
+	// in a topic, including soft-deleted posts.
+	UpdatePostsForumByTopic(ctx context.Context, topicID, forumID int64) error
+	// UpdatePostPlacement sets a post's topic, forum, and post number.
+	UpdatePostPlacement(ctx context.Context, postID, topicID, forumID, postNumber int64) (Post, error)
 
 	// CountTopicReplies counts non-deleted replies (post_number > 1).
 	CountTopicReplies(ctx context.Context, topicID int64) (int64, error)
-	// GetLastVisiblePostByTopic returns the highest-numbered non-deleted post
-	// in the topic, or ErrNotFound when none remains.
+	// GetLastVisiblePostByTopic returns the non-deleted post with the latest
+	// creation time (tie-broken by post ID), or ErrNotFound when none remains.
+	// Using creation time keeps activity/unread pointers monotonic across merges.
 	GetLastVisiblePostByTopic(ctx context.Context, topicID int64) (VisiblePostRef, error)
 	// UpdateTopicPostState replaces a topic's derived reply count and last-post
 	// pointer fields.

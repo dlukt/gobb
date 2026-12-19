@@ -32,6 +32,17 @@ func (h *handler) topic(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if topic.MergedIntoTopicID != nil {
+		viewer := appauth.ViewerFromContext(r.Context())
+		target, err := h.forums.GetTopic(r.Context(), viewer, *topic.MergedIntoTopicID)
+		if err != nil {
+			h.renderLookupError(w, r, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		http.Redirect(w, r, topicHref(target), http.StatusMovedPermanently)
+		return
+	}
 	canonical := topicHref(topic)
 	if r.URL.Path != canonical {
 		redirectCanonical(w, r, canonical)
@@ -129,6 +140,20 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 		h.renderBoardError(w, r, err)
 		return
 	}
+	var (
+		moveForums  []pages.ModerationForumOption
+		splitForums []pages.ModerationForumOption
+		splitPosts  []pages.ModerationPostOption
+	)
+	if canModerate {
+		options, err := h.moderationForumOptions(r.Context(), viewer)
+		if err != nil {
+			h.renderBoardError(w, r, err)
+			return
+		}
+		moveForums = filterModerationForums(options, result.Forum.ID)
+		splitForums = options
+	}
 	posts := make([]pages.PostCard, 0, len(result.Posts))
 	for _, listing := range result.Posts {
 		post := listing.Post
@@ -140,20 +165,36 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			BodyHTML:   post.BodyHTML,
 			PostedAt:   formatter.Time(&post.CreatedAt),
 		}
-		if canReply {
-			card.QuoteHref = fmt.Sprintf("%s?quote=%d", canonical, post.ID)
-		}
 		isOwner := viewer.IsAuthenticated() && string(viewer.User.ID) == post.AuthorUserID
-		if topicLive && viewer.IsAuthenticated() && viewer.CanWrite() && post.DeletedAt == nil {
-			if (isOwner && forum.CanEditAt(post.CreatedAt, now, editWindowMinutes)) || canModerate {
-				card.EditHref = fmt.Sprintf("/posts/%d/edit", post.ID)
+		if post.DeletedAt != nil {
+			card.Deleted = true
+			if canModerate {
+				card.RestoreAction = fmt.Sprintf("/mod/posts/%d/restore", post.ID)
 			}
-			if isOwner || canModerate {
-				card.DeleteAction = fmt.Sprintf("/posts/%d/delete", post.ID)
+		} else {
+			if canReply {
+				card.QuoteHref = fmt.Sprintf("%s?quote=%d", canonical, post.ID)
 			}
-		}
-		if post.EditedAt != nil && post.EditCount > 0 {
-			card.EditedAt = formatter.Time(post.EditedAt)
+			if topicLive && viewer.IsAuthenticated() && viewer.CanWrite() {
+				if (isOwner && forum.CanEditAt(post.CreatedAt, now, editWindowMinutes)) || canModerate {
+					card.EditHref = fmt.Sprintf("/posts/%d/edit", post.ID)
+				}
+				if canModerate {
+					card.DeleteAction = fmt.Sprintf("/mod/posts/%d/delete", post.ID)
+				} else if isOwner {
+					card.DeleteAction = fmt.Sprintf("/posts/%d/delete", post.ID)
+				}
+			}
+			if post.EditedAt != nil && post.EditCount > 0 {
+				card.EditedAt = formatter.Time(post.EditedAt)
+			}
+			if canModerate && post.PostNumber > 1 {
+				splitPosts = append(splitPosts, pages.ModerationPostOption{
+					ID:         post.ID,
+					PostNumber: post.PostNumber,
+					Label:      fmt.Sprintf("Post #%d", post.PostNumber),
+				})
+			}
 		}
 		if listing.Author != nil {
 			card.AuthorName = listing.Author.User.Username
@@ -180,6 +221,9 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 	if status == http.StatusOK && r.Method == http.MethodGet {
 		h.recordTopicView(w, r, viewer, result, now)
 	}
+	topicAction := func(action string) string {
+		return fmt.Sprintf("/mod/topics/%d/%s", result.Topic.ID, action)
+	}
 	h.renderPage(w, r, status, result.Topic.Title, "", canonicalPath, func(page layouts.Page) templ.Component {
 		return pages.Topic(pages.TopicData{
 			Page:          page,
@@ -187,6 +231,7 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			TopicTitle:    result.Topic.Title,
 			IsPinned:      result.Topic.IsPinned,
 			IsLocked:      result.Topic.IsLocked,
+			IsDeleted:     result.Topic.DeletedAt != nil,
 			Posts:         posts,
 			Pagination:    pagination,
 			HasPosts:      len(posts) > 0,
@@ -196,6 +241,17 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			ReplyToPostID: state.ReplyToPostID,
 			ReplyError:    state.Error,
 			ReplyNotice:   replyNotice,
+			CanModerate:   canModerate,
+			PinAction:     topicAction("pin"),
+			LockAction:    topicAction("lock"),
+			DeleteAction:  topicAction("delete"),
+			RestoreAction: topicAction("restore"),
+			MoveAction:    topicAction("move"),
+			SplitAction:   topicAction("split"),
+			MergeAction:   topicAction("merge"),
+			MoveForums:    moveForums,
+			SplitForums:   splitForums,
+			SplitPosts:    splitPosts,
 		})
 	})
 }

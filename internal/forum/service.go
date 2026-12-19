@@ -220,12 +220,37 @@ func visibleTopic(topic store.Topic, permissions PermissionSet) (store.Topic, er
 	return topic, nil
 }
 
-// ListPosts returns one page of visible posts in a visible topic.
+// ListPosts returns one page of visible posts in a visible topic, retrying if
+// the topic moves to a forum the viewer cannot see while the query runs.
 func (s *Service) ListPosts(ctx context.Context, viewer *auth.Viewer, topicID, limit, offset int64) ([]store.Post, error) {
-	if _, err := s.GetTopic(ctx, viewer, topicID); err != nil {
-		return nil, err
+	for attempt := 0; attempt < 5; attempt++ {
+		topic, err := s.GetTopic(ctx, viewer, topicID)
+		if err != nil {
+			return nil, err
+		}
+		posts, err := s.store.ListPostsByTopic(ctx, topicID, limit, offset)
+		if err != nil {
+			return nil, err
+		}
+		placementOK := true
+		for _, post := range posts {
+			if post.ForumID != topic.ForumID {
+				placementOK = false
+				break
+			}
+		}
+		if !placementOK {
+			continue
+		}
+		current, err := s.GetTopic(ctx, viewer, topicID)
+		if err != nil {
+			return nil, err
+		}
+		if sameReadPlacement(topic, current) {
+			return posts, nil
+		}
 	}
-	return s.store.ListPostsByTopic(ctx, topicID, limit, offset)
+	return nil, store.ErrNotFound
 }
 
 // CountPosts returns the visible post count for a visible topic.
