@@ -130,6 +130,19 @@ type Rank struct {
 	UpdatedAt time.Time
 }
 
+type Report struct {
+	ID             int64
+	ReporterUserID string
+	TargetType     string
+	TargetID       int64
+	Reason         string
+	Details        string
+	Status         string
+	ResolvedBy     sql.NullString
+	ResolvedAt     sql.NullTime
+	CreatedAt      time.Time
+}
+
 type SiteSetting struct {
 	Key       string
 	Value     string

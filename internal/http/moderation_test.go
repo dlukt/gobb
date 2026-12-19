@@ -110,6 +110,7 @@ func TestModerationHTTPActionsAndPermissions(t *testing.T) {
 	}
 	mustContainAll(t, page.Body.String(),
 		`aria-label="Moderation"`,
+		`href="/mod/reports"`,
 		`action="/mod/topics/`+strconv.FormatInt(topicID, 10)+`/pin"`,
 		`action="/mod/topics/`+strconv.FormatInt(topicID, 10)+`/lock"`,
 		`action="/mod/topics/`+strconv.FormatInt(topicID, 10)+`/delete"`,
@@ -129,7 +130,7 @@ func TestModerationHTTPActionsAndPermissions(t *testing.T) {
 	if regularPage.Code != http.StatusOK {
 		t.Fatalf("regular topic page status = %d", regularPage.Code)
 	}
-	mustContainNone(t, regularPage.Body.String(), `aria-label="Moderation"`, `/mod/topics/`, `/mod/posts/`)
+	mustContainNone(t, regularPage.Body.String(), `aria-label="Moderation"`, `/mod/topics/`, `/mod/posts/`, `/mod/reports`)
 
 	pinRec := fx.post(moderator, "/mod/topics/"+strconv.FormatInt(topicID, 10)+"/pin", nil)
 	if pinRec.Code != http.StatusSeeOther || pinRec.Header().Get("Location") != topicPath {

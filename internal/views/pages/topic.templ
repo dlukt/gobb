@@ -29,6 +29,10 @@ templ Topic(data TopicData) {
 		@partials.Breadcrumbs(data.Breadcrumbs)
 		if data.CanModerate {
 			<section aria-label="Moderation" class="mt-6 rounded-lg border border-border bg-muted/30 p-4">
+				<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+					<span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Moderation</span>
+					<a href="/mod/reports" class="text-sm font-medium hover:underline">Report queue</a>
+				</div>
 				if data.IsDeleted {
 					<div class="flex flex-wrap items-center justify-between gap-3">
 						<div>
@@ -226,6 +230,25 @@ templ Topic(data TopicData) {
 														@partials.CSRFInput()
 														<button type="submit" class="hover:text-foreground hover:underline" aria-label={ deleteLabel(post.PostNumber) }>Delete</button>
 													</form>
+												}
+												if post.ReportAction != "" {
+													<details class="basis-full">
+														<summary class="cursor-pointer hover:text-foreground hover:underline" aria-label={ reportLabel(post.PostNumber) }>Report</summary>
+														<form method="post" action={ templ.SafeURL(post.ReportAction) } class="mt-2 space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+															@partials.CSRFInput()
+															<div class="space-y-1">
+																<label for={ "report-reason-" + strconv.FormatInt(post.ID, 10) } class="text-xs font-medium text-foreground">Reason</label>
+																<input id={ "report-reason-" + strconv.FormatInt(post.ID, 10) } type="text" name="reason" required maxlength="100" class="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm"/>
+															</div>
+															<div class="space-y-1">
+																<label for={ "report-details-" + strconv.FormatInt(post.ID, 10) } class="text-xs font-medium text-foreground">Details (optional)</label>
+																<textarea id={ "report-details-" + strconv.FormatInt(post.ID, 10) } name="details" rows="2" maxlength="2000" class="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm"></textarea>
+															</div>
+															@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeXs}) {
+																Submit report
+															}
+														</form>
+													</details>
 												}
 											} else if post.RestoreAction != "" {
 												<form method="post" action={ templ.SafeURL(post.RestoreAction) } class="inline">

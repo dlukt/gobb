@@ -1,0 +1,112 @@
+package pages
+
+import (
+	"strconv"
+
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ AdminAudit(data AdminAuditData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Audit log",
+		Description: "Inspect administrative and moderation audit entries.",
+	}) {
+		<div class="space-y-6">
+			<section aria-labelledby="audit-filter-heading">
+				<h2 id="audit-filter-heading" class="mb-3 text-xl font-semibold tracking-tight">Filter entries</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-3"}) {
+						<form id="audit-filter-form" method="get" action="/admin/audit" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+							<div class="space-y-1.5">
+								<label for="audit-actor" class="text-sm font-medium">Actor</label>
+								<input id="audit-actor" name="actor" type="search" value={ data.Actor } placeholder="Username, email, or ID" class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"/>
+							</div>
+							<div class="space-y-1.5">
+								<label for="audit-action" class="text-sm font-medium">Action</label>
+								<input id="audit-action" name="action" type="search" value={ data.Action } placeholder="For example, topic.pin" class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"/>
+							</div>
+							<div class="space-y-1.5">
+								<label for="audit-target-type" class="text-sm font-medium">Target type</label>
+								<input id="audit-target-type" name="target_type" type="search" value={ data.TargetType } placeholder="For example, post" class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"/>
+							</div>
+							<div class="space-y-1.5">
+								<label for="audit-target-id" class="text-sm font-medium">Target ID</label>
+								<input id="audit-target-id" name="target_id" type="search" value={ data.TargetID } placeholder="For example, 42" class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"/>
+							</div>
+							<div class="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-4">
+								@button.Button(button.Props{Type: button.TypeSubmit}) {
+									Apply filters
+								}
+								if data.HasFilters() {
+									@button.Button(button.Props{Href: "/admin/audit", Variant: button.VariantOutline}) {
+										Clear
+									}
+								}
+							</div>
+						</form>
+					}
+				}
+			</section>
+			<section aria-labelledby="audit-entry-heading">
+				<h2 id="audit-entry-heading" class="mb-3 text-xl font-semibold tracking-tight">
+					{ countLabel(data.Total, "audit entry") } matching this view
+				</h2>
+				if len(data.Entries) == 0 {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "py-2"}) {
+							<p class="py-4 text-sm text-muted-foreground">No audit entries found.</p>
+						}
+					}
+				} else {
+					<ol class="space-y-3">
+						for _, entry := range data.Entries {
+							<li>
+								@card.Card() {
+									@card.Content(card.ContentProps{Class: "space-y-2"}) {
+										<div class="flex flex-wrap items-center gap-2">
+											<span class="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-xs font-medium text-secondary-foreground">{ entry.Action }</span>
+											<span class="text-sm font-medium">{ entry.ActorName }</span>
+											<span class="text-xs text-muted-foreground">{ entry.CreatedAt }</span>
+										</div>
+										<div class="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[7rem_minmax(0,1fr)]">
+											<span class="text-muted-foreground">Actor</span>
+											<span class="min-w-0 break-all">
+												if entry.ActorHref != "" {
+													<a href={ templ.SafeURL(entry.ActorHref) } class="hover:underline">{ entry.ActorName }</a>
+												} else {
+													<span>{ entry.ActorName }</span>
+												}
+												if entry.ActorID != "" && entry.ActorID != entry.ActorName {
+													<span class="text-muted-foreground">({ entry.ActorID })</span>
+												}
+											</span>
+											<span class="text-muted-foreground">Target</span>
+											<span class="break-all">
+												{ entry.TargetType }
+												if entry.TargetID != "" {
+													<span>#{ entry.TargetID }</span>
+												}
+												if entry.ForumID != "" {
+													<span class="text-muted-foreground">· forum #{ entry.ForumID }</span>
+												}
+											</span>
+											<span class="text-muted-foreground">Entry</span>
+											<span class="text-muted-foreground">#{ strconv.FormatInt(entry.ID, 10) }</span>
+											<span class="text-muted-foreground">Metadata</span>
+											<pre class="max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted/30 px-2.5 py-1.5 font-mono text-xs text-muted-foreground">{ entry.Metadata }</pre>
+										</div>
+									}
+								}
+							</li>
+						}
+					</ol>
+					@partials.Pagination(data.Pagination)
+				}
+			</section>
+		</div>
+	}
+}

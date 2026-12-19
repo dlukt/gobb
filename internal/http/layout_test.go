@@ -365,7 +365,6 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		"/bookmarks",
 		"/subscriptions",
 		"/notifications",
-		"/mod/reports",
 	} {
 		rec := get(t, routeHandler, path)
 		if rec.Code != http.StatusNotImplemented {
@@ -376,7 +375,7 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		}
 	}
 
-	for _, path := range []string{"/new-topic?forum=1", "/messages", "/messages/new", "/messages/1"} {
+	for _, path := range []string{"/new-topic?forum=1", "/messages", "/messages/new", "/messages/1", "/mod/reports"} {
 		rec := get(t, routeHandler, path)
 		if rec.Code != http.StatusForbidden {
 			t.Errorf("guest GET %s status = %d, want 403", path, rec.Code)
@@ -434,6 +433,7 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		"/mod/topics/1/merge",
 		"/mod/posts/1/delete",
 		"/mod/posts/1/restore",
+		"/mod/reports/1/resolve",
 	} {
 		req := httptest.NewRequest(http.MethodPost, path, nil)
 		rec := httptest.NewRecorder()
@@ -484,7 +484,7 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	if rec := get(t, adminHandler, "/admin"); rec.Code != http.StatusOK {
 		t.Errorf("admin GET /admin status = %d, want 200", rec.Code)
 	}
-	for _, path := range []string{"/admin/ranks", "/admin/bans", "/admin/settings"} {
+	for _, path := range []string{"/admin/ranks", "/admin/bans", "/admin/reports", "/admin/audit", "/admin/settings"} {
 		rec := get(t, adminHandler, path)
 		want := http.StatusNotImplemented
 		if path != "/admin/settings" {

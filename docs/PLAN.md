@@ -44,13 +44,14 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3
 - **Current milestone:** M4 — Moderation and administration
-- **Next task:** 4.6 — Reports and audit log
+- **Next task:** 4.7 — Site settings and maintenance placeholders
 - **Blocked:** none
-- **Working tree at last update:** M4 task 4.5 complete: pin/lock/unpin/unlock,
-  move, topic/post soft-delete and restore, split with contiguous target
-  renumbering, merge with contiguous renumbering and source redirects, audited
-  moderation routes, and moderator deleted placeholders are verified. Ready to
-  start reports and audit log.
+- **Working tree at last update:** M4 task 4.6 complete: post report
+  submission with the report rate-limit hook, permission-scoped moderator
+  report queue with status filtering and resolve/dismiss permissions, admin
+  report queue, and filtered/paginated audit log with actor/target/metadata
+  display are verified. Ready to start site settings and maintenance
+  placeholders.
 
 ## Acceptance/verification commands (reference)
 
@@ -663,10 +664,34 @@ audit logging.
   > `git diff --check`, `make test`, `make test-e2e`, and full PostgreSQL-backed
   > `TEST_POSTGRES_URL=... go test -count=1 ./...` all passed.
 
-- [ ] **4.6 Reports and audit log**
+- [x] **4.6 Reports and audit log**
   - Post report submit form/endpoint; mod report queue resolve/dismiss; audit log
     page/filtering; include actor/target/metadata.
   - Verify: tests for report status transitions and permission checks.
+  > Note: Added migration `00009` (`reports`, post-only target check, one-way
+  > open → resolved/dismissed resolution) with dual-dialect permission-scoped
+  > report/audit queries and stores plus shared SQLite/PostgreSQL store tests.
+  > Report submission requires verified write access, forum visibility, a live
+  > target post, and the `rate_limit.report_per_hour` hook; topic pages expose a
+  > CSRF-protected report form and moderator report-queue link. `/mod/reports`
+  > filters by status and paginates in SQL while requiring both `view` and
+  > `moderate` on the target post's current visible forum, with the current
+  > database admin role checked inside the permission-scoped query;
+  > `/mod/reports/{id}/resolve` resolves/dismisses atomically with audit entries,
+  > authorizes before disclosing closed-report status, and follows the target
+  > post's current forum (including after moves and on deleted targets).
+  > `/admin/reports` mirrors the queue for administrators. `/admin/audit`
+  > provides literal actor/action/target-type/target-id substring filters,
+  > pagination, actor links, escaped/pretty metadata, and full
+  > actor/target/forum/timestamp display with database-role revalidation and
+  > consistent count/page snapshots. Report rate-limit hook tests cover
+  > rejections; installing the production limiter remains task 6.1. Datastar
+  > report-resolution dialogs remain with the task 4.8 browser/interaction
+  > gate. Verified with SQLite + PostgreSQL store/service/HTTP tests (including
+  > concurrent resolution, moderator/admin demotion races, audit rollback,
+  > closed-report authorization, and multi-page filter links), `make fmt`,
+  > `make generate`, `make sqlc`, `make css`, `go vet ./...`, `make test`,
+  > `make test-e2e`, and full PostgreSQL-backed test runs. Next: M4 task 4.7.
 
 - [ ] **4.7 Site settings and maintenance placeholders**
   - Admin settings form for site name/tagline, registration toggle, verification
@@ -1154,3 +1179,19 @@ known, what changed, verification run, next step.
   `make css`, `go vet ./...`, `git diff --check`, `make test`,
   `make test-e2e`, and full `TEST_POSTGRES_URL=... go test -count=1 ./...`
   (local PostgreSQL 18.7). Next: M4 task 4.6.
+
+- **2026-12-19** — M4 task 4.6 complete. Added migration `00009` (`reports` with
+  post-only target/FK and open→resolved/dismissed integrity checks),
+  dual-dialect permission-scoped report/audit queries/stores with consistent
+  read snapshots and database admin-role checks, and store/service/HTTP tests.
+  Added verified/rate-limit-hooked `POST /posts/{id}/report` with a topic-page
+  report form, `/mod/reports` status-filtered paginated moderator queue with
+  resolve/dismiss and moderator navigation link, `/admin/reports` admin queue,
+  and `/admin/audit` filtered/paginated audit log showing actor, target, forum,
+  and escaped metadata. Review fixes covered stale-admin/demotion races,
+  authorization-before-status disclosure, literal audit substring filters,
+  transaction-bound pagination, report resolver FK consistency, and oversized
+  audit page validation. Verified with `make fmt`, `make generate`, `make sqlc`,
+  `make css`, `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`,
+  and full `TEST_POSTGRES_URL=... go test -count=1 ./...` (local PostgreSQL
+  18.7). Next: M4 task 4.7.

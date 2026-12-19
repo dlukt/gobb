@@ -132,6 +132,19 @@ type Rank struct {
 	UpdatedAt time.Time
 }
 
+type Report struct {
+	ID             int64
+	ReporterUserID uuid.UUID
+	TargetType     string
+	TargetID       int64
+	Reason         string
+	Details        string
+	Status         string
+	ResolvedBy     pgtype.UUID
+	ResolvedAt     pgtype.Timestamptz
+	CreatedAt      time.Time
+}
+
 type SiteSetting struct {
 	Key       string
 	Value     string

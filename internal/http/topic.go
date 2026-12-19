@@ -176,6 +176,7 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 				card.QuoteHref = fmt.Sprintf("%s?quote=%d", canonical, post.ID)
 			}
 			if topicLive && viewer.IsAuthenticated() && viewer.CanWrite() {
+				card.ReportAction = fmt.Sprintf("/posts/%d/report", post.ID)
 				if (isOwner && forum.CanEditAt(post.CreatedAt, now, editWindowMinutes)) || canModerate {
 					card.EditHref = fmt.Sprintf("/posts/%d/edit", post.ID)
 				}

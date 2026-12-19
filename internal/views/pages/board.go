@@ -2,6 +2,7 @@ package pages
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/partials"
@@ -91,7 +92,11 @@ func countLabel(count int64, singular string) string {
 	if count == 1 {
 		return "1 " + singular
 	}
-	return strconv.FormatInt(count, 10) + " " + singular + "s"
+	plural := singular + "s"
+	if strings.HasSuffix(singular, "y") && !strings.HasSuffix(singular, "ay") && !strings.HasSuffix(singular, "ey") && !strings.HasSuffix(singular, "oy") && !strings.HasSuffix(singular, "uy") {
+		plural = strings.TrimSuffix(singular, "y") + "ies"
+	}
+	return strconv.FormatInt(count, 10) + " " + plural
 }
 
 const forumRowBaseClass = "flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between"

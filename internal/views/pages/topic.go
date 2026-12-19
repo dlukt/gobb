@@ -71,6 +71,7 @@ type PostCard struct {
 	AuthorSignatureHTML string
 	QuoteHref           string
 	EditHref            string
+	ReportAction        string
 	DeleteAction        string
 	Deleted             bool
 	RestoreAction       string
@@ -123,4 +124,8 @@ func deleteLabel(number int64) string {
 
 func restoreLabel(number int64) string {
 	return "Restore post #" + strconv.FormatInt(number, 10)
+}
+
+func reportLabel(number int64) string {
+	return "Report post #" + strconv.FormatInt(number, 10)
 }

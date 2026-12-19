@@ -49,7 +49,7 @@ func (s *Store) WithTx(ctx context.Context, fn func(tx store.Store) error) error
 		defer cancel()
 		_ = tx.Rollback(rollbackCtx)
 	}()
-	if err := fn(newWithQueries(s.pool, s.q.WithTx(tx))); err != nil {
+	if err := fn(newWithQueries(nil, s.q.WithTx(tx))); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

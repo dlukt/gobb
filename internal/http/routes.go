@@ -26,7 +26,6 @@ func (h *handler) registerScaffoldRoutes() {
 	// signed-in viewer who satisfies the verification policy. Bookmarks,
 	// subscriptions, and read-state actions remain available while unverified.
 	writeGated := []string{
-		"POST /posts/{id}/report",
 		"GET /messages",
 		"GET /messages/new",
 		"POST /messages/new",
@@ -45,14 +44,6 @@ func (h *handler) registerScaffoldRoutes() {
 		"POST /topics/{id}/subscribe",
 	}
 	for _, pattern := range account {
-		h.mux.HandleFunc(pattern, h.notImplemented(pattern))
-	}
-
-	moderation := []string{
-		"GET /mod/reports",
-		"POST /mod/reports/{id}/resolve",
-	}
-	for _, pattern := range moderation {
 		h.mux.HandleFunc(pattern, h.notImplemented(pattern))
 	}
 

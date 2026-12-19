@@ -69,6 +69,7 @@ type handler struct {
 	adminUsers     *adminpkg.UserService
 	adminRanks     *adminpkg.RankService
 	adminBans      *adminpkg.BanService
+	adminAudit     *adminpkg.AuditService
 	auth           *appauth.Adapter
 	ping           func(context.Context) error
 	trustedProxies []netip.Prefix
@@ -121,6 +122,7 @@ func newHandler(cfg Config) (*handler, error) {
 	var adminUsers *adminpkg.UserService
 	var adminRanks *adminpkg.RankService
 	var adminBans *adminpkg.BanService
+	var adminAudit *adminpkg.AuditService
 	if cfg.Store != nil {
 		forums = forum.NewService(cfg.Store)
 		adminBoard = adminpkg.NewBoardService(cfg.Store)
@@ -132,6 +134,7 @@ func newHandler(cfg Config) (*handler, error) {
 		adminUsers = adminpkg.NewUserService(cfg.Store, authSvc)
 		adminRanks = adminpkg.NewRankService(cfg.Store)
 		adminBans = adminpkg.NewBanService(cfg.Store, authSvc)
+		adminAudit = adminpkg.NewAuditService(cfg.Store)
 	}
 	h := &handler{
 		base:           base,
@@ -143,6 +146,7 @@ func newHandler(cfg Config) (*handler, error) {
 		adminUsers:     adminUsers,
 		adminRanks:     adminRanks,
 		adminBans:      adminBans,
+		adminAudit:     adminAudit,
 		auth:           cfg.Auth,
 		ping:           cfg.Ping,
 		trustedProxies: append([]netip.Prefix(nil), cfg.TrustedProxies...),
@@ -182,6 +186,7 @@ func (h *handler) registerRoutes() {
 	h.registerWriteRoutes()
 	h.registerReadRoutes()
 	h.registerModerationRoutes()
+	h.registerReportRoutes()
 	h.registerAdminRoutes()
 	h.registerScaffoldRoutes()
 }

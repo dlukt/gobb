@@ -332,7 +332,10 @@ plain HTML; Datastar requests receive patched fragments.
 
 ### Moderation and admin routes
 
-- `/mod/reports` and `/mod/reports/{id}/resolve` for report handling.
+- `/mod/reports` (with `?status=open|resolved|dismissed|all`) and
+  `POST /mod/reports/{id}/resolve` (`action=resolve|dismiss`) for report
+  handling; `/admin/reports` mirrors the queue for administrators with
+  `/admin/reports/{id}/resolve`.
 - `POST /mod/topics/{id}/{pin|lock|move|delete|restore|split|merge}`.
 - `POST /mod/posts/{id}/{delete|restore}`.
 - `/admin/categories`, `/admin/forums`, `/admin/groups`, `/admin/users`,

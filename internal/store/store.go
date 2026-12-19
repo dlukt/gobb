@@ -85,6 +85,71 @@ type UserAccount struct {
 	IsVerified bool
 }
 
+// Report status and target constants.
+const (
+	ReportStatusOpen      = "open"
+	ReportStatusResolved  = "resolved"
+	ReportStatusDismissed = "dismissed"
+	ReportTargetPost      = "post"
+)
+
+// Report is a user-submitted report of a post.
+type Report struct {
+	ID             int64
+	ReporterUserID string
+	TargetType     string
+	TargetID       int64
+	Reason         string
+	Details        string
+	Status         string
+	ResolvedBy     *string
+	ResolvedAt     *time.Time
+	CreatedAt      time.Time
+}
+
+// ReportListing combines a report with its target post, topic, and forum
+// context for moderation queues.
+type ReportListing struct {
+	Report           Report
+	PostID           int64
+	PostTopicID      int64
+	PostForumID      int64
+	PostAuthorUserID string
+	PostNumber       int64
+	PostBodyMD       string
+	PostDeleted      bool
+	TopicID          int64
+	TopicTitle       string
+	TopicSlug        string
+	TopicDeleted     bool
+	ForumID          int64
+	ForumTitle       string
+	ForumSlug        string
+}
+
+// ReportFilter narrows a report queue query. An empty Status matches all
+// statuses. Reports are returned only from visible forums where ViewerUserID
+// has both view and moderate permissions, or from every forum when the viewer
+// currently has the administrator role.
+type ReportFilter struct {
+	Status       string
+	ViewerUserID string
+	Limit        int64
+	Offset       int64
+}
+
+// AuditFilter narrows an audit log query. Actor, Action, TargetType, and
+// TargetID are case-insensitive substring filters; empty values match all.
+type AuditFilter struct {
+	Actor        string
+	Action       string
+	TargetType   string
+	TargetID     string
+	ViewerUserID string
+	Limit        int64
+	Offset       int64
+}
+
 // AuditEntry is an administrative or moderation action record.
 type AuditEntry struct {
 	ID          int64
@@ -369,6 +434,21 @@ type Store interface {
 	HasActiveBanForLogin(ctx context.Context, email, ip string, now time.Time) (bool, error)
 
 	InsertAudit(ctx context.Context, entry AuditEntry) (AuditEntry, error)
+	// ListAuditPage returns matching audit entries newest first (pagination via
+	// Limit/Offset) and the total count from one consistent read snapshot. The
+	// viewer must currently have the administrator role in the database.
+	ListAuditPage(ctx context.Context, filter AuditFilter) ([]AuditEntry, int64, error)
+
+	CreateReport(ctx context.Context, report Report) (Report, error)
+	GetReportByID(ctx context.Context, id int64) (Report, error)
+	LockReportByID(ctx context.Context, id int64) (Report, error)
+	// ResolveReport marks an open report resolved or dismissed. It returns
+	// ErrNotFound when the report is missing or no longer open.
+	ResolveReport(ctx context.Context, id int64, status, resolvedBy string, resolvedAt time.Time) (Report, error)
+	// ListReportsPage returns report listings matching filter, newest first
+	// (pagination via Limit/Offset), and the total count from one consistent
+	// read snapshot.
+	ListReportsPage(ctx context.Context, filter ReportFilter) ([]ReportListing, int64, error)
 
 	EnsureUserProfile(ctx context.Context, userID string) (UserProfile, error)
 	GetUserProfile(ctx context.Context, userID string) (UserProfile, error)
