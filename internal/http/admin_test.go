@@ -71,7 +71,7 @@ func TestAdminShellAccessLayoutAndCSRF(t *testing.T) {
 			}
 		}
 
-		for _, path := range []string{"/admin/categories", "/admin/forums"} {
+		for _, path := range []string{"/admin/categories", "/admin/forums", "/admin/groups"} {
 			sectionRec := admin.get(path)
 			if sectionRec.Code != http.StatusOK {
 				t.Fatalf("admin GET %s status = %d, want 200", path, sectionRec.Code)
@@ -85,7 +85,6 @@ func TestAdminShellAccessLayoutAndCSRF(t *testing.T) {
 			}
 		}
 		for _, path := range []string{
-			"/admin/groups",
 			"/admin/users",
 			"/admin/ranks",
 			"/admin/bans",
@@ -129,10 +128,15 @@ func TestAdminShellAccessLayoutAndCSRF(t *testing.T) {
 			t.Fatalf("admin POST with bad CSRF status = %d body = %q", rec.Code, rec.Body.String())
 		}
 		rec = admin.postForm("/admin/groups", nil)
-		if rec.Code != http.StatusNotImplemented {
-			t.Fatalf("admin POST with CSRF status = %d, want 501", rec.Code)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("admin group POST with CSRF and empty form status = %d, want 400", rec.Code)
 		}
-		mustContainAll(t, rec.Body.String(), "Groups", "Not implemented yet", `aria-label="Administration"`)
+		mustContainAll(t, rec.Body.String(), "Enter a group name.", `id="create-group-form"`)
+		rec = admin.postForm("/admin/users", nil)
+		if rec.Code != http.StatusNotImplemented {
+			t.Fatalf("admin placeholder POST with CSRF status = %d, want 501", rec.Code)
+		}
+		mustContainAll(t, rec.Body.String(), "Users", "Not implemented yet", `aria-label="Administration"`)
 
 		// Descendant and root POST fallbacks stay protected from non-admins.
 		for _, path := range []string{"/admin/unknown", "/admin/"} {

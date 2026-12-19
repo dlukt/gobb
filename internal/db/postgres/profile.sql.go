@@ -13,6 +13,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getUserDefaultsInitialized = `-- name: GetUserDefaultsInitialized :one
+SELECT defaults_initialized
+FROM user_profiles
+WHERE user_id = $1
+`
+
+func (q *Queries) GetUserDefaultsInitialized(ctx context.Context, userID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, getUserDefaultsInitialized, userID)
+	var defaults_initialized bool
+	err := row.Scan(&defaults_initialized)
+	return defaults_initialized, err
+}
+
 const listRecentPostsByAuthor = `-- name: ListRecentPostsByAuthor :many
 SELECT p.id, p.topic_id, p.forum_id, p.author_user_id, p.post_number, p.body_md, p.body_html,
        p.reply_to_post_id, p.edited_at, p.edit_count, p.deleted_at, p.deleted_by,
@@ -189,6 +202,20 @@ func (q *Queries) ListRecentTopicsByAuthor(ctx context.Context, arg ListRecentTo
 	return items, nil
 }
 
+const markUserDefaultsInitialized = `-- name: MarkUserDefaultsInitialized :execrows
+UPDATE user_profiles
+SET defaults_initialized = TRUE
+WHERE user_id = $1
+`
+
+func (q *Queries) MarkUserDefaultsInitialized(ctx context.Context, userID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, markUserDefaultsInitialized, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateUserProfile = `-- name: UpdateUserProfile :one
 UPDATE user_profiles
 SET bio = $1,
@@ -198,7 +225,7 @@ SET bio = $1,
     signature_html = $5,
     updated_at = $6
 WHERE user_id = $7
-RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
           last_active_at, post_count, topic_count, created_at, updated_at
 `
 
@@ -232,6 +259,7 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.Website,
 		&i.SignatureMd,
 		&i.SignatureHtml,
+		&i.DefaultsInitialized,
 		&i.LastActiveAt,
 		&i.PostCount,
 		&i.TopicCount,

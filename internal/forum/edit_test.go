@@ -484,14 +484,26 @@ func TestEditRevalidatesViewerAuthorization(t *testing.T) {
 		unverifiedViewer := &auth.Viewer{User: &core.UserPublic{
 			ID: core.ID(unverifiedID), Email: result.User.Email, Username: result.User.Username, Role: core.RoleUser,
 		}}
-		created, err := svc.CreateTopic(ctx, unverifiedViewer, board.ID, "Stale viewer topic", "Body")
-		if err != nil {
-			t.Fatalf("CreateTopic with fixture viewer: %v", err)
+		if _, err := svc.CreateTopic(ctx, unverifiedViewer, board.ID, "Stale viewer topic", "Body"); !errors.Is(err, forum.ErrForbidden) {
+			t.Fatalf("unverified CreateTopic error = %v, want ErrForbidden", err)
 		}
-		if _, err := svc.EditPost(ctx, unverifiedViewer, created.Post.ID, "Edited", ""); !errors.Is(err, forum.ErrForbidden) {
+		topic, err := fx.Store.CreateTopic(ctx, store.Topic{
+			ForumID: board.ID, AuthorUserID: unverifiedID, Title: "Stale viewer topic", Slug: "stale-viewer-topic",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		post, err := fx.Store.CreatePost(ctx, store.Post{
+			TopicID: topic.ID, ForumID: board.ID, AuthorUserID: unverifiedID,
+			PostNumber: 1, BodyMD: "Body", BodyHTML: "<p>Body</p>",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.EditPost(ctx, unverifiedViewer, post.ID, "Edited", ""); !errors.Is(err, forum.ErrForbidden) {
 			t.Fatalf("unverified EditPost error = %v, want ErrForbidden", err)
 		}
-		if _, err := svc.DeletePost(ctx, unverifiedViewer, created.Post.ID); !errors.Is(err, forum.ErrForbidden) {
+		if _, err := svc.DeletePost(ctx, unverifiedViewer, post.ID); !errors.Is(err, forum.ErrForbidden) {
 			t.Fatalf("unverified DeletePost error = %v, want ErrForbidden", err)
 		}
 
@@ -504,7 +516,7 @@ func TestEditRevalidatesViewerAuthorization(t *testing.T) {
 		if _, err := fx.Harness.Auth.UpdateRole(ctx, core.ID(admin.ID), core.RoleUser); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.EditPost(ctx, staleAdmin, created.Post.ID, "Hijack", ""); !errors.Is(err, forum.ErrForbidden) {
+		if _, err := svc.EditPost(ctx, staleAdmin, post.ID, "Hijack", ""); !errors.Is(err, forum.ErrForbidden) {
 			t.Fatalf("stale admin EditPost error = %v, want ErrForbidden", err)
 		}
 
@@ -522,7 +534,7 @@ func TestEditRevalidatesViewerAuthorization(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := svc.EditPost(ctx, unverifiedViewer, created.Post.ID, "Verified edit", ""); err != nil {
+		if _, err := svc.EditPost(ctx, unverifiedViewer, post.ID, "Verified edit", ""); err != nil {
 			t.Fatalf("verified EditPost: %v", err)
 		}
 	})

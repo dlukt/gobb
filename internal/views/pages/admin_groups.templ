@@ -1,0 +1,309 @@
+package pages
+
+import (
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/components/label"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ adminGroupFormFields(idPrefix string, values AdminGroupValues, errors AdminGroupErrors) {
+	@adminInputField(idPrefix+"-name", "name", "Name", values.Name, "", true, errors.Name)
+	@adminInputField(idPrefix+"-slug", "slug", "Slug", values.Slug, "Lowercase letters, numbers, and hyphens. Leave blank to generate from the name.", false, errors.Slug)
+	@adminTextAreaField(idPrefix+"-description", "description", "Description", values.Description, "Shown on the group administration list.", 3, errors.Description)
+}
+
+templ AdminGroups(data AdminGroupsData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Groups",
+		Description: "Manage system and custom groups, membership, and permissions.",
+	}) {
+		<div class="space-y-8">
+			<section aria-labelledby="new-group-heading">
+				<h2 id="new-group-heading" class="mb-3 text-xl font-semibold tracking-tight">New group</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						<form id="create-group-form" method="post" action="/admin/groups" class="space-y-4" novalidate>
+							@partials.CSRFInput()
+							@adminGroupFormFields("group-create", data.CreateValues, data.CreateErrors)
+							@button.Button(button.Props{Type: button.TypeSubmit}) {
+								Create group
+							}
+						</form>
+					}
+				}
+			</section>
+			<section aria-labelledby="group-list-heading">
+				<h2 id="group-list-heading" class="mb-3 text-xl font-semibold tracking-tight">All groups</h2>
+				if len(data.Groups) == 0 {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "py-2"}) {
+							<p class="py-4 text-sm text-muted-foreground">No groups yet.</p>
+						}
+					}
+				} else {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "p-0"}) {
+							<ul class="divide-y divide-border">
+								for _, group := range data.Groups {
+									<li class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between">
+										<div class="min-w-0 flex-1">
+											<div class="flex flex-wrap items-center gap-2">
+												<h3 class="text-base font-medium">{ group.Name }</h3>
+												if group.IsSystem {
+													<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">System</span>
+												} else {
+													<span class="rounded-md border border-border px-1.5 py-0.5 text-xs text-muted-foreground">Custom</span>
+												}
+											</div>
+											<p class="mt-0.5 text-xs text-muted-foreground">/{ group.Slug }</p>
+											if group.Description != "" {
+												<p class="mt-1 max-w-2xl text-sm text-muted-foreground">{ group.Description }</p>
+											}
+											if len(group.GlobalPermissions) > 0 {
+												<p class="mt-1 text-xs text-muted-foreground">Global permissions: { joinStrings(group.GlobalPermissions, ", ") }</p>
+											} else {
+												<p class="mt-1 text-xs text-muted-foreground">No global permissions</p>
+											}
+										</div>
+										<div class="flex flex-wrap items-center gap-2">
+											@button.Button(button.Props{Href: group.EditHref, Variant: button.VariantOutline, Size: button.SizeSm}) {
+												Edit
+											}
+											@button.Button(button.Props{Href: group.PermissionsHref, Variant: button.VariantOutline, Size: button.SizeSm}) {
+												Forum permissions
+											}
+											if !group.IsSystem {
+												<form method="post" action={ templ.SafeURL(group.DeleteAction) } class="inline">
+													@partials.CSRFInput()
+													@button.Button(button.Props{
+														Type:       button.TypeSubmit,
+														Variant:    button.VariantDestructive,
+														Size:       button.SizeXs,
+														Attributes: templ.Attributes{"aria-label": "Delete " + group.Name},
+													}) {
+														Delete
+													}
+												</form>
+											}
+										</div>
+									</li>
+								}
+							</ul>
+						}
+					}
+				}
+			</section>
+		</div>
+	}
+}
+
+templ AdminGroupEdit(data AdminGroupEditData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Edit group",
+		Description: "Update group details, global permissions, and membership.",
+	}) {
+		<div class="space-y-8">
+			<section aria-labelledby="group-details-heading">
+				<h2 id="group-details-heading" class="mb-3 text-xl font-semibold tracking-tight">Group details</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						<form id="edit-group-form" method="post" action={ templ.SafeURL("/admin/groups/" + int64String(data.GroupID)) } class="space-y-4" novalidate>
+							@partials.CSRFInput()
+							@adminGroupFormFields("group-edit", data.Values, data.Errors)
+							if data.IsSystem {
+								<p class="text-xs text-muted-foreground">System group slugs are fixed and system groups cannot be deleted.</p>
+							}
+							<div class="flex flex-wrap items-center gap-2">
+								@button.Button(button.Props{Type: button.TypeSubmit}) {
+									Save group
+								}
+								@button.Button(button.Props{Href: data.CancelHref, Variant: button.VariantOutline}) {
+									Cancel
+								}
+							</div>
+						</form>
+					}
+				}
+			</section>
+			<section aria-labelledby="global-permissions-heading">
+				<h2 id="global-permissions-heading" class="mb-3 text-xl font-semibold tracking-tight">Global permissions</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						@formError("global-permissions-error", data.GlobalError)
+						<form id="global-permissions-form" method="post" action={ templ.SafeURL("/admin/groups/" + int64String(data.GroupID) + "/global-permissions") } class="space-y-4">
+							@partials.CSRFInput()
+							<input type="hidden" name="global_permissions_submitted" value="1"/>
+							<div class="space-y-3">
+								for _, option := range data.GlobalPermissionOptions {
+									<div class="flex items-start gap-3">
+										<input
+											id={ "global-permission-" + option.Value }
+											name="permissions"
+											type="checkbox"
+											value={ option.Value }
+											checked?={ data.GlobalPermissions[option.Value] }
+											class="mt-0.5 size-4 rounded border border-input accent-primary"
+										/>
+										<div class="space-y-0.5">
+											@label.Label(label.Props{For: "global-permission-" + option.Value}) {
+												{ option.Label }
+											}
+											<p class="text-xs text-muted-foreground">{ option.Description }</p>
+										</div>
+									</div>
+								}
+							</div>
+							@button.Button(button.Props{Type: button.TypeSubmit}) {
+								Save global permissions
+							}
+						</form>
+					}
+				}
+			</section>
+			<section aria-labelledby="forum-permissions-link-heading">
+				<h2 id="forum-permissions-link-heading" class="mb-3 text-xl font-semibold tracking-tight">Forum permissions</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "flex flex-wrap items-center justify-between gap-3"}) {
+						<p class="text-sm text-muted-foreground">Configure this group's view, posting, attachment, and moderation grants per forum in the permission matrix.</p>
+						@button.Button(button.Props{Href: data.PermissionsHref, Variant: button.VariantOutline}) {
+							Open forum permission matrix
+						}
+					}
+				}
+			</section>
+			<section aria-labelledby="group-members-heading">
+				<h2 id="group-members-heading" class="mb-3 text-xl font-semibold tracking-tight">Members</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						if data.GroupID != 0 && data.Slug == "administrators" {
+							<p class="text-xs text-muted-foreground">Adding a member here grants the auth admin role; removing a member removes the admin role.</p>
+						}
+						<form id="add-member-form" method="post" action={ templ.SafeURL("/admin/groups/" + int64String(data.GroupID) + "/members") } class="flex flex-wrap items-end gap-2">
+							@partials.CSRFInput()
+							<div class="min-w-0 flex-1">
+								@adminInputField("group-member-user", "user", "Add member", data.MemberInput, "Username, email, or user ID.", true, data.MemberError)
+							</div>
+							@button.Button(button.Props{Type: button.TypeSubmit}) {
+								Add member
+							}
+						</form>
+						if len(data.Members) == 0 {
+							<p class="text-sm text-muted-foreground">No members yet.</p>
+						} else {
+							<ul class="divide-y divide-border rounded-lg border border-border">
+								for _, member := range data.Members {
+									<li class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+										<div class="min-w-0">
+											<div class="flex flex-wrap items-center gap-2">
+												<span class="font-medium">{ member.Username }</span>
+												if member.IsAdmin {
+													<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">Administrator</span>
+												}
+											</div>
+											<p class="text-xs text-muted-foreground">{ member.Email }</p>
+										</div>
+										<form method="post" action={ templ.SafeURL(member.RemoveAction) } class="inline">
+											@partials.CSRFInput()
+											@button.Button(button.Props{
+												Type:       button.TypeSubmit,
+												Variant:    button.VariantDestructive,
+												Size:       button.SizeXs,
+												Attributes: templ.Attributes{"aria-label": "Remove " + member.Username},
+											}) {
+												Remove
+											}
+										</form>
+									</li>
+								}
+							</ul>
+						}
+					}
+				}
+			</section>
+		</div>
+	}
+}
+
+templ AdminGroupForumPermissions(data AdminForumPermissionsData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Forum permissions: " + data.GroupName,
+		Description: "Choose the forum permissions granted to this group. Administrators bypass forum permissions.",
+	}) {
+		<div class="space-y-4">
+			@formError("forum-permissions-error", data.Error)
+			if len(data.Rows) == 0 {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "py-2"}) {
+						<p class="py-4 text-sm text-muted-foreground">No forums exist yet. Create a forum before configuring the permission matrix.</p>
+					}
+				}
+			} else {
+				<form id="forum-permissions-form" method="post" action={ templ.SafeURL(data.Action) } class="space-y-4">
+					@partials.CSRFInput()
+					<input type="hidden" name="forum_permissions_submitted" value="1"/>
+					for _, row := range data.Rows {
+						<input type="hidden" name="forum_id" value={ int64String(row.ForumID) }/>
+					}
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "p-0"}) {
+							<div class="overflow-x-auto">
+								<table class="w-full text-left text-sm">
+									<caption class="sr-only">Forum permissions for { data.GroupName }</caption>
+									<thead class="border-b border-border bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
+										<tr>
+											<th scope="col" class="px-4 py-2.5 font-medium">Forum</th>
+											for _, option := range data.Options {
+												<th scope="col" class="px-4 py-2.5 text-center font-medium" title={ option.Description }>{ option.Label }</th>
+											}
+										</tr>
+									</thead>
+									<tbody class="divide-y divide-border">
+										for _, row := range data.Rows {
+											<tr>
+												<th scope="row" class="px-4 py-3 font-normal">
+													<div class="font-medium">{ row.Title }</div>
+													<div class="text-xs text-muted-foreground">
+														{ row.CategoryTitle }
+														if row.IsSubforum {
+															<span>· Subforum</span>
+														}
+													</div>
+												</th>
+												for _, option := range data.Options {
+													<td class="px-4 py-3 text-center">
+														<input
+															id={ "forum-permission-" + int64String(row.ForumID) + "-" + option.Value }
+															name="grant"
+															type="checkbox"
+															value={ forumGrantValue(row.ForumID, option.Value) }
+															checked?={ row.Granted[option.Value] }
+															aria-label={ option.Label + " for " + row.Title }
+															class="size-4 rounded border border-input accent-primary"
+														/>
+													</td>
+												}
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						}
+					}
+					<div class="flex flex-wrap items-center gap-2">
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Save forum permissions
+						}
+						@button.Button(button.Props{Href: data.CancelHref, Variant: button.VariantOutline}) {
+							Cancel
+						}
+					</div>
+				</form>
+			}
+		</div>
+	}
+}

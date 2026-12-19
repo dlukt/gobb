@@ -266,6 +266,7 @@ func Run(t *testing.T, factory Factory) {
 		}
 	})
 
+	runGroups(t, factory)
 	runBoard(t, factory)
 	runReadState(t, factory)
 }

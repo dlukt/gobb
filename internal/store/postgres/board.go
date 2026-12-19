@@ -72,6 +72,36 @@ func (s *Store) UpdateUserProfile(ctx context.Context, profile store.UserProfile
 	return convertUserProfile(row), nil
 }
 
+func (s *Store) UserDefaultsInitialized(ctx context.Context, userID string) (bool, error) {
+	uid, err := uuid.Parse(userID)
+	if err != nil {
+		return false, store.ErrNotFound
+	}
+	value, err := s.q.GetUserDefaultsInitialized(ctx, uid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, store.ErrNotFound
+	}
+	if err != nil {
+		return false, err
+	}
+	return value, nil
+}
+
+func (s *Store) MarkUserDefaultsInitialized(ctx context.Context, userID string) error {
+	uid, err := uuid.Parse(userID)
+	if err != nil {
+		return store.ErrNotFound
+	}
+	affected, err := s.q.MarkUserDefaultsInitialized(ctx, uid)
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) EnsureUserSettings(ctx context.Context, userID string) (store.UserSettings, error) {
 	uid, err := uuid.Parse(userID)
 	if err != nil {
@@ -410,6 +440,10 @@ func (s *Store) EnsureForumPermission(ctx context.Context, forumID, groupID int6
 		GroupID:    groupID,
 		Permission: permission,
 	})
+}
+
+func (s *Store) DeleteForumPermissionsByGroup(ctx context.Context, groupID int64) error {
+	return s.q.DeleteForumPermissionsByGroup(ctx, groupID)
 }
 
 func (s *Store) HasForumPermission(ctx context.Context, forumID, groupID int64, permission string) (bool, error) {

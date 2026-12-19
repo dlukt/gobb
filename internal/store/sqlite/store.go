@@ -93,6 +93,17 @@ func (s *Store) EnsureGroup(ctx context.Context, seed store.GroupSeed) (store.Gr
 	return convertGroup(group), nil
 }
 
+func (s *Store) GetGroupByID(ctx context.Context, id int64) (store.Group, error) {
+	group, err := s.q.GetGroupByID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Group{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Group{}, err
+	}
+	return convertGroup(group), nil
+}
+
 func (s *Store) GetGroupBySlug(ctx context.Context, slug string) (store.Group, error) {
 	group, err := s.q.GetGroupBySlug(ctx, slug)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -116,11 +127,71 @@ func (s *Store) ListGroups(ctx context.Context) ([]store.Group, error) {
 	return groups, nil
 }
 
+func (s *Store) LockGroupByID(ctx context.Context, id int64) (store.Group, error) {
+	group, err := s.q.LockGroupByID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Group{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Group{}, err
+	}
+	return convertGroup(group), nil
+}
+
+func (s *Store) CreateGroup(ctx context.Context, group store.Group) (store.Group, error) {
+	createdAt, updatedAt := ensureTimestamps(group.CreatedAt, group.UpdatedAt)
+	row, err := s.q.CreateGroup(ctx, dbgen.CreateGroupParams{
+		Name:        group.Name,
+		Slug:        group.Slug,
+		Description: group.Description,
+		IsSystem:    boolToInt64(group.IsSystem),
+		CreatedAt:   createdAt,
+		UpdatedAt:   updatedAt,
+	})
+	if err != nil {
+		return store.Group{}, err
+	}
+	return convertGroup(row), nil
+}
+
+func (s *Store) UpdateGroup(ctx context.Context, group store.Group) (store.Group, error) {
+	updatedAt := group.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdateGroup(ctx, dbgen.UpdateGroupParams{
+		Name:        group.Name,
+		Slug:        group.Slug,
+		Description: group.Description,
+		UpdatedAt:   updatedAt,
+		ID:          group.ID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Group{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Group{}, err
+	}
+	return convertGroup(row), nil
+}
+
+func (s *Store) DeleteGroup(ctx context.Context, id int64) error {
+	_, err := s.q.DeleteGroup(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.ErrNotFound
+	}
+	return err
+}
+
 func (s *Store) EnsureGlobalPermission(ctx context.Context, groupID int64, permission string) error {
 	return s.q.EnsureGlobalPermission(ctx, dbgen.EnsureGlobalPermissionParams{
 		GroupID:    groupID,
 		Permission: permission,
 	})
+}
+
+func (s *Store) DeleteGlobalPermissions(ctx context.Context, groupID int64) error {
+	return s.q.DeleteGlobalPermissionsByGroup(ctx, groupID)
 }
 
 func (s *Store) ListGlobalPermissions(ctx context.Context, groupID int64) ([]string, error) {
@@ -142,6 +213,34 @@ func (s *Store) EnsureUserGroup(ctx context.Context, userID string, groupID int6
 	})
 }
 
+func (s *Store) DeleteUserGroup(ctx context.Context, userID string, groupID int64) error {
+	affected, err := s.q.DeleteUserGroup(ctx, dbgen.DeleteUserGroupParams{
+		UserID:  userID,
+		GroupID: groupID,
+	})
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) HasUserGroup(ctx context.Context, userID string, groupID int64) (bool, error) {
+	_, err := s.q.HasUserGroup(ctx, dbgen.HasUserGroupParams{
+		UserID:  userID,
+		GroupID: groupID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (s *Store) ListUserGroups(ctx context.Context, userID string) ([]store.Group, error) {
 	rows, err := s.q.ListUserGroups(ctx, userID)
 	if err != nil {
@@ -152,6 +251,61 @@ func (s *Store) ListUserGroups(ctx context.Context, userID string) ([]store.Grou
 		groups = append(groups, convertGroup(row))
 	}
 	return groups, nil
+}
+
+func (s *Store) ListGroupMembers(ctx context.Context, groupID int64) ([]store.UserAccount, error) {
+	rows, err := s.q.ListGroupMembers(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	members := make([]store.UserAccount, 0, len(rows))
+	for _, row := range rows {
+		members = append(members, store.UserAccount{
+			ID:         row.ID,
+			Username:   row.Username,
+			Email:      row.Email,
+			Role:       row.Role,
+			IsVerified: row.IsVerified != 0,
+		})
+	}
+	return members, nil
+}
+
+func (s *Store) GetUserAccountByID(ctx context.Context, userID string) (store.UserAccount, error) {
+	row, err := s.q.GetUserAccountByID(ctx, userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.UserAccount{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.UserAccount{}, err
+	}
+	return store.UserAccount{
+		ID:         row.ID,
+		Username:   row.Username,
+		Email:      row.Email,
+		Role:       row.Role,
+		IsVerified: row.IsVerified != 0,
+	}, nil
+}
+
+func (s *Store) GetUserAccountByIdentifier(ctx context.Context, identifier string) (store.UserAccount, error) {
+	row, err := s.q.GetUserAccountByIdentifier(ctx, dbgen.GetUserAccountByIdentifierParams{
+		Username: identifier,
+		LOWER:    identifier,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.UserAccount{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.UserAccount{}, err
+	}
+	return store.UserAccount{
+		ID:         row.ID,
+		Username:   row.Username,
+		Email:      row.Email,
+		Role:       row.Role,
+		IsVerified: row.IsVerified != 0,
+	}, nil
 }
 
 func (s *Store) InsertAudit(ctx context.Context, entry store.AuditEntry) (store.AuditEntry, error) {

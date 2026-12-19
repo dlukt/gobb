@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/deicod/auth/core"
 	"github.com/dlukt/gobb/internal/auth"
 	"github.com/dlukt/gobb/internal/forum"
 	"github.com/dlukt/gobb/internal/store"
@@ -457,4 +458,48 @@ func TestWriteRevalidatesArchiveAndVisibilityPostgres(t *testing.T) {
 	if _, err := fx.Store.GetTopicBySlug(ctx, hiddenBoard.ID, "hidden-race-topic"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("hidden topic lookup error = %v, want ErrNotFound", err)
 	}
+}
+
+func TestWriteRevalidatesStaleAdminRole(t *testing.T) {
+	runWriteDBTests(t, func(t *testing.T, fx *testboard.Fixture) {
+		ctx := context.Background()
+		svc := forum.NewService(fx.Store)
+		bob := fx.Users["bob"]
+		staleAdmin := &auth.Viewer{User: &core.UserPublic{
+			ID:         core.ID(bob.ID),
+			Username:   bob.Username,
+			Role:       core.RoleAdmin,
+			IsVerified: true,
+		}}
+		// A forum with no grants for bob's actual registered role.
+		private, err := fx.Store.CreateForum(ctx, store.Forum{
+			CategoryID: fx.Categories["general"].ID,
+			Title:      "Stale admin forum",
+			Slug:       "stale-admin-forum",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.CreateTopic(ctx, staleAdmin, private.ID, "Stale topic", "Body"); !errors.Is(err, forum.ErrForbidden) {
+			t.Fatalf("stale admin CreateTopic error = %v, want ErrForbidden", err)
+		}
+		if count, err := fx.Store.CountTopicsByForum(ctx, private.ID); err != nil || count != 0 {
+			t.Fatalf("stale admin topic count = %d, %v, want 0", count, err)
+		}
+		topic, err := fx.Store.CreateTopic(ctx, store.Topic{
+			ForumID:      private.ID,
+			AuthorUserID: fx.Users["alice"].ID,
+			Title:        "Existing",
+			Slug:         "existing",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.CreateReply(ctx, staleAdmin, topic.ID, "Stale reply", nil); !errors.Is(err, forum.ErrForbidden) {
+			t.Fatalf("stale admin CreateReply error = %v, want ErrForbidden", err)
+		}
+		if count, err := fx.Store.CountPostsByTopic(ctx, topic.ID); err != nil || count != 0 {
+			t.Fatalf("stale admin post count = %d, %v, want 0", count, err)
+		}
+	})
 }

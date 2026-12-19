@@ -29,6 +29,8 @@ CREATE TABLE groups (
     updated_at TIMESTAMPTZ NOT NULL
 );
 
+CREATE UNIQUE INDEX idx_groups_name_lower ON groups (LOWER(name));
+
 CREATE TABLE global_permissions (
     group_id BIGINT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     permission TEXT NOT NULL,
@@ -67,6 +69,7 @@ CREATE TABLE user_profiles (
     website TEXT NOT NULL DEFAULT '',
     signature_md TEXT NOT NULL DEFAULT '',
     signature_html TEXT NOT NULL DEFAULT '',
+    defaults_initialized BOOLEAN NOT NULL DEFAULT FALSE,
     last_active_at TIMESTAMPTZ,
     post_count BIGINT NOT NULL DEFAULT 0,
     topic_count BIGINT NOT NULL DEFAULT 0,

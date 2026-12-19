@@ -132,6 +132,14 @@ var DefaultForumPermissions = map[string][]string{
 func Apply(ctx context.Context, st store.Store) error {
 	return st.WithTx(ctx, func(tx store.Store) error {
 		for _, systemGroup := range SystemGroups {
+			// Seed default global permissions only when creating a system group.
+			// Administrators may later revoke them and a restart must not restore
+			// those edits.
+			_, getErr := tx.GetGroupBySlug(ctx, systemGroup.Slug)
+			created := errors.Is(getErr, store.ErrNotFound)
+			if getErr != nil && !created {
+				return fmt.Errorf("look up group %q: %w", systemGroup.Slug, getErr)
+			}
 			group, err := tx.EnsureGroup(ctx, store.GroupSeed{
 				Name:        systemGroup.Name,
 				Slug:        systemGroup.Slug,
@@ -140,6 +148,9 @@ func Apply(ctx context.Context, st store.Store) error {
 			})
 			if err != nil {
 				return fmt.Errorf("seed group %q: %w", systemGroup.Slug, err)
+			}
+			if !created {
+				continue
 			}
 			for _, permission := range systemGroup.GlobalPermissions {
 				if err := tx.EnsureGlobalPermission(ctx, group.ID, permission); err != nil {

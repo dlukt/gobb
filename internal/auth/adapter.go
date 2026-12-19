@@ -117,6 +117,11 @@ func (a *Adapter) Middleware(next http.Handler) http.Handler {
 		ctx = WithCSRFToken(ctx, token)
 
 		if !isSafeMethod(r.Method) {
+			// Bound form parsing before CSRF middleware reads a form token so an
+			// oversized body cannot be parsed ahead of per-handler form limits.
+			if r.Body != nil {
+				r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+			}
 			if err := a.csrf.validate(r); err != nil {
 				http.Error(w, "invalid csrf token", http.StatusForbidden)
 				return

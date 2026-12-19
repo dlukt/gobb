@@ -19,7 +19,7 @@ SET post_count = CASE WHEN post_count + $1::bigint < 0 THEN 0 ELSE post_count + 
     topic_count = CASE WHEN topic_count + $2::bigint < 0 THEN 0 ELSE topic_count + $2::bigint END,
     updated_at = $3::timestamptz
 WHERE user_id = $4::uuid
-RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
           last_active_at, post_count, topic_count, created_at, updated_at
 `
 
@@ -47,6 +47,7 @@ func (q *Queries) AdjustUserPostStats(ctx context.Context, arg AdjustUserPostSta
 		&i.Website,
 		&i.SignatureMd,
 		&i.SignatureHtml,
+		&i.DefaultsInitialized,
 		&i.LastActiveAt,
 		&i.PostCount,
 		&i.TopicCount,
@@ -819,7 +820,7 @@ func (q *Queries) GetUserAuthState(ctx context.Context, id uuid.UUID) (GetUserAu
 }
 
 const getUserProfile = `-- name: GetUserProfile :one
-SELECT user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+SELECT user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
        last_active_at, post_count, topic_count, created_at, updated_at
 FROM user_profiles
 WHERE user_id = $1
@@ -837,6 +838,7 @@ func (q *Queries) GetUserProfile(ctx context.Context, userID uuid.UUID) (UserPro
 		&i.Website,
 		&i.SignatureMd,
 		&i.SignatureHtml,
+		&i.DefaultsInitialized,
 		&i.LastActiveAt,
 		&i.PostCount,
 		&i.TopicCount,
@@ -898,7 +900,7 @@ SET post_count = CASE WHEN post_count + $1::bigint < 0 THEN 0 ELSE post_count + 
     last_active_at = $3::timestamptz,
     updated_at = $4::timestamptz
 WHERE user_id = $5::uuid
-RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
           last_active_at, post_count, topic_count, created_at, updated_at
 `
 
@@ -928,6 +930,7 @@ func (q *Queries) IncrementUserPostStats(ctx context.Context, arg IncrementUserP
 		&i.Website,
 		&i.SignatureMd,
 		&i.SignatureHtml,
+		&i.DefaultsInitialized,
 		&i.LastActiveAt,
 		&i.PostCount,
 		&i.TopicCount,

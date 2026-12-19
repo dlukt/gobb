@@ -1556,3 +1556,36 @@ func exerciseAccountFlow(t *testing.T, fx *accountFixture) {
 		t.Fatalf("new password login status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestLoginInitializesRegisteredAfterProfileSettingsCreated(t *testing.T) {
+	runAccountDBTests(t, func(t *testing.T, fx *accountFixture) {
+		ctx := context.Background()
+		result := fx.registerUser(t, "profile-first@example.com", "profilefirst", "TestPassword123!", true)
+		userID := string(result.User.ID)
+		// Simulate an account whose profile/settings rows were created by the
+		// settings page before registration defaults completed.
+		if _, err := fx.store.EnsureUserProfile(ctx, userID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fx.store.EnsureUserSettings(ctx, userID); err != nil {
+			t.Fatal(err)
+		}
+		_ = loginAccountClient(t, fx, "profile-first@example.com", "TestPassword123!")
+		groups, err := fx.store.ListUserGroups(ctx, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, group := range groups {
+			if group.Slug == "registered" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("login did not initialize registered membership: %+v", groups)
+		}
+		if initialized, err := fx.store.UserDefaultsInitialized(ctx, userID); err != nil || !initialized {
+			t.Fatalf("UserDefaultsInitialized after first login = %t, %v", initialized, err)
+		}
+	})
+}

@@ -249,16 +249,22 @@ func (c *Creator) Create(ctx context.Context, in Input) (result Result, retErr e
 		if err != nil {
 			return err
 		}
-		promoted, err = bound.UpdateRole(ctx, verified.User.ID, core.RoleAdmin)
-		if err != nil {
-			return fmt.Errorf("promote admin role: %w", err)
-		}
 		group, err = txStore.GetGroupBySlug(ctx, AdministratorsGroupSlug)
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				return fmt.Errorf("administrators group not found (run migrations and seeding first): %w", err)
 			}
 			return fmt.Errorf("load administrators group: %w", err)
+		}
+		// Lock order: group -> user, matching group membership and role
+		// administration transactions.
+		group, err = txStore.LockGroupByID(ctx, group.ID)
+		if err != nil {
+			return fmt.Errorf("lock administrators group: %w", err)
+		}
+		promoted, err = bound.UpdateRole(ctx, verified.User.ID, core.RoleAdmin)
+		if err != nil {
+			return fmt.Errorf("promote admin role: %w", err)
 		}
 		if err := txStore.EnsureUserGroup(ctx, string(promoted.ID), group.ID); err != nil {
 			return fmt.Errorf("ensure administrators membership: %w", err)

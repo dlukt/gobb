@@ -56,6 +56,28 @@ func (s *Store) UpdateUserProfile(ctx context.Context, profile store.UserProfile
 	return convertUserProfile(row), nil
 }
 
+func (s *Store) UserDefaultsInitialized(ctx context.Context, userID string) (bool, error) {
+	value, err := s.q.GetUserDefaultsInitialized(ctx, userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, store.ErrNotFound
+	}
+	if err != nil {
+		return false, err
+	}
+	return value != 0, nil
+}
+
+func (s *Store) MarkUserDefaultsInitialized(ctx context.Context, userID string) error {
+	affected, err := s.q.MarkUserDefaultsInitialized(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) EnsureUserSettings(ctx context.Context, userID string) (store.UserSettings, error) {
 	if err := s.q.EnsureUserSettings(ctx, dbgen.EnsureUserSettingsParams{
 		UserID:    userID,
@@ -368,6 +390,10 @@ func (s *Store) EnsureForumPermission(ctx context.Context, forumID, groupID int6
 		GroupID:    groupID,
 		Permission: permission,
 	})
+}
+
+func (s *Store) DeleteForumPermissionsByGroup(ctx context.Context, groupID int64) error {
+	return s.q.DeleteForumPermissionsByGroup(ctx, groupID)
 }
 
 func (s *Store) HasForumPermission(ctx context.Context, forumID, groupID int64, permission string) (bool, error) {

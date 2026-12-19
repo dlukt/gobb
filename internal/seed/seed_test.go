@@ -199,4 +199,27 @@ func testSeed(t *testing.T, h *testdb.Harness) {
 	if got, err := st.GetSetting(ctx, "site.name"); err != nil || got != "Custom Forum" {
 		t.Fatalf("site.name after second seed = %q, %v", got, err)
 	}
+
+	// Admin-edited global permissions must survive restarts/seeding. Removing a
+	// default permission and re-running Apply must not restore it.
+	guests, err := st.GetGroupBySlug(ctx, "guests")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteGlobalPermissions(ctx, guests.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.EnsureGlobalPermission(ctx, guests.ID, "view_members"); err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Apply(ctx, st); err != nil {
+		t.Fatalf("third seed.Apply: %v", err)
+	}
+	permissions, err := st.ListGlobalPermissions(ctx, guests.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(permissions) != 1 || permissions[0] != "view_members" {
+		t.Fatalf("guests permissions after re-seed = %v, want [view_members]", permissions)
+	}
 }

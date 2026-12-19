@@ -150,6 +150,16 @@ func (h *handler) ensureAccountDefaults(ctx context.Context, userID string) {
 		if _, err := tx.EnsureUserSettings(ctx, userID); err != nil {
 			return err
 		}
+		// Only initialize the Registered group once. Later logins repair
+		// missing profile/settings rows but preserve administrator removal of
+		// explicit group membership.
+		initialized, err := tx.UserDefaultsInitialized(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if initialized {
+			return nil
+		}
 		group, err := tx.GetGroupBySlug(ctx, registeredGroupSlug)
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
@@ -157,7 +167,10 @@ func (h *handler) ensureAccountDefaults(ctx context.Context, userID string) {
 			}
 			return err
 		}
-		return tx.EnsureUserGroup(ctx, userID, group.ID)
+		if err := tx.EnsureUserGroup(ctx, userID, group.ID); err != nil {
+			return err
+		}
+		return tx.MarkUserDefaultsInitialized(ctx, userID)
 	})
 	if err != nil {
 		h.logger.Warn("ensure account defaults failed", "user_id", userID, "error", err)

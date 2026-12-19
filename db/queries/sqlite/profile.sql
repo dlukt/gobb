@@ -7,7 +7,7 @@ SET bio = ?,
     signature_html = ?,
     updated_at = ?
 WHERE user_id = ?
-RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
           last_active_at, post_count, topic_count, created_at, updated_at;
 
 -- name: UpdateUserSettings :one
@@ -56,3 +56,13 @@ WHERE p.author_user_id = ?
   AND p.forum_id IN (sqlc.slice('forum_ids'))
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT ?;
+
+-- name: GetUserDefaultsInitialized :one
+SELECT defaults_initialized
+FROM user_profiles
+WHERE user_id = ?;
+
+-- name: MarkUserDefaultsInitialized :execrows
+UPDATE user_profiles
+SET defaults_initialized = 1
+WHERE user_id = ?;

@@ -44,12 +44,12 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3
 - **Current milestone:** M4 — Moderation and administration
-- **Next task:** 4.3 — Groups and permissions management
+- **Next task:** 4.4 — User administration, ranks, bans
 - **Blocked:** none
-- **Working tree at last update:** M4 task 4.2 complete: category/forum CRUD,
-  reorder, subforum nesting/guards, archive toggling, default permission
-  seeding, public subforum breadcrumbs/ordering, and transactional posting
-  revalidation are verified. Ready to start groups and permissions management.
+- **Working tree at last update:** M4 task 4.3 complete: group CRUD/membership,
+  global permissions, per-forum permission matrix, Administrators/auth role
+  sync, and global permission resolution are verified. Ready to start user
+  administration, ranks, and bans.
 
 ## Acceptance/verification commands (reference)
 
@@ -571,10 +571,28 @@ audit logging.
   > concurrent Postgres archive/visibility/cross-category regression tests, a
   > Chromium admin CRUD browser smoke, and full test/e2e gates.
 
-- [ ] **4.3 Groups and permissions management**
+- [x] **4.3 Groups and permissions management**
   - Group CRUD/membership, global permissions, per-forum permission matrix UI;
     sync auth role admin ↔ Administrators group via auth transaction facilities.
   - Verify: permission resolution tests after changes; transaction tests.
+  > Note: Added `/admin/groups` CRUD/edit screens, membership add/remove,
+  > global permission editing, and a per-forum permission matrix with stale
+  > forum-set detection. Custom/system group rules protect system slugs/deletion
+  > and enforce case-insensitive unique names via migration `00006`. Membership
+  > and auth role changes (both directions) run in auth transactions with
+  > audit entries, stale-admin revalidation, and DB triggers proving rollback.
+  > Global permission resolution was added to `forum.Authorizer`; forum write
+  > transactions now revalidate viewers to prevent stale-admin bypasses. Seed
+  > defaults apply global permissions only on system-group creation so admin
+  > revocations persist, and a persisted initialization marker keeps explicit
+  > Registered membership removals across later logins. Postgres locking uses
+  > category coverage → forum →
+  > group order for matrix updates with concurrency tests for stale creation,
+  > new-category creation, forum reordering, and concurrent membership removals.
+  > Permission forms reject unsupported/malformed/oversized submissions and
+  > require form markers before replacing grants. Verified with SQLite and
+  > PostgreSQL service/store/HTTP/forum tests, `make fmt`, `make generate`,
+  > `make sqlc`, `make css`, `go vet ./...`, `make test`, and `make test-e2e`.
 
 - [ ] **4.4 User administration, ranks, bans**
   - Admin user search/list/detail, username updates, role updates, session
@@ -1025,3 +1043,19 @@ known, what changed, verification run, next step.
   with `make fmt`, `make generate`, `make sqlc`, `make css`, `go vet ./...`,
   `make test`, `make test-e2e`, SQLite + PostgreSQL service/handler/store
   tests, and the Chromium admin board CRUD smoke test. Next: M4 task 4.3.
+- **2026-12-19** — M4 task 4.3 complete. Added group management pages and
+  routes for custom/system group CRUD, membership add/remove, global permission
+  editing, and per-forum permission matrix saves with stale forum-set
+  protection. Group membership updates synchronize the auth `admin` role and
+  Administrators group membership in auth transactions in both directions,
+  with transactional audit rollback and stale-admin checks. Added global
+  permission resolution to `forum.Authorizer`; posting/reply transactions now
+  revalidate viewers so concurrent demotions cannot bypass permissions. Seed
+  defaults only apply global permissions when creating a system group so admin
+  revocations survive restarts. Added migration `00006`, store queries, and
+  SQLite/PostgreSQL tests covering resolution after changes, transaction
+  rollback, concurrent membership removals, concurrent forum creation/reorder
+  with matrix saves, stale matrix rejection, and malformed form submissions.
+  Verified with `make fmt`, `make generate`, `make sqlc`, `make css`,
+  `go vet ./...`, `make test`, `make test-e2e`, and full PostgreSQL-backed
+  test runs. Next: M4 task 4.4.

@@ -32,6 +32,16 @@ type GroupSeed struct {
 	IsSystem    bool
 }
 
+// UserAccount is the read-only auth-owned account view needed by group
+// membership administration.
+type UserAccount struct {
+	ID         string
+	Username   string
+	Email      string
+	Role       string
+	IsVerified bool
+}
+
 // AuditEntry is an administrative or moderation action record.
 type AuditEntry struct {
 	ID          int64
@@ -260,13 +270,29 @@ type Store interface {
 	ListSettings(ctx context.Context) (map[string]string, error)
 
 	EnsureGroup(ctx context.Context, seed GroupSeed) (Group, error)
+	GetGroupByID(ctx context.Context, id int64) (Group, error)
 	GetGroupBySlug(ctx context.Context, slug string) (Group, error)
 	ListGroups(ctx context.Context) ([]Group, error)
+	LockGroupByID(ctx context.Context, id int64) (Group, error)
+	CreateGroup(ctx context.Context, group Group) (Group, error)
+	UpdateGroup(ctx context.Context, group Group) (Group, error)
+	DeleteGroup(ctx context.Context, id int64) error
 	EnsureGlobalPermission(ctx context.Context, groupID int64, permission string) error
+	DeleteGlobalPermissions(ctx context.Context, groupID int64) error
 	ListGlobalPermissions(ctx context.Context, groupID int64) ([]string, error)
 
 	EnsureUserGroup(ctx context.Context, userID string, groupID int64) error
+	DeleteUserGroup(ctx context.Context, userID string, groupID int64) error
+	HasUserGroup(ctx context.Context, userID string, groupID int64) (bool, error)
 	ListUserGroups(ctx context.Context, userID string) ([]Group, error)
+	ListGroupMembers(ctx context.Context, groupID int64) ([]UserAccount, error)
+
+	// GetUserAccountByID reads an auth-owned user account for membership
+	// administration. Unknown IDs (and malformed IDs) return ErrNotFound.
+	GetUserAccountByID(ctx context.Context, userID string) (UserAccount, error)
+	// GetUserAccountByIdentifier finds a user by username (case-insensitive)
+	// or email.
+	GetUserAccountByIdentifier(ctx context.Context, identifier string) (UserAccount, error)
 
 	// GetUserAuthState reads the auth-owned role and verification state for a
 	// user. Unknown IDs return ErrNotFound.
@@ -284,6 +310,11 @@ type Store interface {
 	EnsureUserProfile(ctx context.Context, userID string) (UserProfile, error)
 	GetUserProfile(ctx context.Context, userID string) (UserProfile, error)
 	UpdateUserProfile(ctx context.Context, profile UserProfile) (UserProfile, error)
+	// UserDefaultsInitialized reports whether initial account defaults (profile,
+	// settings, and initial Registered group membership) were completed.
+	UserDefaultsInitialized(ctx context.Context, userID string) (bool, error)
+	// MarkUserDefaultsInitialized records completion of initial account defaults.
+	MarkUserDefaultsInitialized(ctx context.Context, userID string) error
 	EnsureUserSettings(ctx context.Context, userID string) (UserSettings, error)
 	GetUserSettings(ctx context.Context, userID string) (UserSettings, error)
 	UpdateUserSettings(ctx context.Context, settings UserSettings) (UserSettings, error)
@@ -318,6 +349,7 @@ type Store interface {
 	CountAllTopicsByForum(ctx context.Context, forumID int64) (int64, error)
 
 	EnsureForumPermission(ctx context.Context, forumID, groupID int64, permission string) error
+	DeleteForumPermissionsByGroup(ctx context.Context, groupID int64) error
 	HasForumPermission(ctx context.Context, forumID, groupID int64, permission string) (bool, error)
 	ListForumPermissions(ctx context.Context, forumID int64) ([]ForumPermission, error)
 	ListForumPermissionsByGroup(ctx context.Context, groupID int64) ([]ForumPermission, error)

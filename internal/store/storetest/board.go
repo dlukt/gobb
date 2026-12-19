@@ -30,6 +30,23 @@ func runBoard(t *testing.T, factory Factory) {
 			profile.CreatedAt.IsZero() || profile.UpdatedAt.IsZero() {
 			t.Fatalf("EnsureUserProfile = %+v", profile)
 		}
+		initialized, err := s.UserDefaultsInitialized(ctx, userID)
+		if err != nil || initialized {
+			t.Fatalf("UserDefaultsInitialized after EnsureUserProfile = %t, %v", initialized, err)
+		}
+		if _, err := s.UserDefaultsInitialized(ctx, "00000000-0000-0000-0000-000000000000"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("UserDefaultsInitialized missing error = %v, want ErrNotFound", err)
+		}
+		if err := s.MarkUserDefaultsInitialized(ctx, userID); err != nil {
+			t.Fatal(err)
+		}
+		initialized, err = s.UserDefaultsInitialized(ctx, userID)
+		if err != nil || !initialized {
+			t.Fatalf("UserDefaultsInitialized after mark = %t, %v", initialized, err)
+		}
+		if err := s.MarkUserDefaultsInitialized(ctx, "00000000-0000-0000-0000-000000000000"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("MarkUserDefaultsInitialized missing error = %v, want ErrNotFound", err)
+		}
 		again, err := s.EnsureUserProfile(ctx, userID)
 		if err != nil {
 			t.Fatal(err)
@@ -65,6 +82,9 @@ func runBoard(t *testing.T, factory Factory) {
 		}
 		if gotProfile != updatedProfile {
 			t.Fatalf("GetUserProfile after update = %+v, want %+v", gotProfile, updatedProfile)
+		}
+		if initialized, err := s.UserDefaultsInitialized(ctx, userID); err != nil || !initialized {
+			t.Fatalf("UserDefaultsInitialized after profile update = %t, %v", initialized, err)
 		}
 		summaries, err := s.LookupUserSummaries(ctx, []string{userID})
 		if err != nil {

@@ -192,7 +192,14 @@ func (s *Service) CreateTopic(ctx context.Context, viewer *auth.Viewer, forumID 
 			if currentForum.CategoryID != category.ID {
 				return errForumStructureChanged
 			}
-			permissions, err := NewAuthorizer(tx).forumPermissions(ctx, viewer, currentForum)
+			effectiveViewer, err := revalidateViewer(ctx, tx, viewer)
+			if errors.Is(err, ErrForbidden) {
+				return ErrForbidden
+			}
+			if err != nil {
+				return err
+			}
+			permissions, err := NewAuthorizer(tx).forumPermissions(ctx, effectiveViewer, currentForum)
 			if err != nil {
 				return err
 			}
@@ -356,7 +363,14 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 			if currentForum.CategoryID != category.ID {
 				return errForumStructureChanged
 			}
-			permissions, err := NewAuthorizer(tx).forumPermissions(ctx, viewer, currentForum)
+			effectiveViewer, err := revalidateViewer(ctx, tx, viewer)
+			if errors.Is(err, ErrForbidden) {
+				return ErrForbidden
+			}
+			if err != nil {
+				return err
+			}
+			permissions, err := NewAuthorizer(tx).forumPermissions(ctx, effectiveViewer, currentForum)
 			if err != nil {
 				return err
 			}

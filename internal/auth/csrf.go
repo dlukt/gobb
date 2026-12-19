@@ -20,6 +20,7 @@ const (
 	csrfNonceBytes = 32
 	csrfFormField  = "csrf_token"
 	csrfHeader     = "X-CSRF-Token"
+	maxFormBytes   = 2 << 20
 )
 
 type csrfProtection struct {

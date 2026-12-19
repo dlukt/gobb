@@ -15,8 +15,9 @@ func (h *handler) registerAdminRoutes() {
 	h.mux.HandleFunc("GET /admin", h.requireAdmin(h.adminDashboard))
 	h.registerAdminCategoryRoutes()
 	h.registerAdminForumRoutes()
+	h.registerAdminGroupRoutes()
 	for _, section := range layouts.AdminSections {
-		if section.Key == "categories" || section.Key == "forums" {
+		if section.Key == "categories" || section.Key == "forums" || section.Key == "groups" {
 			continue
 		}
 		h.mux.HandleFunc("GET "+section.Href, h.requireAdmin(h.adminSectionPlaceholder(section)))

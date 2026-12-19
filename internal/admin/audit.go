@@ -36,28 +36,35 @@ type AuditAction struct {
 	Metadata   map[string]any
 }
 
-// RecordAudit validates an administrator viewer, revalidates the admin role
-// from the store, and writes one audit entry. Pass the transaction-bound store
-// when calling inside a mutation transaction so role validation, the audit
-// record, and the action commit or roll back atomically.
-func RecordAudit(ctx context.Context, st store.Store, viewer *auth.Viewer, action AuditAction) (store.AuditEntry, error) {
+func requireAdminState(ctx context.Context, st store.Store, viewer *auth.Viewer) error {
 	if err := RequireAdmin(viewer); err != nil {
-		return store.AuditEntry{}, err
+		return err
 	}
 	if st == nil {
-		return store.AuditEntry{}, errors.New("store is required")
+		return errors.New("store is required")
 	}
 	// Revalidate the auth role from the store so a demoted administrator cannot
 	// be recorded as an actor through a stale viewer or request claim.
 	state, err := st.GetUserAuthState(ctx, string(viewer.User.ID))
 	if errors.Is(err, store.ErrNotFound) {
-		return store.AuditEntry{}, ErrForbidden
+		return ErrForbidden
 	}
 	if err != nil {
-		return store.AuditEntry{}, fmt.Errorf("revalidate admin actor: %w", err)
+		return fmt.Errorf("revalidate admin actor: %w", err)
 	}
 	if state.Role != string(core.RoleAdmin) {
-		return store.AuditEntry{}, ErrForbidden
+		return ErrForbidden
+	}
+	return nil
+}
+
+// RecordAudit validates an administrator viewer, revalidates the admin role
+// from the store, and writes one audit entry. Pass the transaction-bound store
+// when calling inside a mutation transaction so role validation, the audit
+// record, and the action commit or roll back atomically.
+func RecordAudit(ctx context.Context, st store.Store, viewer *auth.Viewer, action AuditAction) (store.AuditEntry, error) {
+	if err := requireAdminState(ctx, st, viewer); err != nil {
+		return store.AuditEntry{}, err
 	}
 	actionName := strings.TrimSpace(action.Action)
 	if actionName == "" {

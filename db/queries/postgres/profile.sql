@@ -7,7 +7,7 @@ SET bio = $1,
     signature_html = $5,
     updated_at = $6
 WHERE user_id = $7
-RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
           last_active_at, post_count, topic_count, created_at, updated_at;
 
 -- name: UpdateUserSettings :one
@@ -56,3 +56,13 @@ WHERE p.author_user_id = sqlc.arg(author_user_id)::uuid
   AND p.forum_id = ANY(sqlc.arg(forum_ids)::bigint[])
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT sqlc.arg(page_limit)::bigint;
+
+-- name: GetUserDefaultsInitialized :one
+SELECT defaults_initialized
+FROM user_profiles
+WHERE user_id = $1;
+
+-- name: MarkUserDefaultsInitialized :execrows
+UPDATE user_profiles
+SET defaults_initialized = TRUE
+WHERE user_id = $1;

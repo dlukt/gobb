@@ -17,7 +17,7 @@ SET post_count = CASE WHEN post_count + ?1 < 0 THEN 0 ELSE post_count + ?1 END,
     topic_count = CASE WHEN topic_count + ?2 < 0 THEN 0 ELSE topic_count + ?2 END,
     updated_at = ?3
 WHERE user_id = ?4
-RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
           last_active_at, post_count, topic_count, created_at, updated_at
 `
 
@@ -45,6 +45,7 @@ func (q *Queries) AdjustUserPostStats(ctx context.Context, arg AdjustUserPostSta
 		&i.Website,
 		&i.SignatureMd,
 		&i.SignatureHtml,
+		&i.DefaultsInitialized,
 		&i.LastActiveAt,
 		&i.PostCount,
 		&i.TopicCount,
@@ -815,7 +816,7 @@ func (q *Queries) GetUserAuthState(ctx context.Context, id string) (GetUserAuthS
 }
 
 const getUserProfile = `-- name: GetUserProfile :one
-SELECT user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+SELECT user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
        last_active_at, post_count, topic_count, created_at, updated_at
 FROM user_profiles
 WHERE user_id = ?
@@ -833,6 +834,7 @@ func (q *Queries) GetUserProfile(ctx context.Context, userID string) (UserProfil
 		&i.Website,
 		&i.SignatureMd,
 		&i.SignatureHtml,
+		&i.DefaultsInitialized,
 		&i.LastActiveAt,
 		&i.PostCount,
 		&i.TopicCount,
@@ -894,7 +896,7 @@ SET post_count = CASE WHEN post_count + ?1 < 0 THEN 0 ELSE post_count + ?1 END,
     last_active_at = ?3,
     updated_at = ?4
 WHERE user_id = ?5
-RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
           last_active_at, post_count, topic_count, created_at, updated_at
 `
 
@@ -924,6 +926,7 @@ func (q *Queries) IncrementUserPostStats(ctx context.Context, arg IncrementUserP
 		&i.Website,
 		&i.SignatureMd,
 		&i.SignatureHtml,
+		&i.DefaultsInitialized,
 		&i.LastActiveAt,
 		&i.PostCount,
 		&i.TopicCount,

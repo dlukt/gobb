@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
+	authpkg "github.com/deicod/auth"
 	"github.com/dlukt/gobb/assets"
 	adminpkg "github.com/dlukt/gobb/internal/admin"
 	appauth "github.com/dlukt/gobb/internal/auth"
@@ -60,6 +61,7 @@ type handler struct {
 	store       store.Store
 	forums      *forum.Service
 	adminBoard  *adminpkg.BoardService
+	adminGroups *adminpkg.GroupService
 	auth        *appauth.Adapter
 	ping        func(context.Context) error
 	flash       *flashCodec
@@ -107,9 +109,15 @@ func newHandler(cfg Config) (*handler, error) {
 	}
 	var forums *forum.Service
 	var adminBoard *adminpkg.BoardService
+	var adminGroups *adminpkg.GroupService
 	if cfg.Store != nil {
 		forums = forum.NewService(cfg.Store)
 		adminBoard = adminpkg.NewBoardService(cfg.Store)
+		var authSvc authpkg.ManagementService
+		if cfg.Auth != nil {
+			authSvc = cfg.Auth.Management()
+		}
+		adminGroups = adminpkg.NewGroupService(cfg.Store, authSvc)
 	}
 	h := &handler{
 		base:        base,
@@ -117,6 +125,7 @@ func newHandler(cfg Config) (*handler, error) {
 		store:       cfg.Store,
 		forums:      forums,
 		adminBoard:  adminBoard,
+		adminGroups: adminGroups,
 		auth:        cfg.Auth,
 		ping:        cfg.Ping,
 		flash:       flash,

@@ -254,8 +254,10 @@ Admin panel (`/admin`, requires auth role `admin`):
 
 - Startup applies idempotent seeds for system data only: system groups (Guests,
   Registered, Moderators, Administrators), global permissions, default site
-  settings, and forum permission defaults. No administrator account, categories,
-  or forums are seeded automatically.
+  settings, and forum permission defaults. Default global permissions are
+  applied only when a system group is first created, so administrator changes
+  (including revoked permissions) survive restarts. No administrator account,
+  categories, or forums are seeded automatically.
 - The first administrator is created from the command line:
   - `server create-admin` runs interactively by default, prompting for
     username, email, and password (hidden input), validating with the same
@@ -337,7 +339,10 @@ plain HTML; Datastar requests receive patched fragments.
   `/admin/audit`, `/admin/maintenance` with create/update/delete POST actions.
   Category and forum management also exposes edit forms and sibling reorder
   POST actions; public boards order subforums under their parent forum and
-  include parent forum breadcrumbs.
+  include parent forum breadcrumbs. Group management exposes edit, membership,
+  global permission, and per-forum permission matrix POST actions; membership
+  changes in the Administrators group synchronize the auth `admin` role via
+  auth transactions.
 - Admin panel access requires auth role `admin`; all admin actions are
   permission-checked server-side and audited.
 
@@ -506,8 +511,10 @@ sqlc does not support one schema/query set for both engines, so:
   `SQLITE_BUSY`; never retry callbacks with side effects internally.
 - Cross-domain flows that may send email (registration, password reset) are not
   wrapped in long transactions. Registration idempotently ensures the local
-  profile/settings/group rows exist afterward; defaults render acceptably if
-  the follow-up write needs retry.
+  profile/settings rows and initial Registered group membership exist afterward;
+  defaults render acceptably if the follow-up write needs retry. A persisted
+  initialization marker distinguishes first-time defaults creation from later
+  logins, so an explicitly removed Registered membership is never re-added.
 - Creation of a topic/reply, edit, delete, move, split, merge, and moderation
   actions each run in one transaction covering counters, denormalized pointers,
   search index, notifications, and audit records.
@@ -526,6 +533,7 @@ alongside them in the same database.
   - `bio` text, `location` text, `website` text
   - `signature_md` text
   - `signature_html` text (sanitized Markdown cache, defensively re-sanitized on render)
+  - `defaults_initialized` boolean default false (internal initial-membership marker)
   - `last_active_at` nullable timestamp
   - `post_count` integer default 0, `topic_count` integer default 0
   - `created_at`, `updated_at`

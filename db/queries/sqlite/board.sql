@@ -4,7 +4,7 @@ VALUES (?, ?, ?)
 ON CONFLICT (user_id) DO NOTHING;
 
 -- name: GetUserProfile :one
-SELECT user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+SELECT user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
        last_active_at, post_count, topic_count, created_at, updated_at
 FROM user_profiles
 WHERE user_id = ?;
@@ -321,7 +321,7 @@ SET post_count = CASE WHEN post_count + sqlc.arg(post_delta) < 0 THEN 0 ELSE pos
     last_active_at = sqlc.arg(last_active_at),
     updated_at = sqlc.arg(updated_at)
 WHERE user_id = sqlc.arg(user_id)
-RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
           last_active_at, post_count, topic_count, created_at, updated_at;
 
 -- name: GetUserAuthState :one
@@ -335,7 +335,7 @@ SET post_count = CASE WHEN post_count + sqlc.arg(post_delta) < 0 THEN 0 ELSE pos
     topic_count = CASE WHEN topic_count + sqlc.arg(topic_delta) < 0 THEN 0 ELSE topic_count + sqlc.arg(topic_delta) END,
     updated_at = sqlc.arg(updated_at)
 WHERE user_id = sqlc.arg(user_id)
-RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html,
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
           last_active_at, post_count, topic_count, created_at, updated_at;
 
 -- name: LockForumByID :one

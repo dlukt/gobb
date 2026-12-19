@@ -164,19 +164,20 @@ type UserGroup struct {
 }
 
 type UserProfile struct {
-	UserID          string
-	AvatarKey       sql.NullString
-	AvatarUpdatedAt sql.NullTime
-	Bio             string
-	Location        string
-	Website         string
-	SignatureMd     string
-	SignatureHtml   string
-	LastActiveAt    sql.NullTime
-	PostCount       int64
-	TopicCount      int64
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	UserID              string
+	AvatarKey           sql.NullString
+	AvatarUpdatedAt     sql.NullTime
+	Bio                 string
+	Location            string
+	Website             string
+	SignatureMd         string
+	SignatureHtml       string
+	DefaultsInitialized int64
+	LastActiveAt        sql.NullTime
+	PostCount           int64
+	TopicCount          int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 type UserSetting struct {
