@@ -1,0 +1,171 @@
+package pages
+
+import (
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ adminForumFormFields(idPrefix string, values AdminForumValues, errors AdminForumErrors, categories []Option, parentForums []Option, includeVisibility bool) {
+	@adminSelectField(idPrefix+"-category", "category_id", "Category", values.CategoryID, categories, "Choose a category", errors.CategoryID)
+	@adminSelectField(idPrefix+"-parent", "parent_forum_id", "Parent forum", values.ParentForumID, parentForums, "None (top-level forum)", errors.ParentForumID)
+	<p class="-mt-2 text-xs text-muted-foreground">Subforums are limited to two levels. Choose a top-level forum in the same category as the parent.</p>
+	@adminInputField(idPrefix+"-title", "title", "Title", values.Title, "", true, errors.Title)
+	@adminInputField(idPrefix+"-slug", "slug", "Slug", values.Slug, "Lowercase letters, numbers, and hyphens. Leave blank to generate from the title.", false, errors.Slug)
+	@adminTextAreaField(idPrefix+"-description", "description", "Description", values.Description, "Shown under the forum title.", 3, errors.Description)
+	if includeVisibility {
+		@profileCheckbox(idPrefix+"-private", "is_private", "Private forum", "Do not grant the default public guest and registered permissions.", values.IsPrivate)
+	}
+	@profileCheckbox(idPrefix+"-archived", "is_archived", "Archived", "Archived forums stay readable but reject new topics and replies.", values.IsArchived)
+}
+
+templ AdminForums(data AdminForumsData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Forums",
+		Description: "Manage forums, subforums, permissions, and archive state.",
+	}) {
+		<div class="space-y-8">
+			<section aria-labelledby="new-forum-heading">
+				<h2 id="new-forum-heading" class="mb-3 text-xl font-semibold tracking-tight">New forum</h2>
+				if len(data.Categories) == 0 {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "py-2"}) {
+							<p class="py-4 text-sm text-muted-foreground">Create a category before adding forums.</p>
+						}
+					}
+				} else {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "space-y-4"}) {
+							<form id="create-forum-form" method="post" action="/admin/forums" class="space-y-4" novalidate>
+								@partials.CSRFInput()
+								@adminForumFormFields("forum-create", data.CreateValues, data.CreateErrors, data.Categories, data.ParentForums, true)
+								@button.Button(button.Props{Type: button.TypeSubmit}) {
+									Create forum
+								}
+							</form>
+						}
+					}
+				}
+			</section>
+			<section aria-labelledby="forum-list-heading">
+				<h2 id="forum-list-heading" class="mb-3 text-xl font-semibold tracking-tight">All forums</h2>
+				if len(data.Groups) == 0 {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "py-2"}) {
+							<p class="py-4 text-sm text-muted-foreground">No categories yet. Create a category before adding forums.</p>
+						}
+					}
+				} else {
+					<div class="space-y-5">
+						for _, group := range data.Groups {
+							@card.Card() {
+								@card.Header() {
+									@card.Title() {
+										<a href={ templ.SafeURL(group.CategoryHref) } class="hover:underline">{ group.CategoryTitle }</a>
+									}
+								}
+								@card.Content(card.ContentProps{Class: "p-0"}) {
+									if len(group.Rows) == 0 {
+										<p class="px-4 py-4 text-sm text-muted-foreground">No forums in this category yet.</p>
+									} else {
+										<ul class="divide-y divide-border">
+											for _, forum := range group.Rows {
+												<li class={ adminForumRowClass(forum.IsSubforum) }>
+													<div class="min-w-0 flex-1">
+														<div class="flex flex-wrap items-center gap-2">
+															<h3 class="text-base font-medium">{ forum.Title }</h3>
+															if forum.IsSubforum && forum.ParentTitle != "" {
+																<span class="text-xs text-muted-foreground">Subforum of { forum.ParentTitle }</span>
+															}
+															if forum.IsArchived {
+																<span class="rounded-md border border-border px-1.5 py-0.5 text-xs text-muted-foreground">Archived</span>
+															}
+														</div>
+														<p class="mt-0.5 text-xs text-muted-foreground">/{ forum.Slug } · { topicCountLabel(forum.TopicCount) }</p>
+														if forum.Description != "" {
+															<p class="mt-1 max-w-2xl text-sm text-muted-foreground">{ forum.Description }</p>
+														}
+													</div>
+													<div class="flex flex-wrap items-center gap-2">
+														@button.Button(button.Props{Href: forum.EditHref, Variant: button.VariantOutline, Size: button.SizeSm}) {
+															Edit
+														}
+														<form method="post" action={ templ.SafeURL(forum.MoveUpAction) } class="inline">
+															@partials.CSRFInput()
+															<input type="hidden" name="direction" value="up"/>
+															@button.Button(button.Props{
+																Type:       button.TypeSubmit,
+																Variant:    button.VariantOutline,
+																Size:       button.SizeXs,
+																Disabled:   !forum.CanMoveUp,
+																Attributes: templ.Attributes{"aria-label": "Move " + forum.Title + " up"},
+															}) {
+																Move up
+															}
+														</form>
+														<form method="post" action={ templ.SafeURL(forum.MoveDownAction) } class="inline">
+															@partials.CSRFInput()
+															<input type="hidden" name="direction" value="down"/>
+															@button.Button(button.Props{
+																Type:       button.TypeSubmit,
+																Variant:    button.VariantOutline,
+																Size:       button.SizeXs,
+																Disabled:   !forum.CanMoveDown,
+																Attributes: templ.Attributes{"aria-label": "Move " + forum.Title + " down"},
+															}) {
+																Move down
+															}
+														</form>
+														<form method="post" action={ templ.SafeURL(forum.DeleteAction) } class="inline">
+															@partials.CSRFInput()
+															@button.Button(button.Props{
+																Type:       button.TypeSubmit,
+																Variant:    button.VariantDestructive,
+																Size:       button.SizeXs,
+																Attributes: templ.Attributes{"aria-label": "Delete " + forum.Title},
+															}) {
+																Delete
+															}
+														</form>
+													</div>
+												</li>
+											}
+										</ul>
+									}
+								}
+							}
+						}
+					</div>
+				}
+			</section>
+		</div>
+	}
+}
+
+templ AdminForumEdit(data AdminForumEditData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Edit forum",
+		Description: "Update forum details, placement, and archive state.",
+	}) {
+		@card.Card() {
+			@card.Content(card.ContentProps{Class: "space-y-4"}) {
+				<p class="text-xs text-muted-foreground">Forum permissions are managed separately in the permission matrix.</p>
+				<form id="edit-forum-form" method="post" action={ templ.SafeURL(data.Action) } class="space-y-4" novalidate>
+					@partials.CSRFInput()
+					@adminForumFormFields("forum-edit", data.Values, data.Errors, data.Categories, data.ParentForums, false)
+					<div class="flex flex-wrap items-center gap-2">
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Save forum
+						}
+						@button.Button(button.Props{Href: data.CancelHref, Variant: button.VariantOutline}) {
+							Cancel
+						}
+					</div>
+				</form>
+			}
+		}
+	}
+}

@@ -1,0 +1,227 @@
+package pages
+
+import (
+	"strconv"
+
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/components/input"
+	"github.com/dlukt/gobb/components/label"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ adminInputField(id string, name string, labelText string, value string, hint string, required bool, errorMessage string) {
+	<div class="space-y-1.5">
+		@label.Label(label.Props{For: id}) {
+			{ labelText }
+		}
+		@input.Input(input.Props{
+			ID:         id,
+			Name:       name,
+			Type:       "text",
+			Value:      value,
+			Required:   required,
+			Attributes: adminInputAttributes(id, hint, errorMessage),
+		})
+		if hint != "" {
+			<p id={ id + "-hint" } class="text-xs text-muted-foreground">{ hint }</p>
+		}
+		if errorMessage != "" {
+			<p id={ id + "-error" } class="text-sm text-destructive">{ errorMessage }</p>
+		}
+	</div>
+}
+
+templ adminTextAreaField(id string, name string, labelText string, value string, hint string, rows int, errorMessage string) {
+	<div class="space-y-1.5">
+		@label.Label(label.Props{For: id}) {
+			{ labelText }
+		}
+		<textarea
+			id={ id }
+			name={ name }
+			rows={ strconv.Itoa(rows) }
+			if errorMessage != "" {
+				aria-invalid="true"
+				aria-describedby={ id + "-error" }
+			}
+			class="min-h-24 w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+		>{ value }</textarea>
+		if hint != "" {
+			<p id={ id + "-hint" } class="text-xs text-muted-foreground">{ hint }</p>
+		}
+		if errorMessage != "" {
+			<p id={ id + "-error" } class="text-sm text-destructive">{ errorMessage }</p>
+		}
+	</div>
+}
+
+templ adminSelectField(id string, name string, labelText string, value string, options []Option, placeholder string, errorMessage string) {
+	<div class="space-y-1.5">
+		@label.Label(label.Props{For: id}) {
+			{ labelText }
+		}
+		<select
+			id={ id }
+			name={ name }
+			if errorMessage != "" {
+				aria-invalid="true"
+				aria-describedby={ id + "-error" }
+			}
+			class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+		>
+			if placeholder != "" {
+				if value == "" {
+					<option value="" selected>{ placeholder }</option>
+				} else {
+					<option value="">{ placeholder }</option>
+				}
+			}
+			for _, option := range options {
+				if option.Value == value {
+					<option value={ option.Value } selected>{ option.Label }</option>
+				} else {
+					<option value={ option.Value }>{ option.Label }</option>
+				}
+			}
+		</select>
+		if errorMessage != "" {
+			<p id={ id + "-error" } class="text-sm text-destructive">{ errorMessage }</p>
+		}
+	</div>
+}
+
+templ adminCategoryFormFields(idPrefix string, values AdminCategoryValues, errors AdminCategoryErrors) {
+	@adminInputField(idPrefix+"-title", "title", "Title", values.Title, "", true, errors.Title)
+	@adminInputField(idPrefix+"-slug", "slug", "Slug", values.Slug, "Lowercase letters, numbers, and hyphens. Leave blank to generate from the title.", false, errors.Slug)
+	@adminTextAreaField(idPrefix+"-description", "description", "Description", values.Description, "Shown under the category heading on the board.", 3, errors.Description)
+	@profileCheckbox(idPrefix+"-visible", "is_visible", "Visible", "Visible categories and their public forums appear on the board index.", values.IsVisible)
+}
+
+templ AdminCategories(data AdminCategoriesData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Categories",
+		Description: "Create, edit, reorder, and manage visibility of board categories.",
+	}) {
+		<div class="space-y-8">
+			<section aria-labelledby="new-category-heading">
+				<h2 id="new-category-heading" class="mb-3 text-xl font-semibold tracking-tight">New category</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						<form id="create-category-form" method="post" action="/admin/categories" class="space-y-4" novalidate>
+							@partials.CSRFInput()
+							@adminCategoryFormFields("category-create", data.CreateValues, data.CreateErrors)
+							@button.Button(button.Props{Type: button.TypeSubmit}) {
+								Create category
+							}
+						</form>
+					}
+				}
+			</section>
+			<section aria-labelledby="category-list-heading">
+				<h2 id="category-list-heading" class="mb-3 text-xl font-semibold tracking-tight">All categories</h2>
+				if len(data.Categories) == 0 {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "py-2"}) {
+							<p class="py-4 text-sm text-muted-foreground">No categories yet. Create one to organize the board.</p>
+						}
+					}
+				} else {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "p-0"}) {
+							<ul class="divide-y divide-border">
+								for _, category := range data.Categories {
+									<li class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between">
+										<div class="min-w-0 flex-1">
+											<div class="flex flex-wrap items-center gap-2">
+												<h3 class="text-base font-medium">{ category.Title }</h3>
+												if category.IsVisible {
+													<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">Visible</span>
+												} else {
+													<span class="rounded-md border border-border px-1.5 py-0.5 text-xs text-muted-foreground">Hidden</span>
+												}
+											</div>
+											<p class="mt-0.5 text-xs text-muted-foreground">/{ category.Slug } · { countLabel(category.ForumCount, "forum") }</p>
+											if category.Description != "" {
+												<p class="mt-1 max-w-2xl text-sm text-muted-foreground">{ category.Description }</p>
+											}
+										</div>
+										<div class="flex flex-wrap items-center gap-2">
+											@button.Button(button.Props{Href: category.EditHref, Variant: button.VariantOutline, Size: button.SizeSm}) {
+												Edit
+											}
+											<form method="post" action={ templ.SafeURL(category.MoveUpAction) } class="inline">
+												@partials.CSRFInput()
+												<input type="hidden" name="direction" value="up"/>
+												@button.Button(button.Props{
+													Type:       button.TypeSubmit,
+													Variant:    button.VariantOutline,
+													Size:       button.SizeXs,
+													Disabled:   !category.CanMoveUp,
+													Attributes: templ.Attributes{"aria-label": "Move " + category.Title + " up"},
+												}) {
+													Move up
+												}
+											</form>
+											<form method="post" action={ templ.SafeURL(category.MoveDownAction) } class="inline">
+												@partials.CSRFInput()
+												<input type="hidden" name="direction" value="down"/>
+												@button.Button(button.Props{
+													Type:       button.TypeSubmit,
+													Variant:    button.VariantOutline,
+													Size:       button.SizeXs,
+													Disabled:   !category.CanMoveDown,
+													Attributes: templ.Attributes{"aria-label": "Move " + category.Title + " down"},
+												}) {
+													Move down
+												}
+											</form>
+											<form method="post" action={ templ.SafeURL(category.DeleteAction) } class="inline">
+												@partials.CSRFInput()
+												@button.Button(button.Props{
+													Type:       button.TypeSubmit,
+													Variant:    button.VariantDestructive,
+													Size:       button.SizeXs,
+													Attributes: templ.Attributes{"aria-label": "Delete " + category.Title},
+												}) {
+													Delete
+												}
+											</form>
+										</div>
+									</li>
+								}
+							</ul>
+						}
+					}
+				}
+			</section>
+		</div>
+	}
+}
+
+templ AdminCategoryEdit(data AdminCategoryEditData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Edit category",
+		Description: "Update category details and visibility.",
+	}) {
+		@card.Card() {
+			@card.Content(card.ContentProps{Class: "space-y-4"}) {
+				<form id="edit-category-form" method="post" action={ templ.SafeURL(data.Action) } class="space-y-4" novalidate>
+					@partials.CSRFInput()
+					@adminCategoryFormFields("category-edit", data.Values, data.Errors)
+					<div class="flex flex-wrap items-center gap-2">
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Save category
+						}
+						@button.Button(button.Props{Href: data.CancelHref, Variant: button.VariantOutline}) {
+							Cancel
+						}
+					</div>
+				</form>
+			}
+		}
+	}
+}

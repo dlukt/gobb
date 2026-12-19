@@ -41,6 +41,23 @@ SELECT id, title, slug, description, position, is_visible, created_at, updated_a
 FROM categories
 ORDER BY position, id;
 
+-- name: LockCategoryByID :one
+SELECT id, title, slug, description, position, is_visible, created_at, updated_at
+FROM categories
+WHERE id = $1
+FOR UPDATE;
+
+-- name: UpdateCategory :one
+UPDATE categories
+SET title = $1, slug = $2, description = $3, position = $4, is_visible = $5, updated_at = $6
+WHERE id = $7
+RETURNING id, title, slug, description, position, is_visible, created_at, updated_at;
+
+-- name: DeleteCategory :one
+DELETE FROM categories
+WHERE id = $1
+RETURNING id;
+
 -- name: CreateForum :one
 INSERT INTO forums (
     category_id, parent_forum_id, title, slug, description, position, is_archived,
@@ -82,6 +99,30 @@ SELECT forums.id, forums.category_id, forums.parent_forum_id, forums.title, foru
 FROM forums
 JOIN categories ON categories.id = forums.category_id
 ORDER BY categories.position, categories.id, forums.position, forums.id;
+
+-- name: UpdateForum :one
+UPDATE forums
+SET category_id = $1, parent_forum_id = $2, title = $3, slug = $4, description = $5,
+    position = $6, is_archived = $7, updated_at = $8
+WHERE id = $9
+RETURNING id, category_id, parent_forum_id, title, slug, description, position, is_archived,
+          topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+          created_at, updated_at;
+
+-- name: DeleteForum :one
+DELETE FROM forums
+WHERE id = $1
+RETURNING id;
+
+-- name: CountForumsByCategory :one
+SELECT COUNT(*)
+FROM forums
+WHERE category_id = $1;
+
+-- name: CountChildForums :one
+SELECT COUNT(*)
+FROM forums
+WHERE parent_forum_id = $1;
 
 -- name: EnsureForumPermission :exec
 INSERT INTO forum_permissions (forum_id, group_id, permission)
@@ -146,6 +187,11 @@ LIMIT sqlc.arg(page_limit)::bigint OFFSET sqlc.arg(page_offset)::bigint;
 SELECT COUNT(*)
 FROM topics
 WHERE forum_id = $1 AND deleted_at IS NULL AND merged_into_topic_id IS NULL;
+
+-- name: CountAllTopicsByForum :one
+SELECT COUNT(*)
+FROM topics
+WHERE forum_id = $1;
 
 -- name: CreatePost :one
 INSERT INTO posts (

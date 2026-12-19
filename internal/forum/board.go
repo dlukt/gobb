@@ -3,6 +3,7 @@ package forum
 import (
 	"context"
 	"errors"
+	"sort"
 	"time"
 
 	"github.com/dlukt/gobb/internal/auth"
@@ -33,6 +34,7 @@ type ForumListing struct {
 	Forum    store.Forum
 	LastPost *LastPostSummary
 	Unread   bool
+	Depth    int
 }
 
 // CategoryGroup is a category together with its visible forums in board order.
@@ -53,6 +55,7 @@ type TopicListing struct {
 type TopicPage struct {
 	Forum       store.Forum
 	Category    store.Category
+	ParentForum *store.Forum
 	Topics      []TopicListing
 	TotalTopics int64
 	Page        int64
@@ -75,6 +78,7 @@ func (s *Service) ListCategoryGroups(ctx context.Context, viewer *auth.Viewer) (
 	if err != nil {
 		return nil, err
 	}
+	listings = orderForumListings(listings)
 	if err := s.markForumsUnread(ctx, viewer, listings); err != nil {
 		return nil, err
 	}
@@ -108,6 +112,7 @@ func (s *Service) GetCategoryGroup(ctx context.Context, viewer *auth.Viewer, cat
 	if err != nil {
 		return CategoryGroup{}, err
 	}
+	listings = orderForumListings(listings)
 	if err := s.markForumsUnread(ctx, viewer, listings); err != nil {
 		return CategoryGroup{}, err
 	}
@@ -127,6 +132,17 @@ func (s *Service) GetForumTopicsPage(ctx context.Context, viewer *auth.Viewer, f
 	}
 	if err != nil {
 		return TopicPage{}, err
+	}
+	var parent *store.Forum
+	if forum.ParentForumID != nil {
+		parentForum, err := s.GetForum(ctx, viewer, *forum.ParentForumID)
+		switch {
+		case err == nil && parentForum.CategoryID == forum.CategoryID:
+			parent = &parentForum
+		case err == nil, errors.Is(err, store.ErrNotFound):
+		default:
+			return TopicPage{}, err
+		}
 	}
 	if page < 1 {
 		page = 1
@@ -183,6 +199,7 @@ func (s *Service) GetForumTopicsPage(ctx context.Context, viewer *auth.Viewer, f
 	return TopicPage{
 		Forum:       forum,
 		Category:    category,
+		ParentForum: parent,
 		Topics:      listings,
 		TotalTopics: total,
 		Page:        page,
@@ -262,6 +279,56 @@ func (s *Service) enrichForums(ctx context.Context, forums []store.Forum) ([]For
 		}
 	}
 	return listings, nil
+}
+
+func orderForumListings(listings []ForumListing) []ForumListing {
+	if len(listings) <= 1 {
+		if len(listings) == 1 {
+			listings[0].Depth = 0
+		}
+		return listings
+	}
+	byParent := make(map[int64][]ForumListing)
+	for _, listing := range listings {
+		key := int64(0)
+		if listing.Forum.ParentForumID != nil {
+			key = *listing.Forum.ParentForumID
+		}
+		byParent[key] = append(byParent[key], listing)
+	}
+	for key := range byParent {
+		siblings := byParent[key]
+		sort.Slice(siblings, func(i, j int) bool {
+			if siblings[i].Forum.Position != siblings[j].Forum.Position {
+				return siblings[i].Forum.Position < siblings[j].Forum.Position
+			}
+			return siblings[i].Forum.ID < siblings[j].Forum.ID
+		})
+		byParent[key] = siblings
+	}
+	ordered := make([]ForumListing, 0, len(listings))
+	visited := make(map[int64]bool, len(listings))
+	var walk func(parentID int64, depth int)
+	walk = func(parentID int64, depth int) {
+		for _, listing := range byParent[parentID] {
+			if visited[listing.Forum.ID] || depth > 8 {
+				continue
+			}
+			visited[listing.Forum.ID] = true
+			listing.Depth = depth
+			ordered = append(ordered, listing)
+			walk(listing.Forum.ID, depth+1)
+		}
+	}
+	walk(0, 0)
+	for _, listing := range listings {
+		if visited[listing.Forum.ID] {
+			continue
+		}
+		listing.Depth = 0
+		ordered = append(ordered, listing)
+	}
+	return ordered
 }
 
 func copyInt64Ptr(value *int64) *int64 {

@@ -455,6 +455,99 @@ func runBoard(t *testing.T, factory Factory) {
 			allForums[2].ID != other.ID {
 			t.Fatalf("ListForums order = %+v", allForums)
 		}
+
+		lockedCat, err := s.LockCategoryByID(ctx, catFirst.ID)
+		if err != nil || lockedCat != catFirst {
+			t.Fatalf("LockCategoryByID = %+v, %v", lockedCat, err)
+		}
+		if _, err := s.LockCategoryByID(ctx, 999999); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("LockCategoryByID missing error = %v, want ErrNotFound", err)
+		}
+		catLateUpdatedAt := base.Add(time.Hour)
+		catLate.Title = "Late updated"
+		catLate.Slug = "late-updated"
+		catLate.Description = "Updated description"
+		catLate.IsVisible = true
+		catLate.UpdatedAt = catLateUpdatedAt
+		updatedCat, err := s.UpdateCategory(ctx, catLate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if updatedCat.ID != catLate.ID || updatedCat.Title != "Late updated" ||
+			updatedCat.Slug != "late-updated" || updatedCat.Description != "Updated description" ||
+			!updatedCat.IsVisible || !updatedCat.UpdatedAt.Equal(catLateUpdatedAt) {
+			t.Fatalf("UpdateCategory = %+v", updatedCat)
+		}
+		if _, err := s.UpdateCategory(ctx, store.Category{ID: 999999, Title: "Missing", Slug: "missing", IsVisible: true}); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("UpdateCategory missing error = %v, want ErrNotFound", err)
+		}
+
+		rootUpdatedAt := base.Add(2 * time.Hour)
+		root.Title = "Root updated"
+		root.Slug = "root-updated"
+		root.Description = "Updated forum"
+		root.Position = 3
+		root.IsArchived = true
+		root.UpdatedAt = rootUpdatedAt
+		updatedRoot, err := s.UpdateForum(ctx, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if updatedRoot.ID != root.ID || updatedRoot.Title != "Root updated" ||
+			updatedRoot.Slug != "root-updated" || updatedRoot.Description != "Updated forum" ||
+			updatedRoot.Position != 3 || !updatedRoot.IsArchived ||
+			updatedRoot.TopicCount != root.TopicCount || updatedRoot.PostCount != root.PostCount ||
+			!updatedRoot.UpdatedAt.Equal(rootUpdatedAt) {
+			t.Fatalf("UpdateForum = %+v", updatedRoot)
+		}
+		if _, err := s.UpdateForum(ctx, store.Forum{ID: 999999, CategoryID: catFirst.ID, Title: "Missing", Slug: "missing"}); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("UpdateForum missing error = %v, want ErrNotFound", err)
+		}
+
+		forumCount, err := s.CountForumsByCategory(ctx, catFirst.ID)
+		if err != nil || forumCount != 2 {
+			t.Fatalf("CountForumsByCategory = %d, %v, want 2", forumCount, err)
+		}
+		childCount, err := s.CountChildForums(ctx, root.ID)
+		if err != nil || childCount != 1 {
+			t.Fatalf("CountChildForums = %d, %v, want 1", childCount, err)
+		}
+		topic, err := s.CreateTopic(ctx, store.Topic{
+			ForumID: root.ID, AuthorUserID: userID, Title: "Stored topic", Slug: "stored-topic",
+			CreatedAt: base, UpdatedAt: base,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		allTopicCount, err := s.CountAllTopicsByForum(ctx, root.ID)
+		if err != nil || allTopicCount != 1 {
+			t.Fatalf("CountAllTopicsByForum = %d, %v, want 1", allTopicCount, err)
+		}
+		deletedAt := base.Add(3 * time.Hour)
+		if _, err := s.SoftDeleteTopic(ctx, topic.ID, userID, deletedAt); err != nil {
+			t.Fatal(err)
+		}
+		allTopicCount, err = s.CountAllTopicsByForum(ctx, root.ID)
+		if err != nil || allTopicCount != 1 {
+			t.Fatalf("CountAllTopicsByForum deleted topic = %d, %v, want 1", allTopicCount, err)
+		}
+		visibleTopicCount, err := s.CountTopicsByForum(ctx, root.ID)
+		if err != nil || visibleTopicCount != 0 {
+			t.Fatalf("CountTopicsByForum deleted topic = %d, %v, want 0", visibleTopicCount, err)
+		}
+
+		if err := s.DeleteForum(ctx, other.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteForum(ctx, other.ID); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("DeleteForum missing error = %v, want ErrNotFound", err)
+		}
+		if err := s.DeleteCategory(ctx, catLate.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteCategory(ctx, catLate.ID); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("DeleteCategory missing error = %v, want ErrNotFound", err)
+		}
 	})
 
 	t.Run("forum_permissions", func(t *testing.T) {

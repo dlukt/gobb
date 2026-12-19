@@ -200,6 +200,48 @@ func (s *Store) ListCategories(ctx context.Context) ([]store.Category, error) {
 	return categories, nil
 }
 
+func (s *Store) LockCategoryByID(ctx context.Context, id int64) (store.Category, error) {
+	row, err := s.q.LockCategoryByID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Category{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Category{}, err
+	}
+	return convertCategory(row), nil
+}
+
+func (s *Store) UpdateCategory(ctx context.Context, category store.Category) (store.Category, error) {
+	updatedAt := category.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdateCategory(ctx, dbgen.UpdateCategoryParams{
+		Title:       category.Title,
+		Slug:        category.Slug,
+		Description: category.Description,
+		Position:    category.Position,
+		IsVisible:   boolToInt64(category.IsVisible),
+		UpdatedAt:   updatedAt,
+		ID:          category.ID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Category{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Category{}, err
+	}
+	return convertCategory(row), nil
+}
+
+func (s *Store) DeleteCategory(ctx context.Context, id int64) error {
+	_, err := s.q.DeleteCategory(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.ErrNotFound
+	}
+	return err
+}
+
 func (s *Store) CreateForum(ctx context.Context, forum store.Forum) (store.Forum, error) {
 	createdAt, updatedAt := ensureTimestamps(forum.CreatedAt, forum.UpdatedAt)
 	lastPoster := nullString(forum.LastPosterUserID)
@@ -273,6 +315,51 @@ func (s *Store) ListForums(ctx context.Context) ([]store.Forum, error) {
 		forums = append(forums, convertForum(row))
 	}
 	return forums, nil
+}
+
+func (s *Store) UpdateForum(ctx context.Context, forum store.Forum) (store.Forum, error) {
+	updatedAt := forum.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdateForum(ctx, dbgen.UpdateForumParams{
+		CategoryID:    forum.CategoryID,
+		ParentForumID: nullInt64(forum.ParentForumID),
+		Title:         forum.Title,
+		Slug:          forum.Slug,
+		Description:   forum.Description,
+		Position:      forum.Position,
+		IsArchived:    boolToInt64(forum.IsArchived),
+		UpdatedAt:     updatedAt,
+		ID:            forum.ID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Forum{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Forum{}, err
+	}
+	return convertForum(row), nil
+}
+
+func (s *Store) DeleteForum(ctx context.Context, id int64) error {
+	_, err := s.q.DeleteForum(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.ErrNotFound
+	}
+	return err
+}
+
+func (s *Store) CountForumsByCategory(ctx context.Context, categoryID int64) (int64, error) {
+	return s.q.CountForumsByCategory(ctx, categoryID)
+}
+
+func (s *Store) CountChildForums(ctx context.Context, forumID int64) (int64, error) {
+	return s.q.CountChildForums(ctx, nullInt64(&forumID))
+}
+
+func (s *Store) CountAllTopicsByForum(ctx context.Context, forumID int64) (int64, error) {
+	return s.q.CountAllTopicsByForum(ctx, forumID)
 }
 
 func (s *Store) EnsureForumPermission(ctx context.Context, forumID, groupID int64, permission string) error {

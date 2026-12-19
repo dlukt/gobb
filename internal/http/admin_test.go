@@ -71,9 +71,20 @@ func TestAdminShellAccessLayoutAndCSRF(t *testing.T) {
 			}
 		}
 
+		for _, path := range []string{"/admin/categories", "/admin/forums"} {
+			sectionRec := admin.get(path)
+			if sectionRec.Code != http.StatusOK {
+				t.Fatalf("admin GET %s status = %d, want 200", path, sectionRec.Code)
+			}
+			if got := sectionRec.Header().Get("Cache-Control"); got != accountPageCacheControl {
+				t.Fatalf("admin GET %s Cache-Control = %q, want %q", path, got, accountPageCacheControl)
+			}
+			assertDocumentNonce(t, sectionRec)
+			if !activeLink(sectionRec.Body.String(), path) {
+				t.Errorf("admin GET %s did not mark its sidebar link active", path)
+			}
+		}
 		for _, path := range []string{
-			"/admin/categories",
-			"/admin/forums",
 			"/admin/groups",
 			"/admin/users",
 			"/admin/ranks",
@@ -109,19 +120,19 @@ func TestAdminShellAccessLayoutAndCSRF(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("admin GET /admin for CSRF setup status = %d", rec.Code)
 		}
-		rec = admin.postFormWithoutToken("/admin/categories", nil)
+		rec = admin.postFormWithoutToken("/admin/groups", nil)
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "invalid csrf token") {
 			t.Fatalf("admin POST without CSRF status = %d body = %q", rec.Code, rec.Body.String())
 		}
-		rec = admin.postFormWithToken("/admin/categories", nil, "not-a-valid-token")
+		rec = admin.postFormWithToken("/admin/groups", nil, "not-a-valid-token")
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "invalid csrf token") {
 			t.Fatalf("admin POST with bad CSRF status = %d body = %q", rec.Code, rec.Body.String())
 		}
-		rec = admin.postForm("/admin/categories", nil)
+		rec = admin.postForm("/admin/groups", nil)
 		if rec.Code != http.StatusNotImplemented {
 			t.Fatalf("admin POST with CSRF status = %d, want 501", rec.Code)
 		}
-		mustContainAll(t, rec.Body.String(), "Categories", "Not implemented yet", `aria-label="Administration"`)
+		mustContainAll(t, rec.Body.String(), "Groups", "Not implemented yet", `aria-label="Administration"`)
 
 		// Descendant and root POST fallbacks stay protected from non-admins.
 		for _, path := range []string{"/admin/unknown", "/admin/"} {

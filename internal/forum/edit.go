@@ -292,103 +292,129 @@ func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int6
 	editorID := string(viewer.User.ID)
 
 	var result PostEditResult
-	err = s.store.WithTx(ctx, func(tx store.Store) error {
-		// Lock order matches DeletePost and reply creation: topic, forum, post.
-		// Locking the topic before revalidating ensures a concurrent first-post
-		// deletion cannot hide the topic while this edit is still in flight.
-		initial, err := tx.GetPostByID(ctx, postID)
-		if errors.Is(err, store.ErrNotFound) {
-			return store.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if initial.DeletedAt != nil {
-			return store.ErrNotFound
-		}
-		topic, err := tx.LockTopicByID(ctx, initial.TopicID)
-		if errors.Is(err, store.ErrNotFound) {
-			return store.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if topic.ForumID != initial.ForumID {
-			return store.ErrNotFound
-		}
-		board, err := tx.LockForumByID(ctx, topic.ForumID)
-		if errors.Is(err, store.ErrNotFound) {
-			return store.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		post, err := tx.LockPostByID(ctx, postID)
-		if errors.Is(err, store.ErrNotFound) {
-			return store.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if post.DeletedAt != nil || post.TopicID != topic.ID || post.ForumID != board.ID {
-			return store.ErrNotFound
-		}
-		if topic.DeletedAt != nil || topic.MergedIntoTopicID != nil {
-			return store.ErrNotFound
-		}
-		effective, err := revalidateViewer(ctx, tx, viewer)
-		if err != nil {
-			return err
-		}
-		now := time.Now().UTC()
-		permissions, err := NewAuthorizer(tx).forumPermissions(ctx, effective, board)
-		if err != nil {
-			return err
-		}
-		if !permissions.Has(PermissionView) {
-			return store.ErrNotFound
-		}
-		isModerator := permissions.Has(PermissionModerate)
-		isOwner := string(effective.User.ID) == post.AuthorUserID
-		if !isOwner && !isModerator {
-			return ErrForbidden
-		}
-		minutes, err := editWindowMinutes(ctx, tx)
-		if err != nil {
-			return err
-		}
-		windowOpen := withinEditWindow(now, post.CreatedAt, minutes)
-		if !isModerator && !windowOpen {
-			return ErrEditWindowExpired
-		}
-		if isModerator && (!isOwner || !windowOpen) {
-			if err := insertModerationAudit(ctx, tx, editorID, ActionModerateEditPost, post.ID, board.ID, map[string]any{
-				"edit_reason":     reason,
-				"override_window": !windowOpen,
+	var lastErr error
+	for attempt := 0; attempt < 5; attempt++ {
+		result = PostEditResult{}
+		lastErr = s.store.WithTx(ctx, func(tx store.Store) error {
+			// Lock order: category -> topic -> forum -> post. Holding the
+			// category share lock serializes with admin archive/move/hide
+			// operations; locking the topic before revalidating ensures a
+			// concurrent first-post deletion cannot hide the topic while this edit
+			// is still in flight.
+			initial, err := tx.GetPostByID(ctx, postID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if initial.DeletedAt != nil {
+				return store.ErrNotFound
+			}
+			probeForum, err := tx.GetForumByID(ctx, initial.ForumID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			category, err := tx.GetCategoryByID(ctx, probeForum.CategoryID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			topic, err := tx.LockTopicByID(ctx, initial.TopicID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if topic.ForumID != initial.ForumID {
+				return store.ErrNotFound
+			}
+			board, err := tx.LockForumByID(ctx, topic.ForumID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if board.CategoryID != category.ID {
+				return errForumStructureChanged
+			}
+			post, err := tx.LockPostByID(ctx, postID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if post.DeletedAt != nil || post.TopicID != topic.ID || post.ForumID != board.ID {
+				return store.ErrNotFound
+			}
+			if topic.DeletedAt != nil || topic.MergedIntoTopicID != nil {
+				return store.ErrNotFound
+			}
+			effective, err := revalidateViewer(ctx, tx, viewer)
+			if err != nil {
+				return err
+			}
+			now := time.Now().UTC()
+			permissions, err := NewAuthorizer(tx).forumPermissions(ctx, effective, board)
+			if err != nil {
+				return err
+			}
+			if !permissions.Has(PermissionView) {
+				return store.ErrNotFound
+			}
+			isModerator := permissions.Has(PermissionModerate)
+			isOwner := string(effective.User.ID) == post.AuthorUserID
+			if !isOwner && !isModerator {
+				return ErrForbidden
+			}
+			minutes, err := editWindowMinutes(ctx, tx)
+			if err != nil {
+				return err
+			}
+			windowOpen := withinEditWindow(now, post.CreatedAt, minutes)
+			if !isModerator && !windowOpen {
+				return ErrEditWindowExpired
+			}
+			if isModerator && (!isOwner || !windowOpen) {
+				if err := insertModerationAudit(ctx, tx, editorID, ActionModerateEditPost, post.ID, board.ID, map[string]any{
+					"edit_reason":     reason,
+					"override_window": !windowOpen,
+				}); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.InsertPostRevision(ctx, store.PostRevision{
+				PostID:       post.ID,
+				EditorUserID: editorID,
+				BodyMD:       post.BodyMD,
+				EditReason:   reason,
+				CreatedAt:    now,
 			}); err != nil {
 				return err
 			}
+			updated, err := tx.UpdatePostEdit(ctx, post.ID, body, bodyHTML, now, now)
+			if err != nil {
+				return err
+			}
+			result = PostEditResult{Post: updated, Topic: topic, Forum: board}
+			return nil
+		})
+		if lastErr == nil {
+			return result, nil
 		}
-		if _, err := tx.InsertPostRevision(ctx, store.PostRevision{
-			PostID:       post.ID,
-			EditorUserID: editorID,
-			BodyMD:       post.BodyMD,
-			EditReason:   reason,
-			CreatedAt:    now,
-		}); err != nil {
-			return err
+		if !errors.Is(lastErr, errForumStructureChanged) {
+			return PostEditResult{}, lastErr
 		}
-		updated, err := tx.UpdatePostEdit(ctx, post.ID, body, bodyHTML, now, now)
-		if err != nil {
-			return err
-		}
-		result = PostEditResult{Post: updated, Topic: topic, Forum: board}
-		return nil
-	})
-	if err != nil {
-		return PostEditResult{}, err
 	}
-	return result, nil
+	return PostEditResult{}, lastErr
 }
 
 // DeletePost soft-deletes the viewer's own post (or any post for a moderator).
@@ -405,100 +431,143 @@ func (s *Service) DeletePost(ctx context.Context, viewer *auth.Viewer, postID in
 	actorID := string(viewer.User.ID)
 
 	var result PostDeleteResult
-	err := s.store.WithTx(ctx, func(tx store.Store) error {
-		initial, err := tx.GetPostByID(ctx, postID)
-		if errors.Is(err, store.ErrNotFound) {
-			return store.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if initial.DeletedAt != nil {
-			return store.ErrNotFound
-		}
-		// Lock order: topic, forum, post. This matches reply/topic creation,
-		// which lock topic then forum, and avoids deadlocks with concurrent
-		// deletes or edits.
-		topic, err := tx.LockTopicByID(ctx, initial.TopicID)
-		if errors.Is(err, store.ErrNotFound) {
-			return store.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if topic.ForumID != initial.ForumID {
-			return store.ErrNotFound
-		}
-		board, err := tx.LockForumByID(ctx, topic.ForumID)
-		if errors.Is(err, store.ErrNotFound) {
-			return store.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		post, err := tx.LockPostByID(ctx, postID)
-		if errors.Is(err, store.ErrNotFound) {
-			return store.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if post.DeletedAt != nil || post.TopicID != topic.ID || post.ForumID != board.ID {
-			return store.ErrNotFound
-		}
-		if topic.DeletedAt != nil || topic.MergedIntoTopicID != nil {
-			return store.ErrNotFound
-		}
-		effective, err := revalidateViewer(ctx, tx, viewer)
-		if err != nil {
-			return err
-		}
-		now := time.Now().UTC()
-		permissions, err := NewAuthorizer(tx).forumPermissions(ctx, effective, board)
-		if err != nil {
-			return err
-		}
-		if !permissions.Has(PermissionView) {
-			return store.ErrNotFound
-		}
-		isModerator := permissions.Has(PermissionModerate)
-		isOwner := post.AuthorUserID == actorID
-		if !isOwner && !isModerator {
-			return ErrForbidden
-		}
-		if isModerator && !isOwner {
-			if err := insertModerationAudit(ctx, tx, actorID, ActionModerateDeletePost, post.ID, board.ID, map[string]any{
-				"topic_id":      topic.ID,
-				"topic_deleted": post.PostNumber == 1,
-			}); err != nil {
-				return err
+	var lastErr error
+	for attempt := 0; attempt < 5; attempt++ {
+		result = PostDeleteResult{}
+		lastErr = s.store.WithTx(ctx, func(tx store.Store) error {
+			// Lock order: category -> topic -> forum -> post, matching replies
+			// and edits and serializing with admin forum mutations.
+			initial, err := tx.GetPostByID(ctx, postID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
 			}
-		}
-
-		if post.PostNumber == 1 {
-			authorCounts, err := tx.ListTopicPostAuthorCounts(ctx, topic.ID)
 			if err != nil {
 				return err
 			}
+			if initial.DeletedAt != nil {
+				return store.ErrNotFound
+			}
+			probeForum, err := tx.GetForumByID(ctx, initial.ForumID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			category, err := tx.GetCategoryByID(ctx, probeForum.CategoryID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			topic, err := tx.LockTopicByID(ctx, initial.TopicID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if topic.ForumID != initial.ForumID {
+				return store.ErrNotFound
+			}
+			board, err := tx.LockForumByID(ctx, topic.ForumID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if board.CategoryID != category.ID {
+				return errForumStructureChanged
+			}
+			post, err := tx.LockPostByID(ctx, postID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if post.DeletedAt != nil || post.TopicID != topic.ID || post.ForumID != board.ID {
+				return store.ErrNotFound
+			}
+			if topic.DeletedAt != nil || topic.MergedIntoTopicID != nil {
+				return store.ErrNotFound
+			}
+			effective, err := revalidateViewer(ctx, tx, viewer)
+			if err != nil {
+				return err
+			}
+			now := time.Now().UTC()
+			permissions, err := NewAuthorizer(tx).forumPermissions(ctx, effective, board)
+			if err != nil {
+				return err
+			}
+			if !permissions.Has(PermissionView) {
+				return store.ErrNotFound
+			}
+			isModerator := permissions.Has(PermissionModerate)
+			isOwner := post.AuthorUserID == actorID
+			if !isOwner && !isModerator {
+				return ErrForbidden
+			}
+			if isModerator && !isOwner {
+				if err := insertModerationAudit(ctx, tx, actorID, ActionModerateDeletePost, post.ID, board.ID, map[string]any{
+					"topic_id":      topic.ID,
+					"topic_deleted": post.PostNumber == 1,
+				}); err != nil {
+					return err
+				}
+			}
+
+			if post.PostNumber == 1 {
+				authorCounts, err := tx.ListTopicPostAuthorCounts(ctx, topic.ID)
+				if err != nil {
+					return err
+				}
+				deletedPost, err := tx.SoftDeletePost(ctx, post.ID, actorID, now)
+				if err != nil {
+					return err
+				}
+				if _, err := tx.SoftDeleteTopic(ctx, topic.ID, actorID, now); err != nil {
+					return err
+				}
+				postDeltas := make(map[string]int64)
+				topicDeltas := make(map[string]int64)
+				for _, count := range authorCounts {
+					if count.AuthorUserID == "" || count.PostCount == 0 {
+						continue
+					}
+					postDeltas[count.AuthorUserID] -= count.PostCount
+				}
+				if topic.AuthorUserID != "" {
+					topicDeltas[topic.AuthorUserID]--
+				}
+				if err := applyUserCountDeltas(ctx, tx, postDeltas, topicDeltas, now); err != nil {
+					return err
+				}
+				updatedTopic, err := recountTopic(ctx, tx, topic.ID, now)
+				if err != nil {
+					return err
+				}
+				updatedForum, err := recountForum(ctx, tx, board.ID, now)
+				if err != nil {
+					return err
+				}
+				result = PostDeleteResult{
+					Post:         deletedPost,
+					Topic:        updatedTopic,
+					Forum:        updatedForum,
+					TopicDeleted: true,
+				}
+				return nil
+			}
+
 			deletedPost, err := tx.SoftDeletePost(ctx, post.ID, actorID, now)
 			if err != nil {
 				return err
 			}
-			if _, err := tx.SoftDeleteTopic(ctx, topic.ID, actorID, now); err != nil {
-				return err
-			}
-			postDeltas := make(map[string]int64)
-			topicDeltas := make(map[string]int64)
-			for _, count := range authorCounts {
-				if count.AuthorUserID == "" || count.PostCount == 0 {
-					continue
-				}
-				postDeltas[count.AuthorUserID] -= count.PostCount
-			}
-			if topic.AuthorUserID != "" {
-				topicDeltas[topic.AuthorUserID]--
-			}
-			if err := applyUserCountDeltas(ctx, tx, postDeltas, topicDeltas, now); err != nil {
+			if err := applyUserCountDeltas(ctx, tx, map[string]int64{post.AuthorUserID: -1}, nil, now); err != nil {
 				return err
 			}
 			updatedTopic, err := recountTopic(ctx, tx, topic.ID, now)
@@ -510,40 +579,20 @@ func (s *Service) DeletePost(ctx context.Context, viewer *auth.Viewer, postID in
 				return err
 			}
 			result = PostDeleteResult{
-				Post:         deletedPost,
-				Topic:        updatedTopic,
-				Forum:        updatedForum,
-				TopicDeleted: true,
+				Post:  deletedPost,
+				Topic: updatedTopic,
+				Forum: updatedForum,
 			}
 			return nil
+		})
+		if lastErr == nil {
+			return result, nil
 		}
-
-		deletedPost, err := tx.SoftDeletePost(ctx, post.ID, actorID, now)
-		if err != nil {
-			return err
+		if !errors.Is(lastErr, errForumStructureChanged) {
+			return PostDeleteResult{}, lastErr
 		}
-		if err := applyUserCountDeltas(ctx, tx, map[string]int64{post.AuthorUserID: -1}, nil, now); err != nil {
-			return err
-		}
-		updatedTopic, err := recountTopic(ctx, tx, topic.ID, now)
-		if err != nil {
-			return err
-		}
-		updatedForum, err := recountForum(ctx, tx, board.ID, now)
-		if err != nil {
-			return err
-		}
-		result = PostDeleteResult{
-			Post:  deletedPost,
-			Topic: updatedTopic,
-			Forum: updatedForum,
-		}
-		return nil
-	})
-	if err != nil {
-		return PostDeleteResult{}, err
 	}
-	return result, nil
+	return PostDeleteResult{}, lastErr
 }
 
 func editWindowMinutes(ctx context.Context, st store.Store) (int64, error) {

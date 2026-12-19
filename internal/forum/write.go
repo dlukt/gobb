@@ -32,6 +32,8 @@ var (
 	ErrInvalidQuote = errors.New("invalid quote target")
 	// ErrValidation wraps input validation failures.
 	ErrValidation = errors.New("validation failed")
+
+	errForumStructureChanged = errors.New("forum structure changed")
 )
 
 // ValidationError describes a user-facing input error for one form field.
@@ -163,12 +165,39 @@ func (s *Service) CreateTopic(ctx context.Context, viewer *auth.Viewer, forumID 
 	var lastErr error
 	for attempt := 0; attempt < 5; attempt++ {
 		lastErr = s.store.WithTx(ctx, func(tx store.Store) error {
-			currentForum, err := tx.GetForumByID(ctx, forumID)
+			// Lock order: category -> forum. Acquire the category share lock
+			// first so concurrent admin archive/move/hide operations serialize
+			// with the write, then revalidate forum state under the locks.
+			probeForum, err := tx.GetForumByID(ctx, forumID)
 			if errors.Is(err, store.ErrNotFound) {
 				return store.ErrNotFound
 			}
 			if err != nil {
 				return err
+			}
+			category, err := tx.GetCategoryByID(ctx, probeForum.CategoryID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			currentForum, err := tx.LockForumByID(ctx, forumID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if currentForum.CategoryID != category.ID {
+				return errForumStructureChanged
+			}
+			permissions, err := NewAuthorizer(tx).forumPermissions(ctx, viewer, currentForum)
+			if err != nil {
+				return err
+			}
+			if !permissions.Has(PermissionView) || !permissions.Has(PermissionPostTopic) {
+				return ErrForbidden
 			}
 			if currentForum.IsArchived {
 				return ErrForumArchived
@@ -230,7 +259,7 @@ func (s *Service) CreateTopic(ctx context.Context, viewer *auth.Viewer, forumID 
 		if lastErr == nil {
 			return result, nil
 		}
-		if !isUniqueViolation(lastErr) {
+		if !isUniqueViolation(lastErr) && !errors.Is(lastErr, errForumStructureChanged) {
 			break
 		}
 	}
@@ -277,88 +306,144 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 	authorID := string(viewer.User.ID)
 
 	var result ReplyWriteResult
-	err = s.store.WithTx(ctx, func(tx store.Store) error {
-		currentForum, err := tx.GetForumByID(ctx, topic.ForumID)
-		if errors.Is(err, store.ErrNotFound) {
-			return store.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if currentForum.IsArchived {
-			return ErrForumArchived
-		}
-		if _, err := tx.EnsureUserProfile(ctx, authorID); err != nil {
-			return err
-		}
-		// AllocateTopicPostNumber takes the topic write lock first; validate the
-		// quote only after that lock so a concurrent delete of the quoted post
-		// cannot commit between validation and reply creation.
-		postNumber, err := tx.AllocateTopicPostNumber(ctx, topic.ID, topic.ForumID)
-		if err != nil {
+	var lastErr error
+	for attempt := 0; attempt < 5; attempt++ {
+		result = ReplyWriteResult{}
+		lastErr = s.store.WithTx(ctx, func(tx store.Store) error {
+			// Lock order: category -> topic -> forum, matching edit/delete and
+			// serializing with admin archive/move/hide operations.
+			initialTopic, err := tx.GetTopicByID(ctx, topic.ID)
 			if errors.Is(err, store.ErrNotFound) {
-				current, getErr := tx.GetTopicByID(ctx, topic.ID)
-				if getErr == nil && current.IsLocked {
-					return ErrTopicLocked
-				}
-				if getErr == nil && (current.DeletedAt != nil || current.MergedIntoTopicID != nil) {
-					return store.ErrNotFound
-				}
-			}
-			return err
-		}
-		if replyToPostID != nil {
-			quoted, err := tx.GetPostByID(ctx, *replyToPostID)
-			if errors.Is(err, store.ErrNotFound) {
-				return ErrInvalidQuote
+				return store.ErrNotFound
 			}
 			if err != nil {
 				return err
 			}
-			if quoted.TopicID != topic.ID || quoted.ForumID != topic.ForumID || quoted.DeletedAt != nil {
-				return ErrInvalidQuote
+			probeForum, err := tx.GetForumByID(ctx, initialTopic.ForumID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
 			}
-		}
-		now := time.Now().UTC()
-		post, err := tx.CreatePost(ctx, store.Post{
-			TopicID:       topic.ID,
-			ForumID:       topic.ForumID,
-			AuthorUserID:  authorID,
-			PostNumber:    postNumber,
-			BodyMD:        body,
-			BodyHTML:      bodyHTML,
-			ReplyToPostID: replyToPostID,
-			CreatedAt:     now,
-			UpdatedAt:     now,
+			if err != nil {
+				return err
+			}
+			category, err := tx.GetCategoryByID(ctx, probeForum.CategoryID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			currentTopic, err := tx.LockTopicByID(ctx, topic.ID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if currentTopic.DeletedAt != nil || currentTopic.MergedIntoTopicID != nil {
+				return store.ErrNotFound
+			}
+			if currentTopic.ForumID != initialTopic.ForumID || currentTopic.ForumID != probeForum.ID {
+				return errForumStructureChanged
+			}
+			currentForum, err := tx.LockForumByID(ctx, currentTopic.ForumID)
+			if errors.Is(err, store.ErrNotFound) {
+				return store.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if currentForum.CategoryID != category.ID {
+				return errForumStructureChanged
+			}
+			permissions, err := NewAuthorizer(tx).forumPermissions(ctx, viewer, currentForum)
+			if err != nil {
+				return err
+			}
+			if !permissions.Has(PermissionView) || !permissions.Has(PermissionReply) {
+				return ErrForbidden
+			}
+			if currentForum.IsArchived {
+				return ErrForumArchived
+			}
+			if currentTopic.IsLocked {
+				return ErrTopicLocked
+			}
+			if _, err := tx.EnsureUserProfile(ctx, authorID); err != nil {
+				return err
+			}
+			// AllocateTopicPostNumber updates the already locked topic row; validate
+			// the quote after the topic lock so a concurrent delete cannot commit in
+			// between validation and reply creation.
+			postNumber, err := tx.AllocateTopicPostNumber(ctx, currentTopic.ID, currentTopic.ForumID)
+			if err != nil {
+				if errors.Is(err, store.ErrNotFound) {
+					current, getErr := tx.GetTopicByID(ctx, currentTopic.ID)
+					if getErr == nil && current.IsLocked {
+						return ErrTopicLocked
+					}
+					if getErr == nil && (current.DeletedAt != nil || current.MergedIntoTopicID != nil) {
+						return store.ErrNotFound
+					}
+				}
+				return err
+			}
+			if replyToPostID != nil {
+				quoted, err := tx.GetPostByID(ctx, *replyToPostID)
+				if errors.Is(err, store.ErrNotFound) {
+					return ErrInvalidQuote
+				}
+				if err != nil {
+					return err
+				}
+				if quoted.TopicID != currentTopic.ID || quoted.ForumID != currentTopic.ForumID || quoted.DeletedAt != nil {
+					return ErrInvalidQuote
+				}
+			}
+			now := time.Now().UTC()
+			post, err := tx.CreatePost(ctx, store.Post{
+				TopicID:       currentTopic.ID,
+				ForumID:       currentTopic.ForumID,
+				AuthorUserID:  authorID,
+				PostNumber:    postNumber,
+				BodyMD:        body,
+				BodyHTML:      bodyHTML,
+				ReplyToPostID: replyToPostID,
+				CreatedAt:     now,
+				UpdatedAt:     now,
+			})
+			if err != nil {
+				return err
+			}
+			updatedTopic, err := tx.RecordTopicReply(ctx, currentTopic.ID, post.ID, now, authorID)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.RecordForumPost(ctx, store.ForumPostRecord{
+				ForumID:      currentTopic.ForumID,
+				TopicID:      currentTopic.ID,
+				PostID:       post.ID,
+				PostAt:       now,
+				PosterUserID: authorID,
+				NewTopic:     false,
+				UpdatedAt:    now,
+			}); err != nil {
+				return err
+			}
+			if _, err := tx.IncrementUserPostStats(ctx, authorID, 1, 0, now); err != nil {
+				return err
+			}
+			result = ReplyWriteResult{Topic: updatedTopic, Post: post}
+			return nil
 		})
-		if err != nil {
-			return err
+		if lastErr == nil {
+			return result, nil
 		}
-		updatedTopic, err := tx.RecordTopicReply(ctx, topic.ID, post.ID, now, authorID)
-		if err != nil {
-			return err
+		if !errors.Is(lastErr, errForumStructureChanged) {
+			return ReplyWriteResult{}, lastErr
 		}
-		if _, err := tx.RecordForumPost(ctx, store.ForumPostRecord{
-			ForumID:      topic.ForumID,
-			TopicID:      topic.ID,
-			PostID:       post.ID,
-			PostAt:       now,
-			PosterUserID: authorID,
-			NewTopic:     false,
-			UpdatedAt:    now,
-		}); err != nil {
-			return err
-		}
-		if _, err := tx.IncrementUserPostStats(ctx, authorID, 1, 0, now); err != nil {
-			return err
-		}
-		result = ReplyWriteResult{Topic: updatedTopic, Post: post}
-		return nil
-	})
-	if err != nil {
-		return ReplyWriteResult{}, err
 	}
-	return result, nil
+	return ReplyWriteResult{}, lastErr
 }
 
 func uniqueTopicSlug(ctx context.Context, tx store.Store, forumID int64, title string) (string, error) {

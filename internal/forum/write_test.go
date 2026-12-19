@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/dlukt/gobb/internal/auth"
 	"github.com/dlukt/gobb/internal/forum"
@@ -349,5 +350,111 @@ func assertProfileStats(t *testing.T, st store.Store, userID string, posts, topi
 	}
 	if profile.LastActiveAt == nil {
 		t.Fatalf("profile(%s) last_active_at is nil", userID)
+	}
+}
+
+type forumLockHookStore struct {
+	store.Store
+	hook      func() error
+	triggered bool
+}
+
+func (s *forumLockHookStore) WithTx(ctx context.Context, fn func(tx store.Store) error) error {
+	return s.Store.WithTx(ctx, func(tx store.Store) error {
+		return fn(&forumLockHookTxStore{Store: tx, parent: s})
+	})
+}
+
+type forumLockHookTxStore struct {
+	store.Store
+	parent *forumLockHookStore
+}
+
+func (s *forumLockHookTxStore) GetCategoryByID(ctx context.Context, id int64) (store.Category, error) {
+	if !s.parent.triggered && s.parent.hook != nil {
+		s.parent.triggered = true
+		if err := s.parent.hook(); err != nil {
+			return store.Category{}, err
+		}
+	}
+	return s.Store.GetCategoryByID(ctx, id)
+}
+
+func TestWriteRevalidatesArchiveAndVisibilityPostgres(t *testing.T) {
+	h := testdb.NewPostgres(t)
+	fx := testboard.New(t, h)
+	ctx := context.Background()
+	alice := fx.Users["alice"].Viewer()
+
+	board := addWriteForum(t, fx, "Race Archive", "race-archive", false)
+	created, err := forum.NewService(fx.Store).CreateTopic(ctx, alice, board.ID, "Race topic", "First")
+	if err != nil {
+		t.Fatal(err)
+	}
+	archiveHook := func(target int64) func() error {
+		return func() error {
+			return fx.Store.WithTx(ctx, func(tx store.Store) error {
+				locked, err := tx.LockForumByID(ctx, target)
+				if err != nil {
+					return err
+				}
+				locked.IsArchived = true
+				locked.UpdatedAt = time.Now().UTC()
+				_, err = tx.UpdateForum(ctx, locked)
+				return err
+			})
+		}
+	}
+	replyStore := &forumLockHookStore{Store: fx.Store, hook: archiveHook(board.ID)}
+	if _, err := forum.NewService(replyStore).CreateReply(ctx, alice, created.Topic.ID, "Late reply", nil); !errors.Is(err, forum.ErrForumArchived) {
+		t.Fatalf("concurrent archive reply error = %v, want ErrForumArchived", err)
+	}
+	posts, err := fx.Store.ListPostsByTopic(ctx, created.Topic.ID, 10, 0)
+	if err != nil || len(posts) != 1 {
+		t.Fatalf("posts after rejected reply = %d, %v, want 1", len(posts), err)
+	}
+
+	topicBoard := addWriteForum(t, fx, "Race Topic", "race-topic", false)
+	topicStore := &forumLockHookStore{Store: fx.Store, hook: archiveHook(topicBoard.ID)}
+	if _, err := forum.NewService(topicStore).CreateTopic(ctx, alice, topicBoard.ID, "Late topic", "Body"); !errors.Is(err, forum.ErrForumArchived) {
+		t.Fatalf("concurrent archive topic error = %v, want ErrForumArchived", err)
+	}
+	if _, err := fx.Store.GetTopicBySlug(ctx, topicBoard.ID, "late-topic"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("late topic lookup error = %v, want ErrNotFound", err)
+	}
+
+	category, err := fx.Store.CreateCategory(ctx, store.Category{Title: "Race Hidden", Slug: "race-hidden", IsVisible: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hiddenBoard, err := fx.Store.CreateForum(ctx, store.Forum{
+		CategoryID: category.ID, Title: "Hidden race", Slug: "hidden-race",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	registered := fx.Groups["registered"]
+	for _, permission := range []forum.Permission{
+		forum.PermissionView, forum.PermissionPostTopic, forum.PermissionReply, forum.PermissionAttach,
+	} {
+		if err := fx.Store.EnsureForumPermission(ctx, hiddenBoard.ID, registered.ID, string(permission)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hideStore := &forumLockHookStore{Store: fx.Store, hook: func() error {
+		current, err := fx.Store.GetCategoryByID(ctx, category.ID)
+		if err != nil {
+			return err
+		}
+		current.IsVisible = false
+		current.UpdatedAt = time.Now().UTC()
+		_, err = fx.Store.UpdateCategory(ctx, current)
+		return err
+	}}
+	if _, err := forum.NewService(hideStore).CreateTopic(ctx, alice, hiddenBoard.ID, "Hidden race topic", "Body"); !errors.Is(err, forum.ErrForbidden) {
+		t.Fatalf("concurrent hide topic error = %v, want ErrForbidden", err)
+	}
+	if _, err := fx.Store.GetTopicBySlug(ctx, hiddenBoard.ID, "hidden-race-topic"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("hidden topic lookup error = %v, want ErrNotFound", err)
 	}
 }

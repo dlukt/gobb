@@ -164,9 +164,11 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 	breadcrumbs := []partials.Breadcrumb{
 		{Label: "Forums", Href: "/"},
 		{Label: result.Category.Title, Href: categoryHref(result.Category)},
-		{Label: result.Forum.Title, Href: forumHref(result.Forum)},
-		{Label: result.Topic.Title},
 	}
+	if result.ParentForum != nil {
+		breadcrumbs = append(breadcrumbs, partials.Breadcrumb{Label: result.ParentForum.Title, Href: forumHref(*result.ParentForum)})
+	}
+	breadcrumbs = append(breadcrumbs, partials.Breadcrumb{Label: result.Forum.Title, Href: forumHref(result.Forum)}, partials.Breadcrumb{Label: result.Topic.Title})
 	pagination := paginationData(canonical, result.Page, result.TotalPages)
 	replyAction := fmt.Sprintf("/t/%d/replies", result.Topic.ID)
 	if status == http.StatusOK && r.Method == http.MethodGet {

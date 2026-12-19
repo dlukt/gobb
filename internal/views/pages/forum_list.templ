@@ -7,7 +7,7 @@ templ forumList(forums []ForumSummary) {
 		@card.Content(card.ContentProps{Class: "p-0"}) {
 			<ul class="divide-y divide-border">
 				for _, forum := range forums {
-					<li class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between">
+					<li class={ forumRowClass(forum.Depth) }>
 						<div class="min-w-0 flex-1">
 							<div class="flex flex-wrap items-center gap-2">
 								<h4 class="text-base font-medium">

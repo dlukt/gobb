@@ -193,8 +193,11 @@ func (h *handler) forum(w http.ResponseWriter, r *http.Request) {
 	breadcrumbs := []partials.Breadcrumb{
 		{Label: "Forums", Href: "/"},
 		{Label: result.Category.Title, Href: categoryHref(result.Category)},
-		{Label: result.Forum.Title},
 	}
+	if result.ParentForum != nil {
+		breadcrumbs = append(breadcrumbs, partials.Breadcrumb{Label: result.ParentForum.Title, Href: forumHref(*result.ParentForum)})
+	}
+	breadcrumbs = append(breadcrumbs, partials.Breadcrumb{Label: result.Forum.Title})
 	pagination := paginationData(canonical, result.Page, result.TotalPages)
 	h.renderPage(w, r, http.StatusOK, result.Forum.Title, result.Forum.Description, canonicalPath, func(page layouts.Page) templ.Component {
 		return pages.Forum(pages.ForumData{
@@ -386,6 +389,23 @@ func pageHref(base string, page int64) string {
 	return fmt.Sprintf("%s?page=%d", base, page)
 }
 
+func (h *handler) parentForumBreadcrumb(r *http.Request, viewer *appauth.Viewer, board store.Forum) (partials.Breadcrumb, bool, error) {
+	if board.ParentForumID == nil || h.forums == nil {
+		return partials.Breadcrumb{}, false, nil
+	}
+	parent, err := h.forums.GetForum(r.Context(), viewer, *board.ParentForumID)
+	if errors.Is(err, store.ErrNotFound) {
+		return partials.Breadcrumb{}, false, nil
+	}
+	if err != nil {
+		return partials.Breadcrumb{}, false, err
+	}
+	if parent.CategoryID != board.CategoryID {
+		return partials.Breadcrumb{}, false, nil
+	}
+	return partials.Breadcrumb{Label: parent.Title, Href: forumHref(parent)}, true, nil
+}
+
 func forumSummary(listing forum.ForumListing, formatter dateFormatter) pages.ForumSummary {
 	summary := pages.ForumSummary{
 		Title:       listing.Forum.Title,
@@ -395,6 +415,7 @@ func forumSummary(listing forum.ForumListing, formatter dateFormatter) pages.For
 		PostCount:   listing.Forum.PostCount,
 		IsArchived:  listing.Forum.IsArchived,
 		Unread:      listing.Unread,
+		Depth:       listing.Depth,
 	}
 	if listing.LastPost != nil {
 		summary.HasLastPost = true

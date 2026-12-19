@@ -13,7 +13,12 @@ import (
 
 func (h *handler) registerAdminRoutes() {
 	h.mux.HandleFunc("GET /admin", h.requireAdmin(h.adminDashboard))
+	h.registerAdminCategoryRoutes()
+	h.registerAdminForumRoutes()
 	for _, section := range layouts.AdminSections {
+		if section.Key == "categories" || section.Key == "forums" {
+			continue
+		}
 		h.mux.HandleFunc("GET "+section.Href, h.requireAdmin(h.adminSectionPlaceholder(section)))
 	}
 	// Guard arbitrary /admin descendants so non-admins do not learn which

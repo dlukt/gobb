@@ -16,6 +16,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/dlukt/gobb/assets"
+	adminpkg "github.com/dlukt/gobb/internal/admin"
 	appauth "github.com/dlukt/gobb/internal/auth"
 	appconfig "github.com/dlukt/gobb/internal/config"
 	"github.com/dlukt/gobb/internal/forum"
@@ -58,6 +59,7 @@ type handler struct {
 	mux         *http.ServeMux
 	store       store.Store
 	forums      *forum.Service
+	adminBoard  *adminpkg.BoardService
 	auth        *appauth.Adapter
 	ping        func(context.Context) error
 	flash       *flashCodec
@@ -104,14 +106,17 @@ func newHandler(cfg Config) (*handler, error) {
 		logger = slog.Default()
 	}
 	var forums *forum.Service
+	var adminBoard *adminpkg.BoardService
 	if cfg.Store != nil {
 		forums = forum.NewService(cfg.Store)
+		adminBoard = adminpkg.NewBoardService(cfg.Store)
 	}
 	h := &handler{
 		base:        base,
 		mux:         http.NewServeMux(),
 		store:       cfg.Store,
 		forums:      forums,
+		adminBoard:  adminBoard,
 		auth:        cfg.Auth,
 		ping:        cfg.Ping,
 		flash:       flash,

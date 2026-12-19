@@ -68,9 +68,17 @@ func (h *handler) renderNewTopicForm(w http.ResponseWriter, r *http.Request, sta
 	breadcrumbs := []partials.Breadcrumb{
 		{Label: "Forums", Href: "/"},
 		{Label: category.Title, Href: categoryHref(category)},
-		{Label: board.Title, Href: forumHref(board)},
-		{Label: "New topic"},
 	}
+	if parent, ok, err := h.parentForumBreadcrumb(r, viewer, board); err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	} else if ok {
+		breadcrumbs = append(breadcrumbs, parent)
+	}
+	breadcrumbs = append(breadcrumbs,
+		partials.Breadcrumb{Label: board.Title, Href: forumHref(board)},
+		partials.Breadcrumb{Label: "New topic"},
+	)
 	w.Header().Set("Cache-Control", "private, no-store")
 	h.renderPage(w, r, status, "New topic", "", canonical, func(page layouts.Page) templ.Component {
 		return pages.NewTopic(pages.NewTopicData{

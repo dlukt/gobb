@@ -298,12 +298,24 @@ type Store interface {
 	GetCategoryByID(ctx context.Context, id int64) (Category, error)
 	GetCategoryBySlug(ctx context.Context, slug string) (Category, error)
 	ListCategories(ctx context.Context) ([]Category, error)
+	// LockCategoryByID returns the current category while holding its write
+	// lock for the rest of the transaction.
+	LockCategoryByID(ctx context.Context, id int64) (Category, error)
+	UpdateCategory(ctx context.Context, category Category) (Category, error)
+	DeleteCategory(ctx context.Context, id int64) error
 
 	CreateForum(ctx context.Context, forum Forum) (Forum, error)
 	GetForumByID(ctx context.Context, id int64) (Forum, error)
 	GetForumByCategoryAndSlug(ctx context.Context, categoryID int64, slug string) (Forum, error)
 	ListForumsByCategory(ctx context.Context, categoryID int64) ([]Forum, error)
 	ListForums(ctx context.Context) ([]Forum, error)
+	UpdateForum(ctx context.Context, forum Forum) (Forum, error)
+	DeleteForum(ctx context.Context, id int64) error
+	CountForumsByCategory(ctx context.Context, categoryID int64) (int64, error)
+	CountChildForums(ctx context.Context, forumID int64) (int64, error)
+	// CountAllTopicsByForum counts topics in a forum including soft-deleted
+	// and merged topics, for admin delete guards.
+	CountAllTopicsByForum(ctx context.Context, forumID int64) (int64, error)
 
 	EnsureForumPermission(ctx context.Context, forumID, groupID int64, permission string) error
 	HasForumPermission(ctx context.Context, forumID, groupID int64, permission string) (bool, error)

@@ -1,7 +1,7 @@
 # gobb — Implementation Plan
 
 **Status:** Active
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-19
 **Spec:** [docs/SPEC.md](SPEC.md)
 
 This is the working checklist for implementing gobb. It exists so work can resume
@@ -44,11 +44,12 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3
 - **Current milestone:** M4 — Moderation and administration
-- **Next task:** 4.2 — Categories and forums management
+- **Next task:** 4.3 — Groups and permissions management
 - **Blocked:** none
-- **Working tree at last update:** M4 task 4.1 complete: admin panel shell,
-  role-guarded navigation, CSRF-protected admin POST fallback, and shared audit
-  helper verified. Ready to start categories/forums management.
+- **Working tree at last update:** M4 task 4.2 complete: category/forum CRUD,
+  reorder, subforum nesting/guards, archive toggling, default permission
+  seeding, public subforum breadcrumbs/ordering, and transactional posting
+  revalidation are verified. Ready to start groups and permissions management.
 
 ## Acceptance/verification commands (reference)
 
@@ -552,10 +553,23 @@ audit logging.
   > rejection/acceptance, layout/navigation rendering and active state, audit
   > serialization/rollback/stale-role rejection, plus full test gates.
 
-- [ ] **4.2 Categories and forums management**
+- [x] **4.2 Categories and forums management**
   - CRUD, reorder, nest subforums, delete guards (non-empty/cycle protection),
     archive behavior; seed permission defaults on create.
   - Verify: service/handler tests; browser admin CRUD smoke.
+  > Note: Added category/forum admin routes, form/list pages, store update/
+  > delete/lock/count queries, and `admin.BoardService` CRUD with sibling
+  > reordering, two-level subforum nesting with cycle/depth guards, non-empty
+  > category/forum delete guards (counting retained topics), archive toggling,
+  > public default permission seeding vs private forums, and per-action audit
+  > entries. Public boards order/indent subforums and include parent forum
+  > breadcrumbs (including new-topic/edit-post pages). Hardened write locking
+  > to revalidate permissions, visibility, lock state, and archive state under
+  > topic → forum → category transaction locks; admin forum operations use
+  > forum → category lock ordering with retries for concurrent structure
+  > changes. Verified with SQLite + PostgreSQL service/handler/store tests,
+  > concurrent Postgres archive/visibility/cross-category regression tests, a
+  > Chromium admin CRUD browser smoke, and full test/e2e gates.
 
 - [ ] **4.3 Groups and permissions management**
   - Group CRUD/membership, global permissions, per-forum permission matrix UI;
@@ -996,3 +1010,18 @@ known, what changed, verification run, next step.
   mutations. Verified with SQLite + PostgreSQL audit/HTTP tests, `make fmt`,
   `make generate`, `make css`, `go vet ./...`, `make test`, `make test-e2e`,
   and full PostgreSQL-backed test runs. Next: M4 task 4.2.
+- **2026-12-19** — M4 task 4.2 complete. Added category/forum CRUD with edit
+  forms, sibling reorder actions, archive toggling, and two-level subforum
+  nesting (cycle/depth guards). Public forum creation seeds the documented
+  guests/registered permissions; private forums seed none. Delete guards block
+  non-empty categories/forums, including retained soft-deleted/merged topics.
+  Added transaction-bound audit entries for every category/forum mutation,
+  public subforum ordering/indentation and parent breadcrumbs (new-topic,
+  forum, topic, edit-post pages), and dual-dialect store support for updates,
+  deletes, locks, and guard counts. Review fixes introduced consistent
+  category → topic → forum → post write locking with in-transaction
+  authorization/archive/visibility revalidation, category → forum admin locking
+  with whole-transaction retries, and concurrent PostgreSQL regression tests. Verified
+  with `make fmt`, `make generate`, `make sqlc`, `make css`, `go vet ./...`,
+  `make test`, `make test-e2e`, SQLite + PostgreSQL service/handler/store
+  tests, and the Chromium admin board CRUD smoke test. Next: M4 task 4.3.

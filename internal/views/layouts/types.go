@@ -85,7 +85,7 @@ type AdminSection struct {
 
 // AdminSections lists the administration panel sections in navigation order.
 var AdminSections = []AdminSection{
-	{Key: "categories", Label: "Categories", Description: "Create, edit, reorder, and nest board categories.", Href: "/admin/categories"},
+	{Key: "categories", Label: "Categories", Description: "Create, edit, reorder, and manage visibility of board categories.", Href: "/admin/categories"},
 	{Key: "forums", Label: "Forums", Description: "Manage forums, subforums, permissions, and archive state.", Href: "/admin/forums"},
 	{Key: "groups", Label: "Groups", Description: "Manage groups, membership, and global or forum permissions.", Href: "/admin/groups"},
 	{Key: "users", Label: "Users", Description: "Search users and manage roles, usernames, sessions, and groups.", Href: "/admin/users"},

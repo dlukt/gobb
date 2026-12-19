@@ -335,6 +335,9 @@ plain HTML; Datastar requests receive patched fragments.
 - `/admin/categories`, `/admin/forums`, `/admin/groups`, `/admin/users`,
   `/admin/ranks`, `/admin/bans`, `/admin/reports`, `/admin/settings`,
   `/admin/audit`, `/admin/maintenance` with create/update/delete POST actions.
+  Category and forum management also exposes edit forms and sibling reorder
+  POST actions; public boards order subforums under their parent forum and
+  include parent forum breadcrumbs.
 - Admin panel access requires auth role `admin`; all admin actions are
   permission-checked server-side and audited.
 

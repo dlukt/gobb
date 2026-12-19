@@ -26,14 +26,15 @@ type PostListing struct {
 
 // TopicViewPage is one page of a topic's chronological posts.
 type TopicViewPage struct {
-	Topic      store.Topic
-	Forum      store.Forum
-	Category   store.Category
-	Posts      []PostListing
-	TotalPosts int64
-	Page       int64
-	PerPage    int64
-	TotalPages int64
+	Topic       store.Topic
+	Forum       store.Forum
+	Category    store.Category
+	ParentForum *store.Forum
+	Posts       []PostListing
+	TotalPosts  int64
+	Page        int64
+	PerPage     int64
+	TotalPages  int64
 }
 
 // PostPermalink identifies the canonical topic location for a post.
@@ -63,6 +64,17 @@ func (s *Service) GetTopicPage(ctx context.Context, viewer *auth.Viewer, topicID
 	}
 	if err != nil {
 		return TopicViewPage{}, err
+	}
+	var parent *store.Forum
+	if board.ParentForumID != nil {
+		parentForum, err := s.GetForum(ctx, viewer, *board.ParentForumID)
+		switch {
+		case err == nil && parentForum.CategoryID == board.CategoryID:
+			parent = &parentForum
+		case err == nil, errors.Is(err, store.ErrNotFound):
+		default:
+			return TopicViewPage{}, err
+		}
 	}
 	if page < 1 {
 		page = 1
@@ -111,14 +123,15 @@ func (s *Service) GetTopicPage(ctx context.Context, viewer *auth.Viewer, topicID
 		listings = append(listings, listing)
 	}
 	return TopicViewPage{
-		Topic:      topic,
-		Forum:      board,
-		Category:   category,
-		Posts:      listings,
-		TotalPosts: total,
-		Page:       page,
-		PerPage:    perPage,
-		TotalPages: totalPages,
+		Topic:       topic,
+		Forum:       board,
+		Category:    category,
+		ParentForum: parent,
+		Posts:       listings,
+		TotalPosts:  total,
+		Page:        page,
+		PerPage:     perPage,
+		TotalPages:  totalPages,
 	}, nil
 }
 

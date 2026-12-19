@@ -79,6 +79,45 @@ func (q *Queries) AllocateTopicPostNumber(ctx context.Context, arg AllocateTopic
 	return column_1, err
 }
 
+const countAllTopicsByForum = `-- name: CountAllTopicsByForum :one
+SELECT COUNT(*)
+FROM topics
+WHERE forum_id = $1
+`
+
+func (q *Queries) CountAllTopicsByForum(ctx context.Context, forumID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countAllTopicsByForum, forumID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countChildForums = `-- name: CountChildForums :one
+SELECT COUNT(*)
+FROM forums
+WHERE parent_forum_id = $1
+`
+
+func (q *Queries) CountChildForums(ctx context.Context, parentForumID pgtype.Int8) (int64, error) {
+	row := q.db.QueryRow(ctx, countChildForums, parentForumID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countForumsByCategory = `-- name: CountForumsByCategory :one
+SELECT COUNT(*)
+FROM forums
+WHERE category_id = $1
+`
+
+func (q *Queries) CountForumsByCategory(ctx context.Context, categoryID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countForumsByCategory, categoryID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countPostsByTopic = `-- name: CountPostsByTopic :one
 SELECT COUNT(*)
 FROM posts
@@ -410,6 +449,32 @@ func (q *Queries) CreateTopic(ctx context.Context, arg CreateTopicParams) (Topic
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const deleteCategory = `-- name: DeleteCategory :one
+DELETE FROM categories
+WHERE id = $1
+RETURNING id
+`
+
+func (q *Queries) DeleteCategory(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, deleteCategory, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const deleteForum = `-- name: DeleteForum :one
+DELETE FROM forums
+WHERE id = $1
+RETURNING id
+`
+
+func (q *Queries) DeleteForum(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, deleteForum, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const ensureForumPermission = `-- name: EnsureForumPermission :exec
@@ -1309,6 +1374,29 @@ func (q *Queries) ListTopicsByForum(ctx context.Context, arg ListTopicsByForumPa
 	return items, nil
 }
 
+const lockCategoryByID = `-- name: LockCategoryByID :one
+SELECT id, title, slug, description, position, is_visible, created_at, updated_at
+FROM categories
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockCategoryByID(ctx context.Context, id int64) (Category, error) {
+	row := q.db.QueryRow(ctx, lockCategoryByID, id)
+	var i Category
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Slug,
+		&i.Description,
+		&i.Position,
+		&i.IsVisible,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lockForumByID = `-- name: LockForumByID :one
 SELECT id, category_id, parent_forum_id, title, slug, description, position, is_archived,
        topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
@@ -1744,6 +1832,103 @@ func (q *Queries) SoftDeleteTopic(ctx context.Context, arg SoftDeleteTopicParams
 		&i.LastPosterUserID,
 		&i.DeletedAt,
 		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateCategory = `-- name: UpdateCategory :one
+UPDATE categories
+SET title = $1, slug = $2, description = $3, position = $4, is_visible = $5, updated_at = $6
+WHERE id = $7
+RETURNING id, title, slug, description, position, is_visible, created_at, updated_at
+`
+
+type UpdateCategoryParams struct {
+	Title       string
+	Slug        string
+	Description string
+	Position    int64
+	IsVisible   bool
+	UpdatedAt   time.Time
+	ID          int64
+}
+
+func (q *Queries) UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (Category, error) {
+	row := q.db.QueryRow(ctx, updateCategory,
+		arg.Title,
+		arg.Slug,
+		arg.Description,
+		arg.Position,
+		arg.IsVisible,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	var i Category
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Slug,
+		&i.Description,
+		&i.Position,
+		&i.IsVisible,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateForum = `-- name: UpdateForum :one
+UPDATE forums
+SET category_id = $1, parent_forum_id = $2, title = $3, slug = $4, description = $5,
+    position = $6, is_archived = $7, updated_at = $8
+WHERE id = $9
+RETURNING id, category_id, parent_forum_id, title, slug, description, position, is_archived,
+          topic_count, post_count, last_topic_id, last_post_id, last_post_at, last_poster_user_id,
+          created_at, updated_at
+`
+
+type UpdateForumParams struct {
+	CategoryID    int64
+	ParentForumID pgtype.Int8
+	Title         string
+	Slug          string
+	Description   string
+	Position      int64
+	IsArchived    bool
+	UpdatedAt     time.Time
+	ID            int64
+}
+
+func (q *Queries) UpdateForum(ctx context.Context, arg UpdateForumParams) (Forum, error) {
+	row := q.db.QueryRow(ctx, updateForum,
+		arg.CategoryID,
+		arg.ParentForumID,
+		arg.Title,
+		arg.Slug,
+		arg.Description,
+		arg.Position,
+		arg.IsArchived,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	var i Forum
+	err := row.Scan(
+		&i.ID,
+		&i.CategoryID,
+		&i.ParentForumID,
+		&i.Title,
+		&i.Slug,
+		&i.Description,
+		&i.Position,
+		&i.IsArchived,
+		&i.TopicCount,
+		&i.PostCount,
+		&i.LastTopicID,
+		&i.LastPostID,
+		&i.LastPostAt,
+		&i.LastPosterUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

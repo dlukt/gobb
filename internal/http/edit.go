@@ -156,10 +156,18 @@ func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, sta
 	breadcrumbs := []partials.Breadcrumb{
 		{Label: "Forums", Href: "/"},
 		{Label: category.Title, Href: categoryHref(category)},
-		{Label: view.Forum.Title, Href: forumHref(view.Forum)},
-		{Label: view.Topic.Title, Href: topicHref(view.Topic)},
-		{Label: "Edit post"},
 	}
+	if parent, ok, err := h.parentForumBreadcrumb(r, viewer, view.Forum); err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	} else if ok {
+		breadcrumbs = append(breadcrumbs, parent)
+	}
+	breadcrumbs = append(breadcrumbs,
+		partials.Breadcrumb{Label: view.Forum.Title, Href: forumHref(view.Forum)},
+		partials.Breadcrumb{Label: view.Topic.Title, Href: topicHref(view.Topic)},
+		partials.Breadcrumb{Label: "Edit post"},
+	)
 	w.Header().Set("Cache-Control", accountPageCacheControl)
 	h.renderPage(w, r, status, "Edit post", "", canonical, func(page layouts.Page) templ.Component {
 		return pages.EditPost(pages.EditPostData{
