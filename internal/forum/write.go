@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/dlukt/gobb/internal/auth"
-	"github.com/dlukt/gobb/internal/markdown"
 	"github.com/dlukt/gobb/internal/store"
 )
 
@@ -158,7 +157,7 @@ func (s *Service) CreateTopic(ctx context.Context, viewer *auth.Viewer, forumID 
 	if err != nil {
 		return TopicWriteResult{}, err
 	}
-	bodyHTML := markdown.Render(body)
+	bodyHTML := s.renderMarkdown(ctx, body)
 	authorID := string(viewer.User.ID)
 
 	var result TopicWriteResult
@@ -309,7 +308,7 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 	if replyToPostID != nil && *replyToPostID <= 0 {
 		return ReplyWriteResult{}, ErrInvalidQuote
 	}
-	bodyHTML := markdown.Render(body)
+	bodyHTML := s.renderMarkdown(ctx, body)
 	authorID := string(viewer.User.ID)
 
 	var result ReplyWriteResult

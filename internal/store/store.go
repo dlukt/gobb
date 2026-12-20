@@ -430,6 +430,9 @@ type Store interface {
 	ListBans(ctx context.Context) ([]Ban, error)
 	RevokeBan(ctx context.Context, id int64, revokedBy string, at time.Time) (Ban, error)
 	LockBanGate(ctx context.Context) error
+	// LockSettingsGate serializes site settings updates for the rest of the
+	// transaction so concurrent edits cannot merge into an invalid configuration.
+	LockSettingsGate(ctx context.Context) error
 	HasActiveBan(ctx context.Context, check BanCheck, now time.Time) (bool, error)
 	HasActiveBanForLogin(ctx context.Context, email, ip string, now time.Time) (bool, error)
 

@@ -262,13 +262,13 @@ templ Topic(data TopicData) {
 									if post.Deleted {
 										<p class="rounded-md border border-dashed border-border bg-muted/40 px-3 py-4 text-sm text-muted-foreground">This post was deleted. Moderators can restore it.</p>
 									} else {
-										@partials.MarkdownHTML(post.BodyHTML)
+										@partials.MarkdownHTMLWithConfig(post.BodyHTML, data.MarkdownConfig)
 										if post.AuthorSignatureHTML != "" || post.AuthorSignatureMD != "" {
 											<footer aria-label="Signature" class="mt-4 border-t border-border pt-3 text-sm text-muted-foreground">
 												if post.AuthorSignatureHTML != "" {
-													@partials.MarkdownHTML(post.AuthorSignatureHTML)
+													@partials.MarkdownHTMLWithConfig(post.AuthorSignatureHTML, data.MarkdownConfig)
 												} else {
-													@partials.Markdown(post.AuthorSignatureMD)
+													@partials.MarkdownWithConfig(post.AuthorSignatureMD, data.MarkdownConfig)
 												}
 											</footer>
 										}

@@ -4,27 +4,29 @@ import (
 	"fmt"
 
 	"github.com/a-h/templ"
+	"github.com/dlukt/gobb/internal/markdown"
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/partials"
 )
 
 // PublicProfileData is the public member profile page model.
 type PublicProfileData struct {
-	Page          layouts.Page
-	Breadcrumbs   []partials.Breadcrumb
-	Username      string
-	RankTitle     string
-	JoinedAt      string
-	Bio           string
-	Location      string
-	WebsiteHref   string
-	SignatureMD   string
-	SignatureHTML string
-	PostCount     int64
-	TopicCount    int64
-	RecentTopics  []ProfileTopicItem
-	RecentPosts   []ProfilePostItem
-	IsSelf        bool
+	Page           layouts.Page
+	Breadcrumbs    []partials.Breadcrumb
+	MarkdownConfig markdown.Config
+	Username       string
+	RankTitle      string
+	JoinedAt       string
+	Bio            string
+	Location       string
+	WebsiteHref    string
+	SignatureMD    string
+	SignatureHTML  string
+	PostCount      int64
+	TopicCount     int64
+	RecentTopics   []ProfileTopicItem
+	RecentPosts    []ProfilePostItem
+	IsSelf         bool
 }
 
 // ProfileTopicItem is one recent topic row on a public profile.

@@ -129,8 +129,8 @@ func paginationDataWithQuery(basePath string, query url.Values, page, totalPages
 	return data
 }
 
-func reportExcerpt(raw string) string {
-	text := markdown.PlainText(raw)
+func reportExcerpt(raw string, markdownConfig markdown.Config) string {
+	text := markdown.PlainTextWithConfig(raw, markdownConfig)
 	runes := []rune(text)
 	if len(runes) <= reportExcerptRunes {
 		return text
@@ -151,6 +151,11 @@ func (h *handler) serveReportQueue(w http.ResponseWriter, r *http.Request, admin
 		return
 	}
 	formatter, err := h.displayFormatter(r.Context(), viewer)
+	if err != nil {
+		h.renderReportError(w, r, "report_queue", err)
+		return
+	}
+	markdownConfig, err := markdown.ConfigFromStore(r.Context(), h.store)
 	if err != nil {
 		h.renderReportError(w, r, "report_queue", err)
 		return
@@ -205,7 +210,7 @@ func (h *handler) serveReportQueue(w http.ResponseWriter, r *http.Request, admin
 			Details:       report.Details,
 			PostReference: fmt.Sprintf("Post #%d", listing.PostNumber),
 			PostHref:      fmt.Sprintf("/p/%d", listing.PostID),
-			PostExcerpt:   reportExcerpt(listing.PostBodyMD),
+			PostExcerpt:   reportExcerpt(listing.PostBodyMD, markdownConfig),
 			TopicTitle:    listing.TopicTitle,
 			ForumTitle:    listing.ForumTitle,
 			TargetDeleted: listing.PostDeleted || listing.TopicDeleted,

@@ -4,16 +4,28 @@ import "github.com/dlukt/gobb/internal/markdown"
 
 // Markdown renders authored Markdown through the sanitizing pipeline.
 templ Markdown(source string) {
+	@MarkdownWithConfig(source, markdown.DefaultConfig())
+}
+
+// MarkdownWithConfig renders authored Markdown using the configured optional
+// Markdown features.
+templ MarkdownWithConfig(source string, config markdown.Config) {
 	<div class="markdown-body">
-		@templ.Raw(markdown.Render(source))
+		@templ.Raw(markdown.RenderWithConfig(source, config))
 	</div>
 }
 
 // MarkdownHTML renders cached sanitized HTML for a stored post body. The stored
 // value is re-sanitized defensively rather than trusted directly.
 templ MarkdownHTML(stored string) {
+	@MarkdownHTMLWithConfig(stored, markdown.DefaultConfig())
+}
+
+// MarkdownHTMLWithConfig defensively re-sanitizes cached HTML using the
+// configured optional Markdown features.
+templ MarkdownHTMLWithConfig(stored string, config markdown.Config) {
 	<div class="markdown-body">
-		@templ.Raw(markdown.Sanitize(stored))
+		@templ.Raw(markdown.SanitizeWithConfig(stored, config))
 	</div>
 }
 

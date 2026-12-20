@@ -131,19 +131,25 @@ func (h *handler) publicProfile(w http.ResponseWriter, r *http.Request) {
 		h.renderBoardError(w, r, err)
 		return
 	}
+	markdownConfig, err := markdown.ConfigFromStore(r.Context(), h.store)
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
 	data := pages.PublicProfileData{
-		Username:      result.Profile.Username,
-		RankTitle:     forum.RankTitle(ranks, result.Profile.PostCount),
-		JoinedAt:      formatter.TimeValue(result.Profile.JoinedAt),
-		Bio:           result.Profile.Bio,
-		Location:      result.Profile.Location,
-		SignatureMD:   result.Profile.SignatureMD,
-		SignatureHTML: result.Profile.SignatureHTML,
-		PostCount:     result.Profile.PostCount,
-		TopicCount:    result.Profile.TopicCount,
-		IsSelf:        viewer.IsAuthenticated() && string(viewer.User.ID) == userID,
-		RecentTopics:  make([]pages.ProfileTopicItem, 0, len(result.RecentTopics)),
-		RecentPosts:   make([]pages.ProfilePostItem, 0, len(result.RecentPosts)),
+		MarkdownConfig: markdownConfig,
+		Username:       result.Profile.Username,
+		RankTitle:      forum.RankTitle(ranks, result.Profile.PostCount),
+		JoinedAt:       formatter.TimeValue(result.Profile.JoinedAt),
+		Bio:            result.Profile.Bio,
+		Location:       result.Profile.Location,
+		SignatureMD:    result.Profile.SignatureMD,
+		SignatureHTML:  result.Profile.SignatureHTML,
+		PostCount:      result.Profile.PostCount,
+		TopicCount:     result.Profile.TopicCount,
+		IsSelf:         viewer.IsAuthenticated() && string(viewer.User.ID) == userID,
+		RecentTopics:   make([]pages.ProfileTopicItem, 0, len(result.RecentTopics)),
+		RecentPosts:    make([]pages.ProfilePostItem, 0, len(result.RecentPosts)),
 	}
 	if website, ok := normalizeWebsite(result.Profile.Website); ok {
 		data.WebsiteHref = website

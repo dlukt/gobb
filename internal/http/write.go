@@ -248,7 +248,13 @@ func (h *handler) markdownPreview(w http.ResponseWriter, r *http.Request) {
 		writePreviewError(w, http.StatusBadRequest, fmt.Sprintf("Message must be at most %d characters.", forum.MaxPostBodyRunes))
 		return
 	}
-	html := markdown.Render(raw)
+	markdownConfig, err := markdown.ConfigFromStore(r.Context(), h.store)
+	if err != nil {
+		h.logger.Error("load markdown settings failed", "error", err)
+		writePreviewError(w, http.StatusInternalServerError, "Could not render the preview.")
+		return
+	}
+	html := markdown.RenderWithConfig(raw, markdownConfig)
 	component := partials.MarkdownPreview(html)
 	if datastar.IsRequest(r) {
 		if err := datastar.WritePatch(w, r, http.StatusOK, "markdown-preview", component); err != nil {

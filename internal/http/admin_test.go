@@ -71,7 +71,7 @@ func TestAdminShellAccessLayoutAndCSRF(t *testing.T) {
 			}
 		}
 
-		for _, path := range []string{"/admin/categories", "/admin/forums", "/admin/groups", "/admin/reports", "/admin/audit"} {
+		for _, path := range []string{"/admin/categories", "/admin/forums", "/admin/groups", "/admin/reports", "/admin/audit", "/admin/settings"} {
 			sectionRec := admin.get(path)
 			if sectionRec.Code != http.StatusOK {
 				t.Fatalf("admin GET %s status = %d, want 200", path, sectionRec.Code)
@@ -85,7 +85,6 @@ func TestAdminShellAccessLayoutAndCSRF(t *testing.T) {
 			}
 		}
 		for _, path := range []string{
-			"/admin/settings",
 			"/admin/maintenance",
 		} {
 			sectionRec := admin.get(path)

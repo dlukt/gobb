@@ -129,6 +129,11 @@ func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, sta
 		h.renderBoardError(w, r, err)
 		return
 	}
+	markdownConfig, err := markdown.ConfigFromStore(r.Context(), h.store)
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
 	revisions := make([]pages.PostRevisionCard, 0, len(view.Revisions))
 	if view.CanModerate && len(view.Revisions) > 0 {
 		editorIDs := make([]string, 0, len(view.Revisions))
@@ -147,7 +152,7 @@ func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, sta
 				EditorName: usernames[revision.EditorUserID],
 				CreatedAt:  formatter.TimeValue(createdAt),
 				EditReason: revision.EditReason,
-				BodyHTML:   markdown.Render(revision.BodyMD),
+				BodyHTML:   markdown.RenderWithConfig(revision.BodyMD, markdownConfig),
 			})
 		}
 	}
@@ -171,18 +176,19 @@ func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, sta
 	w.Header().Set("Cache-Control", accountPageCacheControl)
 	h.renderPage(w, r, status, "Edit post", "", canonical, func(page layouts.Page) templ.Component {
 		return pages.EditPost(pages.EditPostData{
-			Page:          page,
-			Breadcrumbs:   breadcrumbs,
-			TopicTitle:    view.Topic.Title,
-			TopicHref:     topicHref(view.Topic),
-			PostNumber:    view.Post.PostNumber,
-			Action:        action,
-			Body:          body,
-			EditReason:    reason,
-			BodyError:     bodyError,
-			ReasonError:   reasonError,
-			Revisions:     revisions,
-			ShowRevisions: view.CanModerate,
+			Page:           page,
+			Breadcrumbs:    breadcrumbs,
+			MarkdownConfig: markdownConfig,
+			TopicTitle:     view.Topic.Title,
+			TopicHref:      topicHref(view.Topic),
+			PostNumber:     view.Post.PostNumber,
+			Action:         action,
+			Body:           body,
+			EditReason:     reason,
+			BodyError:      bodyError,
+			ReasonError:    reasonError,
+			Revisions:      revisions,
+			ShowRevisions:  view.CanModerate,
 		})
 	})
 }

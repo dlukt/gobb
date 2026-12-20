@@ -229,6 +229,10 @@ func (s *Store) LockBanGate(ctx context.Context) error {
 	return s.q.LockBanGate(ctx)
 }
 
+func (s *Store) LockSettingsGate(ctx context.Context) error {
+	return s.q.LockSettingsGate(ctx)
+}
+
 func (s *Store) HasActiveBan(ctx context.Context, check store.BanCheck, now time.Time) (bool, error) {
 	if now.IsZero() {
 		now = time.Now().UTC()

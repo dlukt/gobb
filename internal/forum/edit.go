@@ -13,7 +13,6 @@ import (
 
 	"github.com/deicod/auth/core"
 	"github.com/dlukt/gobb/internal/auth"
-	"github.com/dlukt/gobb/internal/markdown"
 	"github.com/dlukt/gobb/internal/store"
 )
 
@@ -300,7 +299,7 @@ func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int6
 	if err != nil {
 		return PostEditResult{}, err
 	}
-	bodyHTML := markdown.Render(body)
+	bodyHTML := s.renderMarkdown(ctx, body)
 	editorID := string(viewer.User.ID)
 
 	var result PostEditResult

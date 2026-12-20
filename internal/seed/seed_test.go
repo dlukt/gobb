@@ -54,6 +54,11 @@ var expectedDefaults = map[string]string{
 	"search.max_query_length":                 "200",
 	"search.results_per_page":                 "20",
 	"search.excerpt_length":                   "200",
+	"markdown.allow_images":                   "true",
+	"markdown.enable_tables":                  "true",
+	"markdown.enable_task_lists":              "true",
+	"markdown.enable_strikethrough":           "true",
+	"markdown.linkify":                        "true",
 }
 
 var expectedRanks = []seed.Rank{

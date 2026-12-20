@@ -896,6 +896,18 @@ characters, and website 500 characters as an absolute `http`/`https` URL.
 Users may override timezone (IANA name), theme (`system|light|dark`), and posts
 per page within the bounds above.
 
+### Markdown
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `markdown.allow_images` | `true` | Render and keep Markdown image syntax in rendered output; when false, image elements are filtered from display and previews. |
+| `markdown.enable_tables` | `true` | Enable GFM tables. |
+| `markdown.enable_task_lists` | `true` | Enable GFM task list checkboxes. |
+| `markdown.enable_strikethrough` | `true` | Enable GFM strikethrough. |
+| `markdown.linkify` | `true` | Auto-link bare URLs; when false, auto-linked bare URLs render as plain text. |
+
+Stored post and signature HTML keeps the canonical full Markdown render, while display, previews, and excerpts apply the current Markdown options so toggling features hides or restores markup consistently. For example, disabling images or linkification filters existing content on the next render without rewriting stored bodies; re-enabling restores markup from the canonical cache or Markdown source.
+
 ### Search
 
 | Setting | Default | Meaning |

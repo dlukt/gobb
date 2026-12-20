@@ -101,7 +101,7 @@ templ EditPost(data EditPostData) {
 											}
 										</header>
 										<div class="mt-3">
-											@partials.MarkdownHTML(revision.BodyHTML)
+											@partials.MarkdownHTMLWithConfig(revision.BodyHTML, data.MarkdownConfig)
 										</div>
 									</article>
 								}

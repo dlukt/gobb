@@ -486,13 +486,13 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	}
 	for _, path := range []string{"/admin/ranks", "/admin/bans", "/admin/reports", "/admin/audit", "/admin/settings"} {
 		rec := get(t, adminHandler, path)
-		want := http.StatusNotImplemented
-		if path != "/admin/settings" {
-			want = http.StatusInternalServerError
-		}
+		want := http.StatusInternalServerError
 		if rec.Code != want {
 			t.Errorf("admin GET %s status = %d, want %d", path, rec.Code, want)
 		}
+	}
+	if rec := get(t, adminHandler, "/admin/maintenance"); rec.Code != http.StatusNotImplemented {
+		t.Errorf("admin GET /admin/maintenance status = %d, want 501", rec.Code)
 	}
 	if rec := get(t, adminHandler, "/admin/users"); rec.Code != http.StatusInternalServerError {
 		t.Errorf("admin GET /admin/users without store status = %d, want 500", rec.Code)

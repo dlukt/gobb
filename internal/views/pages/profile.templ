@@ -180,9 +180,9 @@ templ PublicProfile(data PublicProfileData) {
 						}
 						@card.Content() {
 							if data.SignatureHTML != "" {
-								@partials.MarkdownHTML(data.SignatureHTML)
+								@partials.MarkdownHTMLWithConfig(data.SignatureHTML, data.MarkdownConfig)
 							} else {
-								@partials.Markdown(data.SignatureMD)
+								@partials.MarkdownWithConfig(data.SignatureMD, data.MarkdownConfig)
 							}
 						}
 					}

@@ -1291,7 +1291,7 @@ func Topic(data TopicData) templ.Component {
 									return templ_7745c5c3_Err
 								}
 							} else {
-								templ_7745c5c3_Err = partials.MarkdownHTML(post.BodyHTML).Render(ctx, templ_7745c5c3_Buffer)
+								templ_7745c5c3_Err = partials.MarkdownHTMLWithConfig(post.BodyHTML, data.MarkdownConfig).Render(ctx, templ_7745c5c3_Buffer)
 								if templ_7745c5c3_Err != nil {
 									return templ_7745c5c3_Err
 								}
@@ -1301,12 +1301,12 @@ func Topic(data TopicData) templ.Component {
 										return templ_7745c5c3_Err
 									}
 									if post.AuthorSignatureHTML != "" {
-										templ_7745c5c3_Err = partials.MarkdownHTML(post.AuthorSignatureHTML).Render(ctx, templ_7745c5c3_Buffer)
+										templ_7745c5c3_Err = partials.MarkdownHTMLWithConfig(post.AuthorSignatureHTML, data.MarkdownConfig).Render(ctx, templ_7745c5c3_Buffer)
 										if templ_7745c5c3_Err != nil {
 											return templ_7745c5c3_Err
 										}
 									} else {
-										templ_7745c5c3_Err = partials.Markdown(post.AuthorSignatureMD).Render(ctx, templ_7745c5c3_Buffer)
+										templ_7745c5c3_Err = partials.MarkdownWithConfig(post.AuthorSignatureMD, data.MarkdownConfig).Render(ctx, templ_7745c5c3_Buffer)
 										if templ_7745c5c3_Err != nil {
 											return templ_7745c5c3_Err
 										}

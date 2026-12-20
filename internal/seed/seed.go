@@ -103,6 +103,13 @@ var DefaultSettings = []Setting{
 	{Key: "search.max_query_length", Value: "200"},
 	{Key: "search.results_per_page", Value: "20"},
 	{Key: "search.excerpt_length", Value: "200"},
+
+	// Markdown rendering options.
+	{Key: "markdown.allow_images", Value: "true"},
+	{Key: "markdown.enable_tables", Value: "true"},
+	{Key: "markdown.enable_task_lists", Value: "true"},
+	{Key: "markdown.enable_strikethrough", Value: "true"},
+	{Key: "markdown.linkify", Value: "true"},
 }
 
 // Rank describes a default post-count rank.

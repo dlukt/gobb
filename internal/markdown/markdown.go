@@ -31,6 +31,28 @@ type MentionResolver func(username string) (href string, ok bool)
 // Option configures a Markdown renderer.
 type Option func(*Markdown)
 
+// Config controls optional GitHub-flavored Markdown features. Use DefaultConfig
+// for the documented defaults.
+type Config struct {
+	EnableTables        bool
+	EnableTaskLists     bool
+	EnableStrikethrough bool
+	Linkify             bool
+	AllowImages         bool
+}
+
+// DefaultConfig returns the default Markdown feature configuration: all
+// supported GFM extensions and safe images enabled.
+func DefaultConfig() Config {
+	return Config{
+		EnableTables:        true,
+		EnableTaskLists:     true,
+		EnableStrikethrough: true,
+		Linkify:             true,
+		AllowImages:         true,
+	}
+}
+
 // WithMentionResolver installs a post-sanitization mention linker.
 func WithMentionResolver(resolver MentionResolver) Option {
 	return func(m *Markdown) {
@@ -44,6 +66,7 @@ type Markdown struct {
 	goldmark goldmark.Markdown
 	policy   *bluemonday.Policy
 	mentions MentionResolver
+	config   Config
 }
 
 var _ Renderer = (*Markdown)(nil)
@@ -51,9 +74,17 @@ var _ Renderer = (*Markdown)(nil)
 // New returns a Markdown renderer. The renderer is safe for concurrent use when
 // its mention resolver is safe for concurrent use.
 func New(opts ...Option) *Markdown {
+	return NewWithConfig(DefaultConfig(), opts...)
+}
+
+// NewWithConfig returns a Markdown renderer using cfg for optional features.
+// It is safe for concurrent use when its mention resolver is safe for
+// concurrent use.
+func NewWithConfig(cfg Config, opts ...Option) *Markdown {
 	m := &Markdown{
-		goldmark: newGoldmark(),
-		policy:   newPolicy(),
+		goldmark: newGoldmark(cfg),
+		policy:   newPolicy(cfg),
+		config:   cfg,
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -81,16 +112,44 @@ func PlainText(source string) string {
 	return defaultRenderer.PlainText(source)
 }
 
-func newGoldmark() goldmark.Markdown {
+// RenderWithConfig converts source Markdown to sanitized HTML using cfg.
+func RenderWithConfig(source string, cfg Config) string {
+	return NewWithConfig(cfg).Render(source)
+}
+
+// SanitizeWithConfig applies the strict allowlist using cfg.
+func SanitizeWithConfig(html string, cfg Config) string {
+	return NewWithConfig(cfg).Sanitize(html)
+}
+
+// PlainTextWithConfig converts source Markdown to normalized plain text using
+// cfg.
+func PlainTextWithConfig(source string, cfg Config) string {
+	return NewWithConfig(cfg).PlainText(source)
+}
+
+func newGoldmark(cfg Config) goldmark.Markdown {
 	// Raw HTML remains disabled because html.WithUnsafe is intentionally not
 	// set. Raw HTML nodes become omitted comments, which the sanitizer strips.
 	// Table alignment uses the align attribute instead of inline styles.
-	return goldmark.New(goldmark.WithExtensions(
-		extension.Linkify,
-		extension.NewTable(extension.WithTableCellAlignMethod(extension.TableCellAlignAttribute)),
-		extension.Strikethrough,
-		extension.TaskList,
-	))
+	var extensions []goldmark.Extender
+	if cfg.Linkify {
+		extensions = append(extensions, extension.Linkify)
+	}
+	if cfg.EnableTables {
+		extensions = append(extensions, extension.NewTable(extension.WithTableCellAlignMethod(extension.TableCellAlignAttribute)))
+	}
+	if cfg.EnableStrikethrough {
+		extensions = append(extensions, extension.Strikethrough)
+	}
+	if cfg.EnableTaskLists {
+		extensions = append(extensions, extension.TaskList)
+	}
+	var options []goldmark.Option
+	if len(extensions) > 0 {
+		options = append(options, goldmark.WithExtensions(extensions...))
+	}
+	return goldmark.New(options...)
 }
 
 var (
@@ -101,7 +160,7 @@ var (
 	booleanAttrPattern      = regexp.MustCompile(`(?i)^(checked|disabled)?$`)
 )
 
-func newPolicy() *bluemonday.Policy {
+func newPolicy(cfg Config) *bluemonday.Policy {
 	p := bluemonday.NewPolicy()
 
 	// Only allow the URL forms needed by Markdown links and images. The image
@@ -110,24 +169,43 @@ func newPolicy() *bluemonday.Policy {
 	p.AllowRelativeURLs(true)
 	p.AllowURLSchemes("http", "https", "mailto")
 
-	p.AllowElements(
+	elements := []string{
 		"h1", "h2", "h3", "h4", "h5", "h6",
 		"p", "br", "hr", "blockquote",
 		"ul", "ol", "li",
 		"pre", "code",
-		"em", "strong", "del",
-		"table", "thead", "tbody", "tr", "th", "td",
-		"a", "img", "input",
-	)
+		"em", "strong",
+		"a",
+	}
+	if cfg.EnableStrikethrough {
+		elements = append(elements, "del")
+	}
+	if cfg.EnableTables {
+		elements = append(elements, "table", "thead", "tbody", "tr", "th", "td")
+	}
+	if cfg.EnableTaskLists {
+		elements = append(elements, "input")
+	}
+	if cfg.AllowImages {
+		elements = append(elements, "img")
+	}
+	p.AllowElements(elements...)
 
 	p.AllowAttrs("href").OnElements("a")
-	p.AllowAttrs("title").OnElements("a", "img")
-	p.AllowAttrs("src", "alt").OnElements("img")
+	p.AllowAttrs("title").OnElements("a")
+	if cfg.AllowImages {
+		p.AllowAttrs("title").OnElements("img")
+		p.AllowAttrs("src", "alt").OnElements("img")
+	}
 	p.AllowAttrs("start").Matching(orderedListStartPattern).OnElements("ol")
-	p.AllowAttrs("align").Matching(tableAlignPattern).OnElements("th", "td")
+	if cfg.EnableTables {
+		p.AllowAttrs("align").Matching(tableAlignPattern).OnElements("th", "td")
+	}
 	p.AllowAttrs("class").Matching(codeLanguagePattern).OnElements("code")
-	p.AllowAttrs("type").Matching(checkboxTypePattern).OnElements("input")
-	p.AllowAttrs("disabled", "checked").Matching(booleanAttrPattern).OnElements("input")
+	if cfg.EnableTaskLists {
+		p.AllowAttrs("type").Matching(checkboxTypePattern).OnElements("input")
+		p.AllowAttrs("disabled", "checked").Matching(booleanAttrPattern).OnElements("input")
+	}
 
 	return p
 }
@@ -186,10 +264,14 @@ func (m *Markdown) processNode(node *xhtml.Node, skipMentions bool) {
 	case xhtml.ElementNode:
 		switch node.Data {
 		case "a":
+			if !m.config.Linkify && isAutoLinkedAnchor(node) {
+				unwrapNode(node)
+				return
+			}
 			processLink(node)
 			skipMentions = true
 		case "img":
-			if !validImage(node) {
+			if !m.config.AllowImages || !validImage(node) {
 				removeNode(node)
 				return
 			}
@@ -206,6 +288,41 @@ func (m *Markdown) processNode(node *xhtml.Node, skipMentions bool) {
 			m.linkMentions(node)
 		}
 	}
+}
+
+func isAutoLinkedAnchor(node *xhtml.Node) bool {
+	href, ok := attribute(node, "href")
+	if !ok || href == "" {
+		return false
+	}
+	if node.FirstChild == nil || node.FirstChild != node.LastChild {
+		return false
+	}
+	child := node.FirstChild
+	if child.Type != xhtml.TextNode {
+		return false
+	}
+	if child.Data == href {
+		return true
+	}
+	if strings.HasPrefix(strings.ToLower(href), "mailto:") && href[len("mailto:"):] == child.Data {
+		return true
+	}
+	return false
+}
+
+func unwrapNode(node *xhtml.Node) {
+	parent := node.Parent
+	if parent == nil {
+		return
+	}
+	for child := node.FirstChild; child != nil; {
+		next := child.NextSibling
+		node.RemoveChild(child)
+		parent.InsertBefore(child, node)
+		child = next
+	}
+	parent.RemoveChild(node)
 }
 
 func processLink(node *xhtml.Node) {

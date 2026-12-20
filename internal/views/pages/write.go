@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"github.com/dlukt/gobb/internal/markdown"
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/partials"
 )
@@ -20,18 +21,19 @@ type NewTopicData struct {
 
 // EditPostData is the edit post form page model.
 type EditPostData struct {
-	Page          layouts.Page
-	Breadcrumbs   []partials.Breadcrumb
-	TopicTitle    string
-	TopicHref     string
-	PostNumber    int64
-	Action        string
-	Body          string
-	EditReason    string
-	BodyError     string
-	ReasonError   string
-	Revisions     []PostRevisionCard
-	ShowRevisions bool
+	Page           layouts.Page
+	Breadcrumbs    []partials.Breadcrumb
+	MarkdownConfig markdown.Config
+	TopicTitle     string
+	TopicHref      string
+	PostNumber     int64
+	Action         string
+	Body           string
+	EditReason     string
+	BodyError      string
+	ReasonError    string
+	Revisions      []PostRevisionCard
+	ShowRevisions  bool
 }
 
 // PostRevisionCard is one prior revision shown to moderators.

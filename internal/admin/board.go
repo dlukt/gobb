@@ -48,10 +48,12 @@ var (
 	errBoardStructureChanged = errors.New("board structure changed")
 )
 
-// ValidationError describes a user-facing board structure input error.
+// ValidationError describes a user-facing input error. Settings forms may also
+// populate Fields with per-field messages keyed by setting name.
 type ValidationError struct {
 	Field   string
 	Message string
+	Fields  map[string]string
 }
 
 func (e *ValidationError) Error() string { return e.Message }

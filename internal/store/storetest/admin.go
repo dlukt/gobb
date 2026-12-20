@@ -92,6 +92,11 @@ func runAdmin(t *testing.T, factory Factory) {
 		}); err != nil {
 			t.Fatalf("LockBanGate: %v", err)
 		}
+		if err := s.WithTx(ctx, func(tx store.Store) error {
+			return tx.LockSettingsGate(ctx)
+		}); err != nil {
+			t.Fatalf("LockSettingsGate: %v", err)
+		}
 		users, err := s.ListAdminUsers(ctx, "")
 		if err != nil {
 			t.Fatal(err)

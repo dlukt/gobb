@@ -95,6 +95,11 @@ func (s *Service) GetPublicProfile(ctx context.Context, viewer *auth.Viewer, use
 	}
 	sort.Slice(forumIDs, func(i, j int) bool { return forumIDs[i] < forumIDs[j] })
 
+	markdownConfig, err := s.markdownConfig(ctx)
+	if err != nil {
+		return PublicProfile{}, err
+	}
+	renderer := markdown.NewWithConfig(markdownConfig)
 	result := PublicProfile{
 		Profile: Profile{
 			UserID:        userID,
@@ -136,7 +141,7 @@ func (s *Service) GetPublicProfile(ctx context.Context, viewer *auth.Viewer, use
 			TopicSlug:  recent.TopicSlug,
 			ForumTitle: recent.ForumTitle,
 			ForumSlug:  recent.ForumSlug,
-			Excerpt:    excerptText(markdown.PlainText(recent.Post.BodyMD), profileExcerptLength),
+			Excerpt:    excerptText(renderer.PlainText(recent.Post.BodyMD), profileExcerptLength),
 		})
 	}
 	return result, nil

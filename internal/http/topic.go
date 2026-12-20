@@ -10,6 +10,7 @@ import (
 	"github.com/a-h/templ"
 	appauth "github.com/dlukt/gobb/internal/auth"
 	"github.com/dlukt/gobb/internal/forum"
+	"github.com/dlukt/gobb/internal/markdown"
 	"github.com/dlukt/gobb/internal/store"
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/pages"
@@ -140,6 +141,11 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 		h.renderBoardError(w, r, err)
 		return
 	}
+	markdownConfig, err := markdown.ConfigFromStore(r.Context(), h.store)
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
 	var (
 		moveForums  []pages.ModerationForumOption
 		splitForums []pages.ModerationForumOption
@@ -227,32 +233,33 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 	}
 	h.renderPage(w, r, status, result.Topic.Title, "", canonicalPath, func(page layouts.Page) templ.Component {
 		return pages.Topic(pages.TopicData{
-			Page:          page,
-			Breadcrumbs:   breadcrumbs,
-			TopicTitle:    result.Topic.Title,
-			IsPinned:      result.Topic.IsPinned,
-			IsLocked:      result.Topic.IsLocked,
-			IsDeleted:     result.Topic.DeletedAt != nil,
-			Posts:         posts,
-			Pagination:    pagination,
-			HasPosts:      len(posts) > 0,
-			CanReply:      canReply,
-			ReplyAction:   replyAction,
-			ReplyBody:     state.Body,
-			ReplyToPostID: state.ReplyToPostID,
-			ReplyError:    state.Error,
-			ReplyNotice:   replyNotice,
-			CanModerate:   canModerate,
-			PinAction:     topicAction("pin"),
-			LockAction:    topicAction("lock"),
-			DeleteAction:  topicAction("delete"),
-			RestoreAction: topicAction("restore"),
-			MoveAction:    topicAction("move"),
-			SplitAction:   topicAction("split"),
-			MergeAction:   topicAction("merge"),
-			MoveForums:    moveForums,
-			SplitForums:   splitForums,
-			SplitPosts:    splitPosts,
+			Page:           page,
+			Breadcrumbs:    breadcrumbs,
+			MarkdownConfig: markdownConfig,
+			TopicTitle:     result.Topic.Title,
+			IsPinned:       result.Topic.IsPinned,
+			IsLocked:       result.Topic.IsLocked,
+			IsDeleted:      result.Topic.DeletedAt != nil,
+			Posts:          posts,
+			Pagination:     pagination,
+			HasPosts:       len(posts) > 0,
+			CanReply:       canReply,
+			ReplyAction:    replyAction,
+			ReplyBody:      state.Body,
+			ReplyToPostID:  state.ReplyToPostID,
+			ReplyError:     state.Error,
+			ReplyNotice:    replyNotice,
+			CanModerate:    canModerate,
+			PinAction:      topicAction("pin"),
+			LockAction:     topicAction("lock"),
+			DeleteAction:   topicAction("delete"),
+			RestoreAction:  topicAction("restore"),
+			MoveAction:     topicAction("move"),
+			SplitAction:    topicAction("split"),
+			MergeAction:    topicAction("merge"),
+			MoveForums:     moveForums,
+			SplitForums:    splitForums,
+			SplitPosts:     splitPosts,
 		})
 	})
 }

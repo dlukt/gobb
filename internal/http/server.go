@@ -70,6 +70,7 @@ type handler struct {
 	adminRanks     *adminpkg.RankService
 	adminBans      *adminpkg.BanService
 	adminAudit     *adminpkg.AuditService
+	adminSettings  *adminpkg.SettingsService
 	auth           *appauth.Adapter
 	ping           func(context.Context) error
 	trustedProxies []netip.Prefix
@@ -123,6 +124,7 @@ func newHandler(cfg Config) (*handler, error) {
 	var adminRanks *adminpkg.RankService
 	var adminBans *adminpkg.BanService
 	var adminAudit *adminpkg.AuditService
+	var adminSettings *adminpkg.SettingsService
 	if cfg.Store != nil {
 		forums = forum.NewService(cfg.Store)
 		adminBoard = adminpkg.NewBoardService(cfg.Store)
@@ -135,6 +137,7 @@ func newHandler(cfg Config) (*handler, error) {
 		adminRanks = adminpkg.NewRankService(cfg.Store)
 		adminBans = adminpkg.NewBanService(cfg.Store, authSvc)
 		adminAudit = adminpkg.NewAuditService(cfg.Store)
+		adminSettings = adminpkg.NewSettingsService(cfg.Store)
 	}
 	h := &handler{
 		base:           base,
@@ -147,6 +150,7 @@ func newHandler(cfg Config) (*handler, error) {
 		adminRanks:     adminRanks,
 		adminBans:      adminBans,
 		adminAudit:     adminAudit,
+		adminSettings:  adminSettings,
 		auth:           cfg.Auth,
 		ping:           cfg.Ping,
 		trustedProxies: append([]netip.Prefix(nil), cfg.TrustedProxies...),

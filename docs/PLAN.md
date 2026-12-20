@@ -1,7 +1,7 @@
 # gobb — Implementation Plan
 
 **Status:** Active
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-20
 **Spec:** [docs/SPEC.md](SPEC.md)
 
 This is the working checklist for implementing gobb. It exists so work can resume
@@ -44,14 +44,13 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3
 - **Current milestone:** M4 — Moderation and administration
-- **Next task:** 4.7 — Site settings and maintenance placeholders
+- **Next task:** 4.8 — M4 verification and handoff
 - **Blocked:** none
-- **Working tree at last update:** M4 task 4.6 complete: post report
-  submission with the report rate-limit hook, permission-scoped moderator
-  report queue with status filtering and resolve/dismiss permissions, admin
-  report queue, and filtered/paginated audit log with actor/target/metadata
-  display are verified. Ready to start site settings and maintenance
-  placeholders.
+- **Working tree at last update:** M4 task 4.7 complete: validated/persisted admin
+  site settings with audit logging, serialized concurrent updates, recoverable
+  invalid persisted values, configurable Markdown options applied to rendering
+  and display, and verified maintenance placeholders. Ready for M4 verification
+  and handoff.
 
 ## Acceptance/verification commands (reference)
 
@@ -693,12 +692,30 @@ audit logging.
   > `make generate`, `make sqlc`, `make css`, `go vet ./...`, `make test`,
   > `make test-e2e`, and full PostgreSQL-backed test runs. Next: M4 task 4.7.
 
-- [ ] **4.7 Site settings and maintenance placeholders**
+- [x] **4.7 Site settings and maintenance placeholders**
   - Admin settings form for site name/tagline, registration toggle, verification
     requirement, page sizes, upload limits, edit window, flood-control intervals,
     Markdown options.
   - Add settings validation/persistence.
   - Verify: settings change tests take effect in handlers/services.
+  > Note: Added `internal/admin/settings.go` + `/admin/settings` GET/POST form
+  > covering all §13 settings (identity, registration/verification,
+  > pagination, posting/flood windows, rate limits, uploads/profiles, locale,
+  > search, and five new `markdown.*` options seeded by default). Settings
+  > updates validate all fields with per-field errors, persist changed keys
+  > atomically with `admin.settings.update` audit metadata (previous/updated),
+  > revalidate the database admin role, and serialize through migration `00010`
+  > + `LockSettingsGate` so concurrent updates cannot merge into invalid state.
+  > Invalid persisted settings still render in the form with field errors for
+  > correction. Stored post/signature HTML keeps the canonical full Markdown
+  > render while display/preview/excerpts filter by current Markdown options
+  > (including linkification unwrapping), so toggles hide/restore content
+  > consistently. `/admin/maintenance` remains a guarded GET/POST 501 placeholder
+  > for task 5.5. Verified with SQLite + PostgreSQL service/HTTP/concurrency/
+  > rollback/recovery tests, settings-effect checks in handlers/services,
+  > `make fmt`, `make generate`, `make sqlc`, `go vet ./...`, `git diff --check`,
+  > `make test`, `make test-e2e`, and full PostgreSQL-backed test runs.
+  > Next: M4 task 4.8.
 
 - [ ] **4.8 M4 verification and handoff**
   - Run full gates + browser tests for mod dialogs/actions; update docs if admin
@@ -1179,6 +1196,23 @@ known, what changed, verification run, next step.
   `make css`, `go vet ./...`, `git diff --check`, `make test`,
   `make test-e2e`, and full `TEST_POSTGRES_URL=... go test -count=1 ./...`
   (local PostgreSQL 18.7). Next: M4 task 4.6.
+
+- **2026-12-20** — M4 task 4.7 complete. Added validated/persisted site
+  settings administration (`/admin/settings`) across all §13 defaults with
+  per-field errors, audit logging, admin-role revalidation, invalid-stored-
+  settings recovery, and serialized updates via migration `00010` +
+  `LockSettingsGate`. Added `markdown.allow_images`, `enable_tables`,
+  `enable_task_lists`, `enable_strikethrough`, and `linkify` defaults/options;
+  wired them through canonical stored HTML + render-time display/preview/plain-
+  text filtering in forum, profile, report, edit-revision, and theme handlers.
+  Added SQLite/PostgreSQL store/service/HTTP concurrency, audit-rollback,
+  recovery, settings-effect, and maintenance placeholder tests. Review fixes
+  addressed concurrent settings updates, invalid stored-settings recovery,
+  consistent Markdown toggles for existing content, rollback coverage, and
+  limiter labeling. Verified with `make fmt`, `make generate`, `make sqlc`,
+  `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`, and full
+  `TEST_POSTGRES_URL=... go test -count=1 ./...` on local PostgreSQL 18.7.
+  Next: M4 task 4.8.
 
 - **2026-12-19** — M4 task 4.6 complete. Added migration `00009` (`reports` with
   post-only target/FK and open→resolved/dismissed integrity checks),

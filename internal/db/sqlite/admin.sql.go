@@ -435,6 +435,15 @@ func (q *Queries) LockRankByID(ctx context.Context, id int64) (Rank, error) {
 	return i, err
 }
 
+const lockSettingsGate = `-- name: LockSettingsGate :exec
+UPDATE admin_locks SET name = 'settings' WHERE name = 'settings'
+`
+
+func (q *Queries) LockSettingsGate(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, lockSettingsGate)
+	return err
+}
+
 const revokeBan = `-- name: RevokeBan :one
 UPDATE bans
 SET revoked_at = ?, revoked_by = ?

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/dlukt/gobb/internal/markdown"
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/partials"
 )
@@ -24,21 +25,22 @@ type ModerationPostOption struct {
 
 // TopicData is the topic view page model.
 type TopicData struct {
-	Page          layouts.Page
-	Breadcrumbs   []partials.Breadcrumb
-	TopicTitle    string
-	IsPinned      bool
-	IsLocked      bool
-	IsDeleted     bool
-	Posts         []PostCard
-	Pagination    partials.PaginationData
-	HasPosts      bool
-	CanReply      bool
-	ReplyAction   string
-	ReplyBody     string
-	ReplyToPostID int64
-	ReplyError    string
-	ReplyNotice   string
+	Page           layouts.Page
+	Breadcrumbs    []partials.Breadcrumb
+	MarkdownConfig markdown.Config
+	TopicTitle     string
+	IsPinned       bool
+	IsLocked       bool
+	IsDeleted      bool
+	Posts          []PostCard
+	Pagination     partials.PaginationData
+	HasPosts       bool
+	CanReply       bool
+	ReplyAction    string
+	ReplyBody      string
+	ReplyToPostID  int64
+	ReplyError     string
+	ReplyNotice    string
 
 	CanModerate   bool
 	PinAction     string

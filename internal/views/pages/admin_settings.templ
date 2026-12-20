@@ -1,0 +1,143 @@
+package pages
+
+import (
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ adminSettingsTextField(id string, key string, labelText string, hint string, required bool, data AdminSettingsData) {
+	@adminInputField(id, key, labelText, data.Value(key), hint, required, data.Error(key))
+}
+
+templ adminSettingsNumberField(id string, key string, labelText string, hint string, data AdminSettingsData) {
+	@adminNumberField(id, key, labelText, data.Value(key), hint, true, data.Error(key))
+}
+
+templ adminSettingsCheckbox(id string, key string, labelText string, description string, data AdminSettingsData) {
+	@profileCheckbox(id, key, labelText, description, data.CheckedValue(key))
+}
+
+templ AdminSettings(data AdminSettingsData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Site settings",
+		Description: "Edit site identity, registration, pagination, posting, limits, and Markdown options.",
+	}) {
+		<form id="settings-form" method="post" action="/admin/settings" class="space-y-8" novalidate>
+			@partials.CSRFInput()
+			<section aria-labelledby="settings-site-heading">
+				<h2 id="settings-site-heading" class="mb-3 text-xl font-semibold tracking-tight">Site identity</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "grid gap-4 sm:grid-cols-2"}) {
+						@adminSettingsTextField("settings-site-name", "site.name", "Site name", "Shown in navigation, titles, and metadata.", true, data)
+						@adminSettingsTextField("settings-site-tagline", "site.tagline", "Tagline", "Optional short description shown in the site header.", false, data)
+					}
+				}
+			</section>
+			<section aria-labelledby="settings-registration-heading">
+				<h2 id="settings-registration-heading" class="mb-3 text-xl font-semibold tracking-tight">Registration and access</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						@adminSettingsCheckbox("settings-registration-enabled", "registration.enabled", "Registration enabled", "Allow visitors to create new accounts.", data)
+						@adminSettingsCheckbox("settings-require-verification", "verification.require_email", "Require email verification", "Unverified accounts can browse and manage settings but cannot post or report.", data)
+					}
+				}
+			</section>
+			<section aria-labelledby="settings-pagination-heading">
+				<h2 id="settings-pagination-heading" class="mb-3 text-xl font-semibold tracking-tight">Pagination</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "grid gap-4 sm:grid-cols-2"}) {
+						@adminSettingsNumberField("settings-topics-per-page", "pagination.topics_per_page", "Topics per page", "Topics shown on each forum page.", data)
+						@adminSettingsNumberField("settings-posts-per-page", "pagination.posts_per_page", "Posts per page", "Default posts shown on each topic page.", data)
+						@adminSettingsNumberField("settings-min-posts-per-page", "pagination.min_posts_per_page", "Minimum posts per page", "Smallest posts-per-page override members may choose.", data)
+						@adminSettingsNumberField("settings-max-posts-per-page", "pagination.max_posts_per_page", "Maximum posts per page", "Largest posts-per-page override members may choose.", data)
+					}
+				}
+			</section>
+			<section aria-labelledby="settings-posting-heading">
+				<h2 id="settings-posting-heading" class="mb-3 text-xl font-semibold tracking-tight">Posting and flood control</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "grid gap-4 sm:grid-cols-2"}) {
+						<p class="text-xs text-muted-foreground sm:col-span-2">These controls configure the posting limiter hooks used when rate limiting is enabled.</p>
+						@adminSettingsNumberField("settings-flood-interval", "posting.flood_interval_seconds", "Flood interval (seconds)", "Minimum seconds between posts or topics; 0 disables the check.", data)
+						@adminSettingsNumberField("settings-edit-window", "posting.edit_window_minutes", "Edit window (minutes)", "Own-post edit window; 0 means unlimited.", data)
+					}
+				}
+			</section>
+			<section aria-labelledby="settings-rate-limits-heading">
+				<h2 id="settings-rate-limits-heading" class="mb-3 text-xl font-semibold tracking-tight">Rate limits</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "grid gap-4 sm:grid-cols-2"}) {
+						<p class="text-xs text-muted-foreground sm:col-span-2">Limits apply through the rate limiter when the process has one configured.</p>
+						@adminSettingsNumberField("settings-register-limit", "rate_limit.register_per_hour", "Registrations per hour", "Registration attempts per client IP each hour.", data)
+						@adminSettingsNumberField("settings-login-limit", "rate_limit.login_per_minute", "Logins per minute", "Login attempts per client IP each minute.", data)
+						@adminSettingsNumberField("settings-password-reset-limit", "rate_limit.password_reset_per_hour", "Password resets per hour", "Forgot/reset requests per client IP each hour.", data)
+						@adminSettingsNumberField("settings-verification-resend-limit", "rate_limit.verification_resend_per_hour", "Verification resends per hour", "Resend-verification requests per client IP each hour.", data)
+						@adminSettingsNumberField("settings-email-change-limit", "rate_limit.email_change_per_hour", "Email changes per hour", "Email-change requests per user each hour.", data)
+						@adminSettingsNumberField("settings-change-password-limit", "rate_limit.change_password_per_minute", "Password changes per minute", "Change-password attempts per user each minute.", data)
+						@adminSettingsNumberField("settings-report-limit", "rate_limit.report_per_hour", "Reports per hour", "Post reports per user each hour.", data)
+						@adminSettingsNumberField("settings-pm-limit", "rate_limit.pm_per_minute", "Private messages per minute", "Private messages per user each minute.", data)
+						@adminSettingsNumberField("settings-search-limit", "rate_limit.search_per_minute", "Searches per minute", "Searches per client each minute.", data)
+						@adminSettingsNumberField("settings-preview-limit", "rate_limit.markdown_preview_per_minute", "Markdown previews per minute", "Markdown preview requests per user or client each minute.", data)
+						@adminSettingsNumberField("settings-upload-limit", "rate_limit.uploads_per_hour", "Uploads per hour", "Attachment and avatar uploads per user each hour.", data)
+					}
+				}
+			</section>
+			<section aria-labelledby="settings-uploads-heading">
+				<h2 id="settings-uploads-heading" class="mb-3 text-xl font-semibold tracking-tight">Uploads and profiles</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "grid gap-4 sm:grid-cols-2"}) {
+						@adminSettingsNumberField("settings-max-attachment-bytes", "uploads.max_attachment_bytes", "Maximum attachment bytes", "Per-file attachment cap; the configured MAX_UPLOAD_BYTES may reduce it.", data)
+						@adminSettingsNumberField("settings-max-attachments", "uploads.max_attachments_per_post", "Attachments per post", "Maximum attachments on one post.", data)
+						@adminSettingsNumberField("settings-avatar-bytes", "uploads.avatar_max_bytes", "Maximum avatar bytes", "Maximum avatar upload size.", data)
+						@adminSettingsNumberField("settings-avatar-dimension", "uploads.avatar_max_dimension", "Avatar dimension", "Stored avatar bounding box in pixels.", data)
+						@adminSettingsNumberField("settings-signature-length", "profile.signature_max_length", "Signature maximum length", "Maximum signature length in characters.", data)
+					}
+				}
+			</section>
+			<section aria-labelledby="settings-locale-heading">
+				<h2 id="settings-locale-heading" class="mb-3 text-xl font-semibold tracking-tight">Locale and formatting</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "grid gap-4 sm:grid-cols-2"}) {
+						@adminSettingsTextField("settings-language", "locale.language", "Language", "Language code; v1 ships English only.", true, data)
+						@adminSettingsTextField("settings-timezone", "locale.default_timezone", "Default timezone", "IANA timezone used when a member has not chosen one.", true, data)
+						@adminSettingsTextField("settings-date-format", "locale.date_format", "Date format", "Go reference time layout used to display timestamps.", true, data)
+					}
+				}
+			</section>
+			<section aria-labelledby="settings-search-heading">
+				<h2 id="settings-search-heading" class="mb-3 text-xl font-semibold tracking-tight">Search</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "grid gap-4 sm:grid-cols-2"}) {
+						@adminSettingsNumberField("settings-min-query", "search.min_query_length", "Minimum query length", "Shortest trimmed search query in characters.", data)
+						@adminSettingsNumberField("settings-max-query", "search.max_query_length", "Maximum query length", "Longest trimmed search query in characters.", data)
+						@adminSettingsNumberField("settings-results-per-page", "search.results_per_page", "Results per page", "Search results shown per page.", data)
+						@adminSettingsNumberField("settings-excerpt-length", "search.excerpt_length", "Excerpt length", "Target plain-text excerpt length in characters.", data)
+					}
+				}
+			</section>
+			<section aria-labelledby="settings-markdown-heading">
+				<h2 id="settings-markdown-heading" class="mb-3 text-xl font-semibold tracking-tight">Markdown</h2>
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						@adminSettingsCheckbox("settings-markdown-images", "markdown.allow_images", "Allow images", "Render Markdown image syntax in posts, previews, and signatures; disabling hides images from rendered output.", data)
+						@adminSettingsCheckbox("settings-markdown-tables", "markdown.enable_tables", "Enable tables", "Render GFM tables with alignment.", data)
+						@adminSettingsCheckbox("settings-markdown-task-lists", "markdown.enable_task_lists", "Enable task lists", "Render GFM task list checkboxes.", data)
+						@adminSettingsCheckbox("settings-markdown-strikethrough", "markdown.enable_strikethrough", "Enable strikethrough", "Render ~~strikethrough~~ text.", data)
+						@adminSettingsCheckbox("settings-markdown-linkify", "markdown.linkify", "Linkify URLs", "Automatically link bare URLs in Markdown content.", data)
+					}
+				}
+			</section>
+			<div class="flex flex-wrap items-center gap-2">
+				@button.Button(button.Props{Type: button.TypeSubmit}) {
+					Save settings
+				}
+				@button.Button(button.Props{Href: "/admin", Variant: button.VariantOutline}) {
+					Cancel
+				}
+			</div>
+		</form>
+	}
+}

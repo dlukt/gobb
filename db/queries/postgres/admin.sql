@@ -104,3 +104,6 @@ SELECT EXISTS (
 
 -- name: LockBanGate :exec
 UPDATE admin_locks SET name = 'bans' WHERE name = 'bans';
+
+-- name: LockSettingsGate :exec
+UPDATE admin_locks SET name = 'settings' WHERE name = 'settings';
