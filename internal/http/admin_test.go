@@ -71,7 +71,7 @@ func TestAdminShellAccessLayoutAndCSRF(t *testing.T) {
 			}
 		}
 
-		for _, path := range []string{"/admin/categories", "/admin/forums", "/admin/groups", "/admin/reports", "/admin/audit", "/admin/settings"} {
+		for _, path := range []string{"/admin/categories", "/admin/forums", "/admin/groups", "/admin/reports", "/admin/audit", "/admin/settings", "/admin/maintenance"} {
 			sectionRec := admin.get(path)
 			if sectionRec.Code != http.StatusOK {
 				t.Fatalf("admin GET %s status = %d, want 200", path, sectionRec.Code)
@@ -81,28 +81,6 @@ func TestAdminShellAccessLayoutAndCSRF(t *testing.T) {
 			}
 			assertDocumentNonce(t, sectionRec)
 			if !activeLink(sectionRec.Body.String(), path) {
-				t.Errorf("admin GET %s did not mark its sidebar link active", path)
-			}
-		}
-		for _, path := range []string{
-			"/admin/maintenance",
-		} {
-			sectionRec := admin.get(path)
-			if sectionRec.Code != http.StatusNotImplemented {
-				t.Fatalf("admin GET %s status = %d, want 501", path, sectionRec.Code)
-			}
-			if got := sectionRec.Header().Get("Cache-Control"); got != accountPageCacheControl {
-				t.Fatalf("admin GET %s Cache-Control = %q, want %q", path, got, accountPageCacheControl)
-			}
-			assertDocumentNonce(t, sectionRec)
-			sectionBody := sectionRec.Body.String()
-			mustContainAll(t, sectionBody,
-				"Not implemented yet",
-				`aria-label="Administration"`,
-				"Back to administration",
-				`href="/admin/categories"`,
-			)
-			if !activeLink(sectionBody, path) {
 				t.Errorf("admin GET %s did not mark its sidebar link active", path)
 			}
 		}

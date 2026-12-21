@@ -244,6 +244,9 @@ func (s *Service) CreateTopic(ctx context.Context, viewer *auth.Viewer, forumID 
 			if err != nil {
 				return err
 			}
+			if err := syncPostSearch(ctx, tx, post, topic.Title); err != nil {
+				return err
+			}
 			updatedTopic, err := tx.SetTopicFirstPost(ctx, topic.ID, post.ID, now, authorID)
 			if err != nil {
 				return err
@@ -440,6 +443,9 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 				UpdatedAt:     now,
 			})
 			if err != nil {
+				return err
+			}
+			if err := syncPostSearch(ctx, tx, post, currentTopic.Title); err != nil {
 				return err
 			}
 			updatedTopic, err := tx.RecordTopicReply(ctx, currentTopic.ID, post.ID, now, authorID)

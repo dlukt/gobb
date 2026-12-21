@@ -215,6 +215,58 @@ type RecentPost struct {
 	ForumSlug  string
 }
 
+// PostSearchDocument is one materialized full-text search index row. Body is
+// plain text converted from Markdown before indexing.
+type PostSearchDocument struct {
+	PostID  int64
+	TopicID int64
+	ForumID int64
+	Title   string
+	Body    string
+}
+
+// PostSearchSource is a non-deleted post used to rebuild the search index.
+type PostSearchSource struct {
+	PostID  int64
+	TopicID int64
+	ForumID int64
+	Title   string
+	BodyMD  string
+}
+
+// PostSearchFilter narrows full-text post search. ForumIDs must list the
+// forums visible to the viewer; an empty list produces no results.
+// AuthorUserID optionally restricts results to one author. Sort is either
+// "relevance" or "recent".
+type PostSearchFilter struct {
+	Query        string
+	ForumIDs     []int64
+	AuthorUserID string
+	Sort         string
+	Limit        int64
+	Offset       int64
+}
+
+// PostSearchResult is one matching post with its topic, forum, and category
+// display context plus the stored Markdown body for excerpt rendering.
+type PostSearchResult struct {
+	PostID        int64
+	TopicID       int64
+	ForumID       int64
+	AuthorUserID  string
+	PostNumber    int64
+	CreatedAt     time.Time
+	BodyMD        string
+	TopicTitle    string
+	TopicSlug     string
+	ForumTitle    string
+	ForumSlug     string
+	CategoryID    int64
+	CategoryTitle string
+	CategorySlug  string
+	Rank          float64
+}
+
 // UserSettings holds per-user forum preferences.
 type UserSettings struct {
 	UserID           string
@@ -553,6 +605,28 @@ type Store interface {
 	// ListRecentPostsByAuthor returns a user's non-deleted posts in visible,
 	// non-deleted topics in the given forums, newest first.
 	ListRecentPostsByAuthor(ctx context.Context, authorUserID string, forumIDs []int64, limit int64) ([]RecentPost, error)
+
+	// UpsertPostSearch inserts or replaces a post's search index row with
+	// plain-text title/body content.
+	UpsertPostSearch(ctx context.Context, doc PostSearchDocument) error
+	// DeletePostSearch removes a post from the search index. Missing rows are
+	// ignored.
+	DeletePostSearch(ctx context.Context, postID int64) error
+	// ClearPostSearch removes every search index row for a rebuild.
+	ClearPostSearch(ctx context.Context) error
+	// LockPostSearchForRebuild serializes a rebuild against concurrent index
+	// writes for the rest of the transaction where the dialect supports it.
+	LockPostSearchForRebuild(ctx context.Context) error
+	// UpdatePostSearchForumByTopic updates the denormalized forum ID of every
+	// indexed post in a topic after a topic move.
+	UpdatePostSearchForumByTopic(ctx context.Context, topicID, forumID int64) error
+	// ListPostSearchSources returns all non-deleted posts with their current
+	// topic title and Markdown body for rebuilding the search index.
+	ListPostSearchSources(ctx context.Context) ([]PostSearchSource, error)
+	// SearchPosts returns one page of visible matches and the total count from
+	// one consistent read snapshot. Deleted posts and deleted/merged topics are
+	// excluded.
+	SearchPosts(ctx context.Context, filter PostSearchFilter) ([]PostSearchResult, int64, error)
 
 	CreateCategory(ctx context.Context, category Category) (Category, error)
 	GetCategoryByID(ctx context.Context, id int64) (Category, error)

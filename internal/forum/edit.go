@@ -421,6 +421,9 @@ func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int6
 			if err != nil {
 				return err
 			}
+			if err := syncPostSearch(ctx, tx, updated, topic.Title); err != nil {
+				return err
+			}
 			if isModerator && !isOwner {
 				postID := post.ID
 				if err := createModerationNotification(ctx, tx, post.AuthorUserID, editorID, topic.ID, &postID, "post_edited", "A moderator edited your post.", now); err != nil {
@@ -552,6 +555,9 @@ func (s *Service) DeletePost(ctx context.Context, viewer *auth.Viewer, postID in
 				if err != nil {
 					return err
 				}
+				if err := syncPostSearch(ctx, tx, deletedPost, topic.Title); err != nil {
+					return err
+				}
 				if _, err := tx.SoftDeleteTopic(ctx, topic.ID, actorID, now); err != nil {
 					return err
 				}
@@ -588,6 +594,9 @@ func (s *Service) DeletePost(ctx context.Context, viewer *auth.Viewer, postID in
 
 			deletedPost, err := tx.SoftDeletePost(ctx, post.ID, actorID, now)
 			if err != nil {
+				return err
+			}
+			if err := syncPostSearch(ctx, tx, deletedPost, topic.Title); err != nil {
 				return err
 			}
 			if err := applyUserCountDeltas(ctx, tx, map[string]int64{post.AuthorUserID: -1}, nil, now); err != nil {

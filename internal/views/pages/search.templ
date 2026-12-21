@@ -1,0 +1,164 @@
+package pages
+
+import (
+	"strconv"
+
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ Search(data SearchData) {
+	@layouts.Base(data.Page) {
+		<h1>Search</h1>
+		@partials.Breadcrumbs(data.Breadcrumbs)
+		<section aria-labelledby="search-form-heading" class="mt-6">
+			<h2 id="search-form-heading" class="sr-only">Search the forums</h2>
+			@card.Card() {
+				@card.Content(card.ContentProps{Class: "space-y-4"}) {
+					<form id="search-form" method="get" action="/search" role="search" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
+						<div class="space-y-1.5 sm:col-span-2">
+							<label for="search-q" class="text-sm font-medium">Search terms</label>
+							<input
+								id="search-q"
+								name="q"
+								type="search"
+								value={ data.Query }
+								placeholder="Search topic titles and posts"
+								if data.QueryError != "" {
+									aria-invalid="true"
+									aria-describedby="search-q-error"
+								}
+								class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+							/>
+							if data.QueryError != "" {
+								<p id="search-q-error" class="text-sm text-destructive">{ data.QueryError }</p>
+							}
+						</div>
+						<div class="space-y-1.5">
+							<label for="search-forum" class="text-sm font-medium">Forum</label>
+							<select
+								id="search-forum"
+								name="forum"
+								if data.ForumError != "" {
+									aria-invalid="true"
+									aria-describedby="search-forum-error"
+								}
+								class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+							>
+								for _, option := range data.Forums {
+									if option.Value == data.Forum {
+										<option value={ option.Value } selected>{ option.Label }</option>
+									} else {
+										<option value={ option.Value }>{ option.Label }</option>
+									}
+								}
+							</select>
+							if data.ForumError != "" {
+								<p id="search-forum-error" class="text-sm text-destructive">{ data.ForumError }</p>
+							}
+						</div>
+						<div class="space-y-1.5">
+							<label for="search-author" class="text-sm font-medium">Author</label>
+							<input
+								id="search-author"
+								name="author"
+								type="text"
+								value={ data.Author }
+								placeholder="Username"
+								class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+							/>
+						</div>
+						<div class="space-y-1.5">
+							<label for="search-sort" class="text-sm font-medium">Sort by</label>
+							<select
+								id="search-sort"
+								name="sort"
+								class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+							>
+								for _, option := range data.SortOptions {
+									if option.Value == data.Sort {
+										<option value={ option.Value } selected>{ option.Label }</option>
+									} else {
+										<option value={ option.Value }>{ option.Label }</option>
+									}
+								}
+							</select>
+						</div>
+						<div class="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-4">
+							@button.Button(button.Props{Type: button.TypeSubmit}) {
+								Search
+							}
+							if data.Query != "" {
+								@button.Button(button.Props{Href: "/search", Variant: button.VariantOutline}) {
+									Clear
+								}
+							}
+						</div>
+					</form>
+				}
+			}
+		</section>
+		if data.HasSearched {
+			<section aria-labelledby="search-results-heading" class="mt-8">
+				<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+					<h2 id="search-results-heading" class="text-xl font-semibold tracking-tight">Results</h2>
+					<p class="text-sm text-muted-foreground">{ strconv.FormatInt(data.Total, 10) } { resultCountLabel(data.Total) } matching “{ data.Query }”</p>
+				</div>
+				if len(data.Results) == 0 {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "py-2"}) {
+							<p class="py-4 text-sm text-muted-foreground">No results found matching “{ data.Query }”.</p>
+						}
+					}
+				} else {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "p-0"}) {
+							<ol class="divide-y divide-border">
+								for _, result := range data.Results {
+									<li class="px-4 py-3">
+										<article class="space-y-1.5">
+											<h3 class="text-base font-medium">
+												<a href={ templ.SafeURL(result.TopicHref) } class="hover:underline">{ result.TopicTitle }</a>
+											</h3>
+											<p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+												<span>in <a href={ templ.SafeURL(result.ForumHref) } class="text-foreground hover:underline">{ result.ForumTitle }</a></span>
+												<span aria-hidden="true">·</span>
+												<span><a href={ templ.SafeURL(result.CategoryHref) } class="hover:text-foreground hover:underline">{ result.CategoryTitle }</a></span>
+												<span aria-hidden="true">·</span>
+												<span>
+													by
+													if result.AuthorHref != "" {
+														<a href={ templ.SafeURL(result.AuthorHref) } class="text-foreground hover:underline">{ result.AuthorName }</a>
+													} else {
+														<span>{ result.AuthorName }</span>
+													}
+												</span>
+												if result.PostedAt != "" {
+													<span aria-hidden="true">·</span>
+													<time>{ result.PostedAt }</time>
+												}
+											</p>
+											if result.ExcerptHTML != "" {
+												<p class="text-sm leading-relaxed">@templ.Raw(result.ExcerptHTML)</p>
+											}
+										</article>
+									</li>
+								}
+							</ol>
+						}
+					}
+					@partials.Pagination(data.Pagination)
+				}
+			</section>
+		}
+	}
+}
+
+func resultCountLabel(total int64) string {
+	if total == 1 {
+		return "result"
+	}
+	return "results"
+}

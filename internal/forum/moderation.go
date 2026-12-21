@@ -503,6 +503,9 @@ func (s *Service) MoveTopic(ctx context.Context, viewer *auth.Viewer, topicID, d
 		if err := tx.UpdatePostsForumByTopic(ctx, topic.ID, destForum.ID); err != nil {
 			return err
 		}
+		if err := tx.UpdatePostSearchForumByTopic(ctx, topic.ID, destForum.ID); err != nil {
+			return err
+		}
 		sourceUpdated, err := recountForum(ctx, tx, sourceForum.ID, now)
 		if err != nil {
 			return err
@@ -577,6 +580,9 @@ func (s *Service) DeleteTopic(ctx context.Context, viewer *auth.Viewer, topicID 
 		}
 		authorPostIDs := liveAuthorPostIDs(allPosts)
 		if _, err := tx.SoftDeletePost(ctx, first.ID, actorID, now); err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		if err := tx.DeletePostSearch(ctx, first.ID); err != nil {
 			return err
 		}
 		if _, err := tx.SoftDeleteTopic(ctx, topic.ID, actorID, now); err != nil {
@@ -678,13 +684,18 @@ func (s *Service) RestoreTopic(ctx context.Context, viewer *auth.Viewer, topicID
 		if err != nil {
 			return err
 		}
+		restoredFirst := first
 		if first.DeletedAt != nil {
-			if _, err := tx.RestorePost(ctx, first.ID, now); err != nil {
+			restoredFirst, err = tx.RestorePost(ctx, first.ID, now)
+			if err != nil {
 				return err
 			}
 		}
 		restored, err := tx.RestoreTopic(ctx, topic.ID, now)
 		if err != nil {
+			return err
+		}
+		if err := syncPostSearch(ctx, tx, restoredFirst, restored.Title); err != nil {
 			return err
 		}
 		counts, err := tx.ListTopicPostAuthorCounts(ctx, topic.ID)
@@ -795,6 +806,9 @@ func (s *Service) ModerateDeletePost(ctx context.Context, viewer *auth.Viewer, p
 			if err != nil {
 				return err
 			}
+			if err := syncPostSearch(ctx, tx, deletedPost, topic.Title); err != nil {
+				return err
+			}
 			if _, err := tx.SoftDeleteTopic(ctx, topic.ID, actorID, now); err != nil {
 				return err
 			}
@@ -864,6 +878,9 @@ func (s *Service) ModerateDeletePost(ctx context.Context, viewer *auth.Viewer, p
 		if err != nil {
 			return err
 		}
+		if err := syncPostSearch(ctx, tx, deletedPost, topic.Title); err != nil {
+			return err
+		}
 		if err := applyUserCountDeltas(ctx, tx, map[string]int64{post.AuthorUserID: -1}, nil, now); err != nil {
 			return err
 		}
@@ -924,6 +941,9 @@ func (s *Service) ModerateRestorePost(ctx context.Context, viewer *auth.Viewer, 
 		topicRestored := false
 		restoredPost, err := tx.RestorePost(ctx, post.ID, now)
 		if err != nil {
+			return err
+		}
+		if err := syncPostSearch(ctx, tx, restoredPost, topic.Title); err != nil {
 			return err
 		}
 		if post.PostNumber == 1 && topicDeleted {
@@ -1148,6 +1168,9 @@ func (s *Service) SplitTopic(ctx context.Context, viewer *auth.Viewer, topicID i
 			if err != nil {
 				return err
 			}
+			if err := syncPostSearch(ctx, tx, updated, newTopic.Title); err != nil {
+				return err
+			}
 			moved = append(moved, updated)
 		}
 		newTopic, err = recountTopic(ctx, tx, newTopic.ID, now)
@@ -1358,6 +1381,14 @@ func (s *Service) MergeTopic(ctx context.Context, viewer *auth.Viewer, sourceTop
 		}
 		for i, post := range allPosts {
 			if _, err := tx.UpdatePostPlacement(ctx, post.ID, target.ID, targetForum.ID, int64(i+1)); err != nil {
+				return err
+			}
+		}
+		for _, post := range sourcePosts {
+			moved := post
+			moved.TopicID = target.ID
+			moved.ForumID = targetForum.ID
+			if err := syncPostSearch(ctx, tx, moved, target.Title); err != nil {
 				return err
 			}
 		}

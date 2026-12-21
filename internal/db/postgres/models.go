@@ -176,6 +176,15 @@ type PostRevision struct {
 	CreatedAt    time.Time
 }
 
+type PostSearch struct {
+	PostID  int64
+	TopicID int64
+	ForumID int64
+	Title   string
+	Body    string
+	Tsv     interface{}
+}
+
 type Rank struct {
 	ID        int64
 	Title     string

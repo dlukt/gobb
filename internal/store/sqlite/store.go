@@ -14,23 +14,24 @@ import (
 
 // Store implements store.Store over a SQLite database.
 type Store struct {
-	db *sql.DB
-	q  *dbgen.Queries
+	db   *sql.DB
+	q    *dbgen.Queries
+	conn dbgen.DBTX
 }
 
 // New wraps an open SQLite database.
 func New(db *sql.DB) *Store {
-	return &Store{db: db, q: dbgen.New(db)}
+	return &Store{db: db, q: dbgen.New(db), conn: db}
 }
 
 // NewTx wraps an existing SQLite transaction. The resulting store supports
 // queries bound to that transaction and cannot start a nested transaction.
 func NewTx(tx *sql.Tx) *Store {
-	return &Store{q: dbgen.New(tx)}
+	return &Store{q: dbgen.New(tx), conn: tx}
 }
 
-func newWithQueries(db *sql.DB, q *dbgen.Queries) *Store {
-	return &Store{db: db, q: q}
+func newWithQueries(db *sql.DB, q *dbgen.Queries, conn dbgen.DBTX) *Store {
+	return &Store{db: db, q: q, conn: conn}
 }
 
 // WithTx runs fn with queries bound to a SQLite transaction.
@@ -43,7 +44,7 @@ func (s *Store) WithTx(ctx context.Context, fn func(tx store.Store) error) error
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := fn(newWithQueries(nil, s.q.WithTx(tx))); err != nil {
+	if err := fn(newWithQueries(nil, s.q.WithTx(tx), tx)); err != nil {
 		return err
 	}
 	return tx.Commit()

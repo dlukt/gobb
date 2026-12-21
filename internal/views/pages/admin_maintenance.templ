@@ -1,0 +1,31 @@
+package pages
+
+import (
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ AdminMaintenance(data AdminMaintenanceData) {
+	@layouts.Admin(layouts.AdminPage{
+		Page:        data.Page,
+		Heading:     "Maintenance",
+		Description: "Run counter recounts, search reindexing, and upload cleanup.",
+	}) {
+		<section aria-labelledby="maintenance-search-heading" class="space-y-3">
+			<h2 id="maintenance-search-heading" class="text-xl font-semibold tracking-tight">Search index</h2>
+			@card.Card() {
+				@card.Content(card.ContentProps{Class: "space-y-3"}) {
+					<p class="text-sm text-muted-foreground">Rebuild the full-text search index from all live post bodies and topic titles. This replaces the current index and records an audit entry.</p>
+					<form id="maintenance-rebuild-search-form" method="post" action="/admin/maintenance/search/rebuild">
+						@partials.CSRFInput()
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Rebuild search index
+						}
+					</form>
+				}
+			}
+		</section>
+	}
+}

@@ -355,3 +355,11 @@ CREATE TABLE pm_messages (
 CREATE INDEX idx_pm_messages_conversation ON pm_messages (conversation_id, created_at, id);
 CREATE INDEX idx_pm_messages_sender ON pm_messages (sender_user_id);
 CREATE INDEX idx_notifications_conversation_id ON notifications (conversation_id);
+
+CREATE VIRTUAL TABLE post_search USING fts5(
+    topic_id UNINDEXED,
+    forum_id UNINDEXED,
+    title,
+    body,
+    tokenize = 'unicode61'
+);

@@ -358,7 +358,6 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	}
 	routeHandler := http.HandlerFunc(h.route)
 	for _, path := range []string{
-		"/search",
 		"/members",
 		"/attachments/1",
 		"/avatars/1",
@@ -383,7 +382,7 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	}
 
 	for _, path := range []string{
-		"/c/1-general", "/f/1-general", "/t/1-hello", "/p/42",
+		"/search", "/c/1-general", "/f/1-general", "/t/1-hello", "/p/42",
 		"/u/018f0000-0000-7000-8000-000000000001-alice",
 	} {
 		rec := get(t, routeHandler, path)
@@ -473,15 +472,12 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	if rec := get(t, adminHandler, "/admin"); rec.Code != http.StatusOK {
 		t.Errorf("admin GET /admin status = %d, want 200", rec.Code)
 	}
-	for _, path := range []string{"/admin/ranks", "/admin/bans", "/admin/reports", "/admin/audit", "/admin/settings"} {
+	for _, path := range []string{"/admin/ranks", "/admin/bans", "/admin/reports", "/admin/audit", "/admin/settings", "/admin/maintenance"} {
 		rec := get(t, adminHandler, path)
 		want := http.StatusInternalServerError
 		if rec.Code != want {
 			t.Errorf("admin GET %s status = %d, want %d", path, rec.Code, want)
 		}
-	}
-	if rec := get(t, adminHandler, "/admin/maintenance"); rec.Code != http.StatusNotImplemented {
-		t.Errorf("admin GET /admin/maintenance status = %d, want 501", rec.Code)
 	}
 	if rec := get(t, adminHandler, "/admin/users"); rec.Code != http.StatusInternalServerError {
 		t.Errorf("admin GET /admin/users without store status = %d, want 500", rec.Code)

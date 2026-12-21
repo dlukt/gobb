@@ -60,23 +60,24 @@ type Config struct {
 }
 
 type handler struct {
-	base           *url.URL
-	mux            *http.ServeMux
-	store          store.Store
-	forums         *forum.Service
-	adminBoard     *adminpkg.BoardService
-	adminGroups    *adminpkg.GroupService
-	adminUsers     *adminpkg.UserService
-	adminRanks     *adminpkg.RankService
-	adminBans      *adminpkg.BanService
-	adminAudit     *adminpkg.AuditService
-	adminSettings  *adminpkg.SettingsService
-	auth           *appauth.Adapter
-	ping           func(context.Context) error
-	trustedProxies []netip.Prefix
-	flash          *flashCodec
-	logger         *slog.Logger
-	rateLimiter    RateLimiter
+	base             *url.URL
+	mux              *http.ServeMux
+	store            store.Store
+	forums           *forum.Service
+	adminBoard       *adminpkg.BoardService
+	adminGroups      *adminpkg.GroupService
+	adminUsers       *adminpkg.UserService
+	adminRanks       *adminpkg.RankService
+	adminBans        *adminpkg.BanService
+	adminAudit       *adminpkg.AuditService
+	adminSettings    *adminpkg.SettingsService
+	adminMaintenance *adminpkg.MaintenanceService
+	auth             *appauth.Adapter
+	ping             func(context.Context) error
+	trustedProxies   []netip.Prefix
+	flash            *flashCodec
+	logger           *slog.Logger
+	rateLimiter      RateLimiter
 }
 
 // NewHandler builds the HTTP handler.
@@ -125,6 +126,7 @@ func newHandler(cfg Config) (*handler, error) {
 	var adminBans *adminpkg.BanService
 	var adminAudit *adminpkg.AuditService
 	var adminSettings *adminpkg.SettingsService
+	var adminMaintenance *adminpkg.MaintenanceService
 	if cfg.Store != nil {
 		forums = forum.NewService(cfg.Store)
 		adminBoard = adminpkg.NewBoardService(cfg.Store)
@@ -138,25 +140,27 @@ func newHandler(cfg Config) (*handler, error) {
 		adminBans = adminpkg.NewBanService(cfg.Store, authSvc)
 		adminAudit = adminpkg.NewAuditService(cfg.Store)
 		adminSettings = adminpkg.NewSettingsService(cfg.Store)
+		adminMaintenance = adminpkg.NewMaintenanceService(cfg.Store)
 	}
 	h := &handler{
-		base:           base,
-		mux:            http.NewServeMux(),
-		store:          cfg.Store,
-		forums:         forums,
-		adminBoard:     adminBoard,
-		adminGroups:    adminGroups,
-		adminUsers:     adminUsers,
-		adminRanks:     adminRanks,
-		adminBans:      adminBans,
-		adminAudit:     adminAudit,
-		adminSettings:  adminSettings,
-		auth:           cfg.Auth,
-		ping:           cfg.Ping,
-		trustedProxies: append([]netip.Prefix(nil), cfg.TrustedProxies...),
-		flash:          flash,
-		logger:         logger,
-		rateLimiter:    cfg.RateLimiter,
+		base:             base,
+		mux:              http.NewServeMux(),
+		store:            cfg.Store,
+		forums:           forums,
+		adminBoard:       adminBoard,
+		adminGroups:      adminGroups,
+		adminUsers:       adminUsers,
+		adminRanks:       adminRanks,
+		adminBans:        adminBans,
+		adminAudit:       adminAudit,
+		adminSettings:    adminSettings,
+		adminMaintenance: adminMaintenance,
+		auth:             cfg.Auth,
+		ping:             cfg.Ping,
+		trustedProxies:   append([]netip.Prefix(nil), cfg.TrustedProxies...),
+		flash:            flash,
+		logger:           logger,
+		rateLimiter:      cfg.RateLimiter,
 	}
 	h.registerRoutes()
 	return h, nil
@@ -187,6 +191,7 @@ func (h *handler) registerRoutes() {
 	h.mux.Handle("GET /assets/", staticHandler(assets.Files))
 	h.registerAccountRoutes()
 	h.registerProfileRoutes()
+	h.registerSearchRoutes()
 	h.registerWriteRoutes()
 	h.registerReadRoutes()
 	h.registerModerationRoutes()

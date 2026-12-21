@@ -11,7 +11,6 @@ import (
 // parsed by the feature handlers.
 func (h *handler) registerScaffoldRoutes() {
 	public := []string{
-		"GET /search",
 		"GET /members",
 		"GET /attachments/{id}",
 		"GET /avatars/{userID}",

@@ -400,6 +400,9 @@ func New(t *testing.T, h *testdb.Harness) *Fixture {
 		}
 		fx.Forums[key] = updated
 	}
+	if _, err := forum.NewService(st).RebuildSearchIndex(ctx); err != nil {
+		t.Fatalf("testboard: rebuild search index: %v", err)
+	}
 	return fx
 }
 

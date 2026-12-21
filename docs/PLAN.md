@@ -44,16 +44,16 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3, M4
 - **Current milestone:** M5 — Community features
-- **Next task:** 5.3 — Search
+- **Next task:** 5.4 — Attachments and avatars
 - **Blocked:** none
-- **Working tree at last update:** M5 task 5.2 complete: private-message
-  conversation/participant/message schema, participant-scoped store queries,
-  inbox/sent and conversation views, compose/reply, unread tracking and
-  mark-read on view, sender soft-delete within the edit window, `use_pm`
-  permission and verification gating, PM notifications honoring `notify_pm`,
-  and participant-filtered PM notification links. Verified with store/forum/HTTP
-  tests on SQLite and PostgreSQL plus Chromium/browser-safe templates. Ready to
-  start task 5.3.
+- **Working tree at last update:** M5 task 5.3 complete: PostgreSQL `tsvector`/GIN
+  search with `websearch_to_tsquery`, SQLite FTS5 `unicode61`/BM25 search,
+  permission-filtered relevance/recency search with forum/author filters,
+  pagination, rate-limit hook, sanitized highlighted excerpts, transactional
+  index maintenance across writes/edits/deletes/restores/moves/splits/merges,
+  and an audited admin search-index rebuild action. Verified with store/forum/
+  HTTP/search/admin tests on SQLite and PostgreSQL plus Chromium/browser-safe
+  templates. Ready to start task 5.4.
 
 ## Acceptance/verification commands (reference)
 
@@ -806,7 +806,7 @@ avatars, maintenance jobs.
   > `make css`, `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`,
   > and PostgreSQL-backed tests. Next: M5 task 5.3.
 
-- [ ] **5.3 Search**
+- [x] **5.3 Search**
   - Implement search service + dialect indexes: PostgreSQL `tsvector`/GIN
     `websearch_to_tsquery`, SQLite FTS5 (verify FTS5 in pinned modernc SQLite; use
     fallback only if needed), transactional index updates on post write/delete/
@@ -815,6 +815,21 @@ avatars, maintenance jobs.
   - Add rebuild search index maintenance action.
   - Verify: both-dialect search tests incl. permission filtering/deleted posts;
     XSS/query bounds.
+  > Note: Added migration `00013_search` and dual-dialect indexes (`post_search`
+  > with weighted generated `tsv` + GIN on PostgreSQL, FTS5 `unicode61` with
+  > BM25 on SQLite; verified FTS5 in the pinned modernc SQLite build, no
+  > fallback needed). Added `internal/search` query normalization/bounded FTS5
+  > translation, safe `<mark>` excerpts, and transactional index sync/rebuild;
+  > wired index updates through topic/reply create, edit, owner/moderator delete,
+  > restore, move, split, merge, and topic delete/restore. Added permission-
+  > filtered `/search` with forum/author filters, relevance/recent sort,
+  > configured query bounds/page size/excerpt length, rate-limit hook, escaped
+  > excerpts/query, and an audited admin `/admin/maintenance` search-index
+  > rebuild action (remaining maintenance actions land in 5.5). Added unit,
+  > shared store, forum, admin, HTTP, and maintenance tests on SQLite and
+  > PostgreSQL. Verified with `make fmt`, `make generate`, `make sqlc`, `make css`,
+  > `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`, and full
+  > PostgreSQL-backed tests (local PostgreSQL 18.7). Next: M5 task 5.4.
 
 - [ ] **5.4 Attachments and avatars**
   - Implement local disk storage (`DATA_DIR`), upload validation (sniffing,
@@ -1314,3 +1329,12 @@ known, what changed, verification run, next step.
   with `make fmt`, `make generate`, `make sqlc`, `make css`, `go vet ./...`,
   `git diff --check`, `make test`, `make test-e2e`, and PostgreSQL-backed tests.
   Next: M5 task 5.3.
+- **2026-12-21** — M5 task 5.3 complete. Added PostgreSQL `tsvector`/GIN and
+  SQLite FTS5 search indexes, transactional index updates across post and
+  moderation flows, rebuild action, `/search` page with permission filtering,
+  forum/author filters, relevance/recent sort, pagination, rate limiting,
+  sanitized highlighted excerpts, query bounds, and admin maintenance rebuild
+  with audit. Added unit/store/forum/admin/HTTP tests on SQLite and PostgreSQL.
+  Verified with `make fmt`, `make generate`, `make sqlc`, `make css`,
+  `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`, and full
+  PostgreSQL-backed tests. Next: M5 task 5.4.

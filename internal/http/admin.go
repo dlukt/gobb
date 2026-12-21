@@ -39,9 +39,10 @@ func (h *handler) registerAdminRoutes() {
 	h.registerAdminReportRoutes()
 	h.registerAdminAuditRoutes()
 	h.registerAdminSettingsRoutes()
+	h.registerAdminMaintenanceRoutes()
 	for _, section := range layouts.AdminSections {
 		switch section.Key {
-		case "categories", "forums", "groups", "users", "ranks", "bans", "reports", "audit", "settings":
+		case "categories", "forums", "groups", "users", "ranks", "bans", "reports", "audit", "settings", "maintenance":
 			continue
 		}
 		h.mux.HandleFunc("GET "+section.Href, h.requireAdmin(h.adminSectionPlaceholder(section)))
@@ -103,7 +104,7 @@ func (h *handler) renderAdminSectionPlaceholder(w http.ResponseWriter, r *http.R
 func (h *handler) adminActionPlaceholder(w http.ResponseWriter, r *http.Request) {
 	for _, section := range layouts.AdminSections {
 		switch section.Key {
-		case "categories", "forums", "groups", "users", "ranks", "bans", "reports", "audit", "settings":
+		case "categories", "forums", "groups", "users", "ranks", "bans", "reports", "audit", "settings", "maintenance":
 			continue
 		}
 		if r.URL.Path == section.Href || strings.HasPrefix(r.URL.Path, section.Href+"/") {

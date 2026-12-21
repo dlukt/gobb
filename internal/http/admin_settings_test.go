@@ -137,29 +137,30 @@ func TestAdminSettingsHTTP(t *testing.T) {
 			}
 		}
 
-		// Maintenance remains a guarded placeholder until M5 task 5.5.
+		// Search maintenance action is available while other maintenance tools
+		// remain for task 5.5.
 		maintenance := admin.get("/admin/maintenance")
-		if maintenance.Code != http.StatusNotImplemented {
-			t.Fatalf("GET /admin/maintenance status = %d, want 501", maintenance.Code)
+		if maintenance.Code != http.StatusOK {
+			t.Fatalf("GET /admin/maintenance status = %d, want 200", maintenance.Code)
 		}
 		if got := maintenance.Header().Get("Cache-Control"); got != accountPageCacheControl {
 			t.Fatalf("maintenance Cache-Control = %q, want %q", got, accountPageCacheControl)
 		}
 		assertDocumentNonce(t, maintenance)
 		mustContainAll(t, maintenance.Body.String(),
-			"Not implemented yet",
 			"Maintenance",
+			"Rebuild search index",
+			`action="/admin/maintenance/search/rebuild"`,
+			`name="csrf_token"`,
 			`aria-label="Administration"`,
-			"Back to administration",
 		)
 		if !activeLink(maintenance.Body.String(), "/admin/maintenance") {
 			t.Error("maintenance page did not mark its sidebar link active")
 		}
-		maintenancePost := admin.postForm("/admin/maintenance", nil)
-		if maintenancePost.Code != http.StatusNotImplemented {
-			t.Fatalf("POST /admin/maintenance status = %d, want 501", maintenancePost.Code)
+		maintenancePost := admin.postForm("/admin/maintenance/search/rebuild", nil)
+		if maintenancePost.Code != http.StatusSeeOther || maintenancePost.Header().Get("Location") != "/admin/maintenance" {
+			t.Fatalf("POST rebuild search status = %d location = %q", maintenancePost.Code, maintenancePost.Header().Get("Location"))
 		}
-		mustContainAll(t, maintenancePost.Body.String(), "Not implemented yet")
 
 		// Admin settings form shows every editable setting.
 		rec := admin.get("/admin/settings")

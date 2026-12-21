@@ -30,3 +30,16 @@ func TestPostgresPrivateMessageStore(t *testing.T) {
 		return postgresstore.New(h.DB.Postgres), h.UserID, string(result.User.ID)
 	})
 }
+
+func TestPostgresSearchStore(t *testing.T) {
+	storetest.RunSearch(t, func(t *testing.T) (store.Store, string, string) {
+		h := testdb.NewPostgres(t)
+		result, err := h.Auth.Register(context.Background(), core.RegisterCommand{
+			Email: "search-second@example.com", Username: "search_second", Password: "TestPassword123!",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return postgresstore.New(h.DB.Postgres), h.UserID, string(result.User.ID)
+	})
+}
