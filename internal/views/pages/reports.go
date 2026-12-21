@@ -42,6 +42,7 @@ type ReportQueueData struct {
 	Total         int64
 	Pagination    partials.PaginationData
 	EmptyMessage  string
+	Notice        string
 }
 
 // ModerationReportsData is the moderator report queue page model.

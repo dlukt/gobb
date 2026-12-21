@@ -1,7 +1,7 @@
 # gobb — Implementation Plan
 
 **Status:** Active
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-21
 **Spec:** [docs/SPEC.md](SPEC.md)
 
 This is the working checklist for implementing gobb. It exists so work can resume
@@ -42,15 +42,15 @@ cleanly if a session is lost. Keep it current as you go.
 
 ## Current position
 
-- **Completed milestones:** M0, M1, M2, M3
-- **Current milestone:** M4 — Moderation and administration
-- **Next task:** 4.8 — M4 verification and handoff
+- **Completed milestones:** M0, M1, M2, M3, M4
+- **Current milestone:** M5 — Community features
+- **Next task:** 5.1 — Subscriptions, bookmarks, notifications
 - **Blocked:** none
-- **Working tree at last update:** M4 task 4.7 complete: validated/persisted admin
-  site settings with audit logging, serialized concurrent updates, recoverable
-  invalid persisted values, configurable Markdown options applied to rendering
-  and display, and verified maintenance placeholders. Ready for M4 verification
-  and handoff.
+- **Working tree at last update:** M4 complete: report-queue resolve/dismiss
+  dialogs use the local dialog component and Datastar form submission with SSE
+  queue patches and plain HTML/`noscript` fallbacks; M4 moderation/admin
+  verification gates passed on SQLite, PostgreSQL 18.7, Chromium, and the e2e
+  production binary. Ready to start M5 task 5.1.
 
 ## Acceptance/verification commands (reference)
 
@@ -534,7 +534,7 @@ audit logging.
 
 **Milestone checkbox:**
 
-- [ ] M4 complete — all tasks checked and exit criteria verified
+- [x] M4 complete — all tasks checked and exit criteria verified
 
 ### Tasks
 
@@ -717,9 +717,22 @@ audit logging.
   > `make test`, `make test-e2e`, and full PostgreSQL-backed test runs.
   > Next: M4 task 4.8.
 
-- [ ] **4.8 M4 verification and handoff**
+- [x] **4.8 M4 verification and handoff**
   - Run full gates + browser tests for mod dialogs/actions; update docs if admin
     routes change; update progress log and **Current position** to M5.
+  > Note: Added progressive report-resolution confirmation dialogs for open
+  > reports on `/mod/reports` and `/admin/reports` using the local dialog
+  > component (portal, focus/ARIA lifecycle, cancel/close, `noscript` plain-form
+  > fallback). Dialog forms submit through Datastar; resolve/dismiss endpoints
+  > detect Datastar requests and return SSE `#report-queue` patches with notices,
+  > while non-Datastar POSTs keep PRG redirects. Added HTTP coverage for dialog
+  > markup, SSE patch/notice/conflict handling and SQLite/PostgreSQL state, plus a
+  > Chromium browser test for dialog open/ARIA/focus/cancel and both resolve and
+  > dismiss patches with zero CSP violations. Admin/mod routes unchanged. Verified
+  > with `make fmt`, `make generate`, `make sqlc`, `make css`, `go vet ./...`,
+  > `git diff --check`, `make test` (Chromium included), `make test-e2e`, and full
+  > PostgreSQL-backed `TEST_POSTGRES_URL=... go test -count=1 ./...` (local
+  > PostgreSQL 18.7; baseline remains 19+).
 
 ### Exit criteria
 
@@ -1229,3 +1242,17 @@ known, what changed, verification run, next step.
   `make css`, `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`,
   and full `TEST_POSTGRES_URL=... go test -count=1 ./...` (local PostgreSQL
   18.7). Next: M4 task 4.7.
+
+- **2026-12-21** — M4 task 4.8 complete; M4 Moderation and administration
+  complete. Added report-resolution dialogs to the mod/admin report queues with
+  local dialog semantics, Datastar form submission, SSE `#report-queue` patches
+  with inline notices/stale-conflict refresh, and `noscript` plain HTML form
+  fallback; non-Datastar POST behavior remains PRG redirects. Added HTTP tests
+  (SQLite + PostgreSQL) for dialog markup, patch responses, conflict refresh,
+  and resolve/dismiss persistence plus a Chromium browser test covering dialog
+  open/ARIA/focus/cancel and Datastar resolve/dismiss without navigation or CSP
+  violations. Verified M4 exit criteria and full gates: `make fmt`,
+  `make generate`, `make sqlc`, `make css` (no generated diff), `go vet ./...`,
+  `git diff --check`, `make test`, `make test-e2e`, and full
+  `TEST_POSTGRES_URL=... go test -count=1 ./...` on local PostgreSQL 18.7.
+  Updated plan position to M5. Next: M5 task 5.1.

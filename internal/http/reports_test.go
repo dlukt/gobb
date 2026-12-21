@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -392,5 +393,110 @@ func TestReportQueueHTTPAndPermissions(t *testing.T) {
 			t.Fatalf("dismiss audit entries = %+v/%d, %v", auditDismiss, dismissTotal, err)
 		}
 		_ = topic
+	})
+}
+
+func TestReportResolutionDialogsAndDatastarHTTP(t *testing.T) {
+	runAccountDBTests(t, func(t *testing.T, fx *accountFixture) {
+		wf := newWriteFixture(t, fx)
+		ctx := context.Background()
+		board := wf.board.Forums["general"]
+		_, post := createHTTPTopic(t, wf, board, "Dialog report topic", "Dialog report body")
+		grantHTTPModerator(t, wf, "bob", board)
+		bob := loginAccountClient(t, fx, "bob@example.com", testboard.TestPassword)
+
+		if rec := wf.alice.postForm(fmt.Sprintf("/posts/%d/report", post.ID), url.Values{
+			"reason": {"spam"}, "details": {"Needs moderator attention"},
+		}); rec.Code != http.StatusSeeOther {
+			t.Fatalf("submit report status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		reports, _, err := fx.store.ListReportsPage(ctx, store.ReportFilter{
+			Status: store.ReportStatusOpen, ViewerUserID: wf.board.Users["admin"].ID, Limit: 10,
+		})
+		if err != nil || len(reports) != 1 {
+			t.Fatalf("open reports = %+v, %v", reports, err)
+		}
+		report := reports[0].Report
+		reportID := strconv.FormatInt(report.ID, 10)
+		resolvePath := "/mod/reports/" + reportID + "/resolve"
+
+		queue := bob.get("/mod/reports")
+		if queue.Code != http.StatusOK {
+			t.Fatalf("queue status = %d, body = %s", queue.Code, queue.Body.String())
+		}
+		mustContainAll(t, queue.Body.String(),
+			`id="report-queue"`,
+			`id="report-resolve-`+reportID+`"`,
+			`id="report-dismiss-`+reportID+`"`,
+			`data-templ-controls="report-resolve-`+reportID+`"`,
+			`data-templ-controls="report-dismiss-`+reportID+`"`,
+			`aria-haspopup="dialog"`,
+			`role="dialog"`,
+			`data-on:submit="@post(&#39;`+resolvePath+`&#39;, {contentType: &#39;form&#39;, retry: &#39;never&#39;})"`,
+			`name="return_status" value="open"`,
+			`name="return_page" value="1"`,
+			`<noscript>`,
+		)
+		mustContainNone(t, queue.Body.String(), "data-templ-open=\"true\"", "data-templ-default-open")
+
+		bob.ensureCSRF()
+		postDatastar := func(values url.Values) *httptest.ResponseRecorder {
+			t.Helper()
+			values.Set("csrf_token", bob.csrfToken)
+			req := httptest.NewRequest(http.MethodPost, resolvePath, strings.NewReader(values.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Datastar-Request", "true")
+			return bob.serve(req)
+		}
+		patch := postDatastar(url.Values{
+			"action": {"resolve"}, "return_status": {"open"}, "return_page": {"1"},
+		})
+		if patch.Code != http.StatusOK {
+			t.Fatalf("Datastar resolve status = %d, body = %s", patch.Code, patch.Body.String())
+		}
+		if got := patch.Header().Get("Content-Type"); !strings.HasPrefix(got, "text/event-stream") {
+			t.Fatalf("Datastar resolve Content-Type = %q", got)
+		}
+		mustContainAll(t, patch.Body.String(),
+			"datastar-patch-elements",
+			"selector #report-queue",
+			`id="report-queue"`,
+			"Report resolved.",
+			"No reports match this filter.",
+			`role="status"`,
+		)
+		mustContainNone(t, patch.Body.String(), "<!DOCTYPE", "<html")
+		resolved, err := fx.store.GetReportByID(ctx, report.ID)
+		if err != nil || resolved.Status != store.ReportStatusResolved || resolved.ResolvedBy == nil || *resolved.ResolvedBy != wf.bobID {
+			t.Fatalf("resolved report = %+v, %v", resolved, err)
+		}
+
+		// A stale dialog resolving an already-closed report patches the refreshed
+		// queue with a notice instead of returning an unapplied status page.
+		stale := postDatastar(url.Values{
+			"action": {"resolve"}, "return_status": {"open"}, "return_page": {"1"},
+		})
+		if stale.Code != http.StatusOK || !strings.Contains(stale.Body.String(), "datastar-patch-elements") {
+			t.Fatalf("stale Datastar resolve = %d %s", stale.Code, stale.Body.String())
+		}
+		mustContainAll(t, stale.Body.String(), "This report has already been resolved or dismissed.")
+
+		// Dismissing another report through Datastar patches the queue again.
+		second, err := forum.NewService(fx.store).SubmitReport(ctx, wf.board.Users["alice"].Viewer(), post.ID, "duplicate", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resolvePath = "/mod/reports/" + strconv.FormatInt(second.ID, 10) + "/resolve"
+		dismissedPatch := postDatastar(url.Values{
+			"action": {"dismiss"}, "return_status": {"open"}, "return_page": {"1"},
+		})
+		if dismissedPatch.Code != http.StatusOK {
+			t.Fatalf("Datastar dismiss status = %d, body = %s", dismissedPatch.Code, dismissedPatch.Body.String())
+		}
+		mustContainAll(t, dismissedPatch.Body.String(), "Report dismissed.", "datastar-patch-elements")
+		dismissed, err := fx.store.GetReportByID(ctx, second.ID)
+		if err != nil || dismissed.Status != store.ReportStatusDismissed {
+			t.Fatalf("dismissed report = %+v, %v", dismissed, err)
+		}
 	})
 }

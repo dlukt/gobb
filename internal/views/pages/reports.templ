@@ -6,6 +6,7 @@ import (
 
 	"github.com/dlukt/gobb/components/button"
 	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/components/dialog"
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/partials"
 )
@@ -26,107 +27,183 @@ func reportStatusLabel(status string) string {
 	}
 }
 
-templ reportQueueContent(queue ReportQueueData) {
-	<section aria-label="Report filters" class="mb-6">
-		<nav aria-label="Report status" class="flex flex-wrap items-center gap-2">
-			for _, option := range queue.StatusOptions {
-				if option.Active {
-					<a href={ templ.SafeURL(option.Href) } aria-current="page" class="rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-foreground">{ option.Label }</a>
-				} else {
-					<a href={ templ.SafeURL(option.Href) } class="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">{ option.Label }</a>
+templ reportResolutionDialog(queue ReportQueueData, report ReportRow, dialogID string, action string, heading string, description string, variant button.Variant, confirmLabel string) {
+	@dialog.Dialog(dialog.Props{ID: dialogID}) {
+		@dialog.Content() {
+			@dialog.Header() {
+				@dialog.Title() {
+					{ heading }
+				}
+				@dialog.Description() {
+					{ description }
 				}
 			}
-		</nav>
-		<p class="mt-2 text-xs text-muted-foreground">{ countLabel(queue.Total, "report") } matching this view.</p>
-	</section>
-	if len(queue.Reports) == 0 {
-		@card.Card() {
-			@card.Content(card.ContentProps{Class: "py-2"}) {
-				<p class="py-4 text-sm text-muted-foreground">{ queue.EmptyMessage }</p>
-			}
+			<form
+				method="post"
+				action={ templ.SafeURL(report.ResolveAction) }
+				class="space-y-4"
+				data-on:submit={ "@post('" + report.ResolveAction + "', {contentType: 'form', retry: 'never'})" }
+			>
+				@partials.CSRFInput()
+				<input type="hidden" name="action" value={ action }/>
+				<input type="hidden" name="return_status" value={ queue.Status }/>
+				<input type="hidden" name="return_page" value={ strconv.FormatInt(queue.Pagination.Page, 10) }/>
+				@dialog.Footer() {
+					@button.Button(button.Props{
+						Type:       button.TypeButton,
+						Variant:    button.VariantOutline,
+						Size:       button.SizeSm,
+						Attributes: dialog.CloseFor(dialogID),
+					}) {
+						Cancel
+					}
+					@button.Button(button.Props{
+						Type:    button.TypeSubmit,
+						Variant: variant,
+						Size:    button.SizeSm,
+					}) {
+						{ confirmLabel }
+					}
+				}
+			</form>
 		}
-	} else {
-		<ol class="space-y-4">
-			for _, report := range queue.Reports {
-				<li>
-					@card.Card() {
-						@card.Content(card.ContentProps{Class: "space-y-3"}) {
-							<div class="flex flex-wrap items-center gap-2">
-								<h2 class="text-base font-medium">Report #{ strconv.FormatInt(report.ID, 10) }</h2>
-								if report.Status == "open" {
-									<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">{ reportStatusLabel(report.Status) }</span>
-								} else {
-									<span class="rounded-md border border-border px-1.5 py-0.5 text-xs text-muted-foreground">{ reportStatusLabel(report.Status) }</span>
-								}
-								if report.TargetDeleted {
-									<span class="rounded-md border border-destructive/40 px-1.5 py-0.5 text-xs font-medium text-destructive">Target deleted</span>
-								}
-							</div>
-							<p class="text-xs text-muted-foreground">
-								Reported by
-								if report.ReporterName != "" && report.ReporterHref != "" {
-									<a href={ templ.SafeURL(report.ReporterHref) } class="font-medium text-foreground hover:underline">{ report.ReporterName }</a>
-								} else if report.ReporterName != "" {
-									<span class="font-medium text-foreground">{ report.ReporterName }</span>
-								} else {
-									<span>unknown member</span>
-								}
-								<span>· { report.CreatedAt }</span>
-							</p>
-							<dl class="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[7rem_minmax(0,1fr)]">
-								<dt class="text-muted-foreground">Reason</dt>
-								<dd class="font-medium">{ report.Reason }</dd>
-								if report.Details != "" {
-									<dt class="text-muted-foreground">Details</dt>
-									<dd class="whitespace-pre-line break-words">{ report.Details }</dd>
-								}
-								<dt class="text-muted-foreground">Target</dt>
-								<dd class="min-w-0">
-									<a href={ templ.SafeURL(report.PostHref) } class="font-medium hover:underline">{ report.PostReference }</a>
-									<span class="text-muted-foreground">in { report.TopicTitle } · { report.ForumTitle }</span>
-								</dd>
-								if report.PostExcerpt != "" {
-									<dt class="text-muted-foreground">Post</dt>
-									<dd class="rounded-md border border-border bg-muted/30 px-3 py-2 text-muted-foreground">{ report.PostExcerpt }</dd>
-								}
-							</dl>
-							if report.IsOpen {
-								<form method="post" action={ templ.SafeURL(report.ResolveAction) } class="flex flex-wrap items-center gap-2">
-									@partials.CSRFInput()
-									@button.Button(button.Props{
-										Type:       button.TypeSubmit,
-										Size:       button.SizeSm,
-										Attributes: templ.Attributes{"name": "action", "value": "resolve", "aria-label": "Resolve report #" + strconv.FormatInt(report.ID, 10)},
-									}) {
-										Resolve
+	}
+}
+
+// ReportQueueContent renders the full report queue and is patched in place by
+// Datastar after a resolution action.
+templ ReportQueueContent(queue ReportQueueData) {
+	<div id="report-queue">
+		if queue.Notice != "" {
+			<p role="status" aria-live="polite" class="mb-4 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">{ queue.Notice }</p>
+		}
+		<section aria-label="Report filters" class="mb-6">
+			<nav aria-label="Report status" class="flex flex-wrap items-center gap-2">
+				for _, option := range queue.StatusOptions {
+					if option.Active {
+						<a href={ templ.SafeURL(option.Href) } aria-current="page" class="rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-foreground">{ option.Label }</a>
+					} else {
+						<a href={ templ.SafeURL(option.Href) } class="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">{ option.Label }</a>
+					}
+				}
+			</nav>
+			<p class="mt-2 text-xs text-muted-foreground">{ countLabel(queue.Total, "report") } matching this view.</p>
+		</section>
+		if len(queue.Reports) == 0 {
+			@card.Card() {
+				@card.Content(card.ContentProps{Class: "py-2"}) {
+					<p class="py-4 text-sm text-muted-foreground">{ queue.EmptyMessage }</p>
+				}
+			}
+		} else {
+			<ol class="space-y-4">
+				for _, report := range queue.Reports {
+					<li>
+						@card.Card() {
+							@card.Content(card.ContentProps{Class: "space-y-3"}) {
+								<div class="flex flex-wrap items-center gap-2">
+									<h2 class="text-base font-medium">Report #{ strconv.FormatInt(report.ID, 10) }</h2>
+									if report.Status == "open" {
+										<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">{ reportStatusLabel(report.Status) }</span>
+									} else {
+										<span class="rounded-md border border-border px-1.5 py-0.5 text-xs text-muted-foreground">{ reportStatusLabel(report.Status) }</span>
 									}
-									@button.Button(button.Props{
-										Type:       button.TypeSubmit,
-										Variant:    button.VariantOutline,
-										Size:       button.SizeSm,
-										Attributes: templ.Attributes{"name": "action", "value": "dismiss", "aria-label": "Dismiss report #" + strconv.FormatInt(report.ID, 10)},
-									}) {
-										Dismiss
+									if report.TargetDeleted {
+										<span class="rounded-md border border-destructive/40 px-1.5 py-0.5 text-xs font-medium text-destructive">Target deleted</span>
 									}
-								</form>
-							} else if report.ResolvedBy != "" || report.ResolvedAt != "" {
+								</div>
 								<p class="text-xs text-muted-foreground">
-									Handled
-									if report.ResolvedBy != "" {
-										<span>by { report.ResolvedBy }</span>
+									Reported by
+									if report.ReporterName != "" && report.ReporterHref != "" {
+										<a href={ templ.SafeURL(report.ReporterHref) } class="font-medium text-foreground hover:underline">{ report.ReporterName }</a>
+									} else if report.ReporterName != "" {
+										<span class="font-medium text-foreground">{ report.ReporterName }</span>
+									} else {
+										<span>unknown member</span>
 									}
-									if report.ResolvedAt != "" {
-										<span>· { report.ResolvedAt }</span>
-									}
+									<span>· { report.CreatedAt }</span>
 								</p>
+								<dl class="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[7rem_minmax(0,1fr)]">
+									<dt class="text-muted-foreground">Reason</dt>
+									<dd class="font-medium">{ report.Reason }</dd>
+									if report.Details != "" {
+										<dt class="text-muted-foreground">Details</dt>
+										<dd class="whitespace-pre-line break-words">{ report.Details }</dd>
+									}
+									<dt class="text-muted-foreground">Target</dt>
+									<dd class="min-w-0">
+										<a href={ templ.SafeURL(report.PostHref) } class="font-medium hover:underline">{ report.PostReference }</a>
+										<span class="text-muted-foreground">in { report.TopicTitle } · { report.ForumTitle }</span>
+									</dd>
+									if report.PostExcerpt != "" {
+										<dt class="text-muted-foreground">Post</dt>
+										<dd class="rounded-md border border-border bg-muted/30 px-3 py-2 text-muted-foreground">{ report.PostExcerpt }</dd>
+									}
+								</dl>
+								if report.IsOpen {
+									{{ reportID := strconv.FormatInt(report.ID, 10) }}
+									{{ resolveDialogID := "report-resolve-" + reportID }}
+									{{ dismissDialogID := "report-dismiss-" + reportID }}
+									<div class="flex flex-wrap items-center gap-2">
+										@button.Button(button.Props{
+											Type:       button.TypeButton,
+											Size:       button.SizeSm,
+											Attributes: dialog.TriggerFor(resolveDialogID),
+										}) {
+											Resolve<span class="sr-only">{ " report #" + reportID }</span>
+										}
+										@button.Button(button.Props{
+											Type:       button.TypeButton,
+											Variant:    button.VariantOutline,
+											Size:       button.SizeSm,
+											Attributes: dialog.TriggerFor(dismissDialogID),
+										}) {
+											Dismiss<span class="sr-only">{ " report #" + reportID }</span>
+										}
+									</div>
+									<noscript>
+										<form method="post" action={ templ.SafeURL(report.ResolveAction) } class="flex flex-wrap items-center gap-2">
+											@partials.CSRFInput()
+											<input type="hidden" name="return_status" value={ queue.Status }/>
+											<input type="hidden" name="return_page" value={ strconv.FormatInt(queue.Pagination.Page, 10) }/>
+											@button.Button(button.Props{
+												Type:       button.TypeSubmit,
+												Size:       button.SizeSm,
+												Attributes: templ.Attributes{"name": "action", "value": "resolve", "aria-label": "Resolve report #" + reportID},
+											}) {
+												Resolve
+											}
+											@button.Button(button.Props{
+												Type:       button.TypeSubmit,
+												Variant:    button.VariantOutline,
+												Size:       button.SizeSm,
+												Attributes: templ.Attributes{"name": "action", "value": "dismiss", "aria-label": "Dismiss report #" + reportID},
+											}) {
+												Dismiss
+											}
+										</form>
+									</noscript>
+									@reportResolutionDialog(queue, report, resolveDialogID, "resolve", "Resolve report #"+reportID, "Mark this report as resolved and record the decision in the audit log.", button.VariantDefault, "Resolve report")
+									@reportResolutionDialog(queue, report, dismissDialogID, "dismiss", "Dismiss report #"+reportID, "Dismiss this report without further action and record the decision in the audit log.", button.VariantOutline, "Dismiss report")
+								} else if report.ResolvedBy != "" || report.ResolvedAt != "" {
+									<p class="text-xs text-muted-foreground">
+										Handled
+										if report.ResolvedBy != "" {
+											<span>by { report.ResolvedBy }</span>
+										}
+										if report.ResolvedAt != "" {
+											<span>· { report.ResolvedAt }</span>
+										}
+									</p>
+								}
 							}
 						}
-					}
-				</li>
-			}
-		</ol>
-		@partials.Pagination(queue.Pagination)
-	}
+					</li>
+				}
+			</ol>
+			@partials.Pagination(queue.Pagination)
+		}
+	</div>
 }
 
 templ ModerationReports(data ModerationReportsData) {
@@ -134,7 +211,7 @@ templ ModerationReports(data ModerationReportsData) {
 		<h1>Report queue</h1>
 		@partials.Breadcrumbs(data.Breadcrumbs)
 		<div class="mt-6">
-			@reportQueueContent(data.Queue)
+			@ReportQueueContent(data.Queue)
 		</div>
 	}
 }
@@ -145,6 +222,6 @@ templ AdminReports(data AdminReportsData) {
 		Heading:     "Reports",
 		Description: "Review the moderation report queue.",
 	}) {
-		@reportQueueContent(data.Queue)
+		@ReportQueueContent(data.Queue)
 	}
 }

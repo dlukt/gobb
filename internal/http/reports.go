@@ -11,6 +11,7 @@ import (
 
 	"github.com/a-h/templ"
 	appauth "github.com/dlukt/gobb/internal/auth"
+	"github.com/dlukt/gobb/internal/datastar"
 	"github.com/dlukt/gobb/internal/forum"
 	"github.com/dlukt/gobb/internal/markdown"
 	"github.com/dlukt/gobb/internal/store"
@@ -138,27 +139,19 @@ func reportExcerpt(raw string, markdownConfig markdown.Config) string {
 	return strings.TrimSpace(string(runes[:reportExcerptRunes])) + "…"
 }
 
-func (h *handler) serveReportQueue(w http.ResponseWriter, r *http.Request, adminView bool) {
-	if !h.requireBoardService(w, r) {
-		return
-	}
-	viewer := appauth.ViewerFromContext(r.Context())
-	statusRaw := r.URL.Query().Get("status")
-	pageNumber := parsePageNumber(r.URL.Query().Get("page"))
-	queue, err := h.forums.ListReports(r.Context(), viewer, statusRaw, pageNumber, forum.DefaultReportsPerPage)
+func (h *handler) reportQueueData(r *http.Request, viewer *appauth.Viewer, adminView bool, statusRaw string, pageNumber int64) (pages.ReportQueueData, error) {
+	ctx := r.Context()
+	queue, err := h.forums.ListReports(ctx, viewer, statusRaw, pageNumber, forum.DefaultReportsPerPage)
 	if err != nil {
-		h.renderReportError(w, r, "report_queue", err)
-		return
+		return pages.ReportQueueData{}, err
 	}
-	formatter, err := h.displayFormatter(r.Context(), viewer)
+	formatter, err := h.displayFormatter(ctx, viewer)
 	if err != nil {
-		h.renderReportError(w, r, "report_queue", err)
-		return
+		return pages.ReportQueueData{}, err
 	}
-	markdownConfig, err := markdown.ConfigFromStore(r.Context(), h.store)
+	markdownConfig, err := markdown.ConfigFromStore(ctx, h.store)
 	if err != nil {
-		h.renderReportError(w, r, "report_queue", err)
-		return
+		return pages.ReportQueueData{}, err
 	}
 	userIDs := make([]string, 0, len(queue.Reports)*2)
 	for _, listing := range queue.Reports {
@@ -167,10 +160,9 @@ func (h *handler) serveReportQueue(w http.ResponseWriter, r *http.Request, admin
 			userIDs = append(userIDs, *listing.Report.ResolvedBy)
 		}
 	}
-	usernames, err := h.store.LookupUsernames(r.Context(), userIDs)
+	usernames, err := h.store.LookupUsernames(ctx, userIDs)
 	if err != nil {
-		h.renderReportError(w, r, "report_queue", err)
-		return
+		return pages.ReportQueueData{}, err
 	}
 	basePath := "/mod/reports"
 	resolveBase := "/mod/reports"
@@ -225,13 +217,31 @@ func (h *handler) serveReportQueue(w http.ResponseWriter, r *http.Request, admin
 	if status != store.ReportStatusOpen {
 		query.Set("status", status)
 	}
-	queueData := pages.ReportQueueData{
+	return pages.ReportQueueData{
 		Status:        status,
 		StatusOptions: reportStatusOptions(basePath, status),
 		Reports:       rows,
 		Total:         queue.Total,
 		Pagination:    paginationDataWithQuery(basePath, query, queue.Page, queue.TotalPages),
 		EmptyMessage:  "No reports match this filter.",
+	}, nil
+}
+
+func (h *handler) serveReportQueue(w http.ResponseWriter, r *http.Request, adminView bool) {
+	if !h.requireBoardService(w, r) {
+		return
+	}
+	viewer := appauth.ViewerFromContext(r.Context())
+	statusRaw := r.URL.Query().Get("status")
+	pageNumber := parsePageNumber(r.URL.Query().Get("page"))
+	queueData, err := h.reportQueueData(r, viewer, adminView, statusRaw, pageNumber)
+	if err != nil {
+		h.renderReportError(w, r, "report_queue", err)
+		return
+	}
+	basePath := "/mod/reports"
+	if adminView {
+		basePath = "/admin/reports"
 	}
 	if adminView {
 		h.renderAdminPage(w, r, http.StatusOK, "Reports", "Review the moderation report queue.", basePath, func(page layouts.Page) templ.Component {
@@ -261,7 +271,22 @@ func (h *handler) adminReports(w http.ResponseWriter, r *http.Request) {
 	h.serveReportQueue(w, r, true)
 }
 
-func (h *handler) resolveReportRequest(w http.ResponseWriter, r *http.Request, redirectPath, actionName string) {
+func (h *handler) patchReportQueue(w http.ResponseWriter, r *http.Request, viewer *appauth.Viewer, adminView bool, statusRaw string, pageNumber int64, notice string) {
+	queueData, err := h.reportQueueData(r, viewer, adminView, statusRaw, pageNumber)
+	if err != nil && errors.Is(err, forum.ErrPageOutOfRange) && pageNumber > 1 {
+		queueData, err = h.reportQueueData(r, viewer, adminView, statusRaw, 1)
+	}
+	if err != nil {
+		h.renderReportError(w, r, "report_queue", err)
+		return
+	}
+	queueData.Notice = notice
+	if err := datastar.WriteSSE(w, r, []datastar.Element{{ID: "report-queue", Component: pages.ReportQueueContent(queueData)}}, map[string]any{}); err != nil {
+		h.logger.Error("report queue patch failed", "error", err)
+	}
+}
+
+func (h *handler) resolveReportRequest(w http.ResponseWriter, r *http.Request, adminView bool) {
 	reportID, ok := parsePositiveInt(r.PathValue("id"))
 	if !ok {
 		h.renderStatus(w, r, http.StatusNotFound, "Page not found", "The page you requested could not be found.")
@@ -282,6 +307,14 @@ func (h *handler) resolveReportRequest(w http.ResponseWriter, r *http.Request, r
 	viewer := appauth.ViewerFromContext(r.Context())
 	updated, err := h.forums.ResolveReport(r.Context(), viewer, reportID, outcome)
 	if err != nil {
+		if datastar.IsRequest(r) && errors.Is(err, forum.ErrReportNotOpen) {
+			h.patchReportQueue(w, r, viewer, adminView, r.PostFormValue("return_status"), parsePageNumber(r.PostFormValue("return_page")), "This report has already been resolved or dismissed.")
+			return
+		}
+		actionName := "resolve_report"
+		if adminView {
+			actionName = "admin_resolve_report"
+		}
 		h.renderReportError(w, r, actionName, err)
 		return
 	}
@@ -289,13 +322,21 @@ func (h *handler) resolveReportRequest(w http.ResponseWriter, r *http.Request, r
 	if updated.Status == store.ReportStatusDismissed {
 		message = "Report dismissed."
 	}
+	if datastar.IsRequest(r) {
+		h.patchReportQueue(w, r, viewer, adminView, r.PostFormValue("return_status"), parsePageNumber(r.PostFormValue("return_page")), message)
+		return
+	}
+	redirectPath := "/mod/reports"
+	if adminView {
+		redirectPath = "/admin/reports"
+	}
 	h.redirectWithFlash(w, r, redirectPath, "success", message)
 }
 
 func (h *handler) moderationReportResolve(w http.ResponseWriter, r *http.Request) {
-	h.resolveReportRequest(w, r, "/mod/reports", "resolve_report")
+	h.resolveReportRequest(w, r, false)
 }
 
 func (h *handler) adminReportResolve(w http.ResponseWriter, r *http.Request) {
-	h.resolveReportRequest(w, r, "/admin/reports", "admin_resolve_report")
+	h.resolveReportRequest(w, r, true)
 }
