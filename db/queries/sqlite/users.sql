@@ -13,3 +13,9 @@ SELECT u.id,
 FROM users u
 LEFT JOIN user_profiles p ON p.user_id = u.id
 WHERE u.id IN (sqlc.slice('user_ids'));
+
+-- name: GetUserByUsername :one
+SELECT id, username
+FROM users
+WHERE LOWER(username) = LOWER(?)
+LIMIT 1;

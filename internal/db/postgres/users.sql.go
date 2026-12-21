@@ -12,6 +12,25 @@ import (
 	"github.com/google/uuid"
 )
 
+const getUserByUsername = `-- name: GetUserByUsername :one
+SELECT id, username
+FROM users
+WHERE LOWER(username COLLATE "C") = LOWER($1::text COLLATE "C")
+LIMIT 1
+`
+
+type GetUserByUsernameRow struct {
+	ID       uuid.UUID
+	Username string
+}
+
+func (q *Queries) GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error) {
+	row := q.db.QueryRow(ctx, getUserByUsername, username)
+	var i GetUserByUsernameRow
+	err := row.Scan(&i.ID, &i.Username)
+	return i, err
+}
+
 const listUserCardsByIDs = `-- name: ListUserCardsByIDs :many
 SELECT u.id,
        u.username,

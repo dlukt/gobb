@@ -325,6 +325,59 @@ type ForumPostRecord struct {
 	UpdatedAt    time.Time
 }
 
+// Notification kinds and subscription modes stored in forum tables.
+const (
+	NotifyModeInApp          = "in_app"
+	NotificationKindReply    = "reply"
+	NotificationKindQuote    = "quote"
+	NotificationKindMention  = "mention"
+	NotificationKindPM       = "pm"
+	NotificationKindModerate = "moderation"
+)
+
+// UserRef is a minimal auth-owned user identity used for mention resolution.
+type UserRef struct {
+	ID       string
+	Username string
+}
+
+// TopicSubscription records a user's subscription to a topic.
+type TopicSubscription struct {
+	UserID     string
+	TopicID    int64
+	NotifyMode string
+	CreatedAt  time.Time
+}
+
+// ForumSubscription records a user's subscription to a forum.
+type ForumSubscription struct {
+	UserID    string
+	ForumID   int64
+	CreatedAt time.Time
+}
+
+// Bookmark records a user's saved topic.
+type Bookmark struct {
+	UserID    string
+	TopicID   int64
+	CreatedAt time.Time
+}
+
+// Notification is an in-app notification for one user. Payload is a JSON
+// object string with event-specific metadata.
+type Notification struct {
+	ID             int64
+	UserID         string
+	Kind           string
+	ActorUserID    *string
+	TopicID        *int64
+	PostID         *int64
+	ConversationID *int64
+	Payload        string
+	ReadAt         *time.Time
+	CreatedAt      time.Time
+}
+
 // TopicRead is a user's last-read mark for one topic.
 type TopicRead struct {
 	UserID             string
@@ -635,4 +688,44 @@ type Store interface {
 	// IncrementTopicViewCount atomically increments a live, non-merged topic's
 	// view count. It returns ErrNotFound when no such topic exists.
 	IncrementTopicViewCount(ctx context.Context, topicID int64) error
+
+	// LookupUserRefsByUsernames resolves usernames case-insensitively to user
+	// IDs and canonical usernames, keyed by lowercase username. Unknown names
+	// are omitted.
+	LookupUserRefsByUsernames(ctx context.Context, usernames []string) (map[string]UserRef, error)
+
+	EnsureTopicSubscription(ctx context.Context, sub TopicSubscription) (TopicSubscription, error)
+	GetTopicSubscription(ctx context.Context, userID string, topicID int64) (TopicSubscription, error)
+	DeleteTopicSubscription(ctx context.Context, userID string, topicID int64) error
+	ListTopicSubscriptionsByUser(ctx context.Context, userID string) ([]TopicSubscription, error)
+	ListTopicSubscriberIDs(ctx context.Context, topicID int64) ([]string, error)
+
+	EnsureForumSubscription(ctx context.Context, sub ForumSubscription) (ForumSubscription, error)
+	GetForumSubscription(ctx context.Context, userID string, forumID int64) (ForumSubscription, error)
+	DeleteForumSubscription(ctx context.Context, userID string, forumID int64) error
+	ListForumSubscriptionsByUser(ctx context.Context, userID string) ([]ForumSubscription, error)
+	ListForumSubscriberIDs(ctx context.Context, forumID int64) ([]string, error)
+
+	EnsureBookmark(ctx context.Context, bookmark Bookmark) (Bookmark, error)
+	GetBookmark(ctx context.Context, userID string, topicID int64) (Bookmark, error)
+	DeleteBookmark(ctx context.Context, userID string, topicID int64) error
+	ListBookmarksByUser(ctx context.Context, userID string) ([]Bookmark, error)
+	ListBookmarkUserIDs(ctx context.Context, topicID int64) ([]string, error)
+
+	CreateNotification(ctx context.Context, notification Notification) (Notification, error)
+	GetNotificationByID(ctx context.Context, id int64) (Notification, error)
+	// GetNotificationForEvent returns the first notification of kind for one
+	// recipient and post, or ErrNotFound. It backs per-event deduplication.
+	GetNotificationForEvent(ctx context.Context, userID string, postID int64, kind string) (Notification, error)
+	ListNotificationsByUser(ctx context.Context, userID string) ([]Notification, error)
+	// MarkNotificationRead sets read_at only if currently unread and returns
+	// the notification. It returns ErrNotFound when the notification is not
+	// owned by userID.
+	MarkNotificationRead(ctx context.Context, id int64, userID string, at time.Time) (Notification, error)
+	// MarkAllNotificationsRead marks every unread notification for userID read
+	// and returns the number of updated rows.
+	MarkAllNotificationsRead(ctx context.Context, userID string, at time.Time) (int64, error)
+	// DeleteNotification removes one notification owned by userID. It returns
+	// ErrNotFound when the row does not exist for that owner.
+	DeleteNotification(ctx context.Context, id int64, userID string) error
 }

@@ -44,13 +44,13 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3, M4
 - **Current milestone:** M5 — Community features
-- **Next task:** 5.1 — Subscriptions, bookmarks, notifications
+- **Next task:** 5.2 — Private messages
 - **Blocked:** none
-- **Working tree at last update:** M4 complete: report-queue resolve/dismiss
-  dialogs use the local dialog component and Datastar form submission with SSE
-  queue patches and plain HTML/`noscript` fallbacks; M4 moderation/admin
-  verification gates passed on SQLite, PostgreSQL 18.7, Chromium, and the e2e
-  production binary. Ready to start M5 task 5.1.
+- **Working tree at last update:** M5 task 5.1 complete: topic/forum
+  subscriptions, bookmarks, mention linking/detection, notification selection
+  with dedup/preferences/moderation/PM creation, notification list/badge/
+  mark-read actions, and Datastar toggle/badge patches with full HTTP,
+  SQLite/PostgreSQL, and Chromium coverage. Ready to start task 5.2.
 
 ## Acceptance/verification commands (reference)
 
@@ -754,13 +754,29 @@ avatars, maintenance jobs.
 
 ### Tasks
 
-- [ ] **5.1 Subscriptions, bookmarks, notifications**
+- [x] **5.1 Subscriptions, bookmarks, notifications**
   - Implement topic/forum subscriptions, bookmarks, `@username` linking/
     detection, in-app notification creation (reply/quote/mention/PM/moderation),
     notification list, unread badge, mark-read/mark-all-read; auto-subscribe own
     preference.
   - Verify: notification selection/dedup tests, permission filtering, browser
     badge/toggle tests.
+  > Note: Added migration `00011_community` (topic/forum subscriptions,
+  > bookmarks, notifications), dual-dialect sqlc queries/stores with shared
+  > store tests, and `internal/forum/community.go` for toggles, saved lists,
+  > mention-resolved Markdown/preview linking, auto-subscribe-own, preference-
+  > driven reply/quote/mention/new-topic notifications with per-post dedup,
+  > moderation notifications (including move/split/merge with subscription/
+  > bookmark migration), and a transactional PM notification helper (PM
+  > participant visibility enforcement lands with the PM schema in 5.2).
+  > Added `/bookmarks`, `/subscriptions`, `/notifications`, mark-read/mark-all,
+  > topic bookmark/subscribe and forum subscribe POST endpoints with CSRF/auth/
+  > unverified support, permission/deleted-content filtering, nav unread badge,
+  > and Datastar SSE fragment patches. Added service, HTTP, and Chromium
+  > badge/toggle/read tests; verified with `make fmt`, `make generate`,
+  > `make sqlc`, `make css`, `go vet ./...`, `git diff --check`, `make test`,
+  > `make test-e2e`, and PostgreSQL-backed tests (local PostgreSQL 18.7).
+  > Next: M5 task 5.2.
 
 - [ ] **5.2 Private messages**
   - Implement conversation/message model, inbox/conversation views, compose/reply,
@@ -1256,3 +1272,14 @@ known, what changed, verification run, next step.
   `git diff --check`, `make test`, `make test-e2e`, and full
   `TEST_POSTGRES_URL=... go test -count=1 ./...` on local PostgreSQL 18.7.
   Updated plan position to M5. Next: M5 task 5.1.
+
+- **2026-12-21** — M5 task 5.1 complete. Added topic/forum subscriptions,
+  bookmarks, `@username` mention linking/detection in stored Markdown and
+  previews, preference-driven reply/quote/mention/new-topic notification
+  selection with per-post dedup, moderation notifications, transactional PM
+  notification helper, notification list/unread badge/mark-read/mark-all-read,
+  permission/deleted-content filtering, saved lists, and Datastar topic/forum
+  toggle and badge patches with non-JS fallbacks. Updated SPEC routes/feature
+  list. Verified with `make fmt`, `make generate`, `make sqlc`, `make css`,
+  `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`, and
+  PostgreSQL-backed tests (local PostgreSQL 18.7). Next: M5 task 5.2.

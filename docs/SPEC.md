@@ -193,6 +193,7 @@ All moderation endpoints enforce forum permissions server-side.
 - Bookmarks for topics.
 - In-app notifications with unread badge for:
   - New reply in a subscribed topic.
+  - New topic in a subscribed forum.
   - Quote/reply to one of the user's posts.
   - `@username` mention.
   - New private message.
@@ -297,6 +298,7 @@ plain HTML; Datastar requests receive patched fragments.
 | POST | `/markdown/preview` | Sanitized Markdown preview fragment |
 | POST | `/topics/{id}/bookmark` | Toggle bookmark |
 | POST | `/topics/{id}/subscribe` | Toggle subscription |
+| POST | `/forums/{id}/subscribe` | Toggle forum subscription |
 | POST | `/forums/{id}/mark-read` | Mark forum read |
 | POST | `/forums/mark-all-read` | Mark all visible forums read |
 | GET | `/search` | Search form/results |

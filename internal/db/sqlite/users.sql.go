@@ -10,6 +10,25 @@ import (
 	"strings"
 )
 
+const getUserByUsername = `-- name: GetUserByUsername :one
+SELECT id, username
+FROM users
+WHERE LOWER(username) = LOWER(?)
+LIMIT 1
+`
+
+type GetUserByUsernameRow struct {
+	ID       string
+	Username string
+}
+
+func (q *Queries) GetUserByUsername(ctx context.Context, lower string) (GetUserByUsernameRow, error) {
+	row := q.db.QueryRowContext(ctx, getUserByUsername, lower)
+	var i GetUserByUsernameRow
+	err := row.Scan(&i.ID, &i.Username)
+	return i, err
+}
+
 const listUserCardsByIDs = `-- name: ListUserCardsByIDs :many
 SELECT u.id,
        u.username,

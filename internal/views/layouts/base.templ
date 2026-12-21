@@ -1,11 +1,21 @@
 package layouts
 
 import (
+	"strconv"
+
 	"github.com/dlukt/gobb/components"
 	"github.com/dlukt/gobb/components/alert"
 	"github.com/dlukt/gobb/components/button"
 	"github.com/dlukt/gobb/internal/views/partials"
 )
+
+templ NotificationBadge(count int64) {
+	if count > 0 {
+		<span id="notification-badge" class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground" aria-label={ strconv.FormatInt(count, 10) + " unread notifications" }>{ strconv.FormatInt(count, 10) }</span>
+	} else {
+		<span id="notification-badge" hidden aria-label="No unread notifications"></span>
+	}
+}
 
 templ navLink(href string, label string, active bool) {
 	if active {
@@ -45,7 +55,11 @@ templ Base(data Page) {
 						@navLink("/search", "Search", data.ActivePath == "/search")
 						@navLink("/members", "Members", data.ActivePath == "/members")
 						if data.Viewer.Authenticated {
-							@navLink("/notifications", "Notifications", data.ActivePath == "/notifications")
+							if data.ActivePath == "/notifications" {
+								<a href="/notifications" class={ NavLinkClass(true) } aria-current="page">Notifications @NotificationBadge(data.UnreadNotifications)</a>
+							} else {
+								<a href="/notifications" class={ NavLinkClass(false) }>Notifications @NotificationBadge(data.UnreadNotifications)</a>
+							}
 							@navLink("/messages", "Messages", data.ActivePath == "/messages")
 							if data.Viewer.Admin {
 								@navLink("/admin", "Admin", data.AdminActive())

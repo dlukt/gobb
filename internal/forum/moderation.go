@@ -80,6 +80,19 @@ const (
 	flagLocked
 )
 
+func liveAuthorPostIDs(posts []store.Post) map[string]int64 {
+	ids := make(map[string]int64)
+	for _, post := range posts {
+		if post.DeletedAt != nil || post.AuthorUserID == "" {
+			continue
+		}
+		if _, ok := ids[post.AuthorUserID]; !ok {
+			ids[post.AuthorUserID] = post.ID
+		}
+	}
+	return ids
+}
+
 func (s *Service) withModerationTx(ctx context.Context, retryUnique bool, fn func(tx store.Store) error) error {
 	var lastErr error
 	for attempt := 0; attempt < maxModerationAttempts; attempt++ {
@@ -506,6 +519,9 @@ func (s *Service) MoveTopic(ctx context.Context, viewer *auth.Viewer, topicID, d
 		}); err != nil {
 			return err
 		}
+		if err := createModerationNotification(ctx, tx, topic.AuthorUserID, actorID, topic.ID, nil, "topic_moved", fmt.Sprintf("Your topic was moved to %s.", destForum.Title), now); err != nil {
+			return err
+		}
 		result = MoveTopicResult{
 			Topic:            updated,
 			SourceForum:      sourceUpdated,
@@ -555,6 +571,11 @@ func (s *Service) DeleteTopic(ctx context.Context, viewer *auth.Viewer, topicID 
 		if err != nil {
 			return err
 		}
+		allPosts, err := tx.ListAllPostsByTopic(ctx, topic.ID)
+		if err != nil {
+			return err
+		}
+		authorPostIDs := liveAuthorPostIDs(allPosts)
 		if _, err := tx.SoftDeletePost(ctx, first.ID, actorID, now); err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
@@ -587,6 +608,33 @@ func (s *Service) DeleteTopic(ctx context.Context, viewer *auth.Viewer, topicID 
 			"slug":  topic.Slug,
 		}); err != nil {
 			return err
+		}
+		notified := make(map[string]bool)
+		for _, count := range counts {
+			if count.AuthorUserID == "" || notified[count.AuthorUserID] {
+				continue
+			}
+			notified[count.AuthorUserID] = true
+			message := "Your post was removed by a moderator."
+			action := "post_deleted"
+			if count.AuthorUserID == topic.AuthorUserID {
+				message = "Your topic was removed by a moderator."
+				action = "topic_deleted"
+			}
+			postID := first.ID
+			if id, ok := authorPostIDs[count.AuthorUserID]; ok {
+				postID = id
+			}
+			id := postID
+			if err := createModerationNotification(ctx, tx, count.AuthorUserID, actorID, topic.ID, &id, action, message, now); err != nil {
+				return err
+			}
+		}
+		if topic.AuthorUserID != "" && !notified[topic.AuthorUserID] {
+			id := first.ID
+			if err := createModerationNotification(ctx, tx, topic.AuthorUserID, actorID, topic.ID, &id, "topic_deleted", "Your topic was removed by a moderator.", now); err != nil {
+				return err
+			}
 		}
 		result = TopicModerationResult{Topic: updatedTopic, Forum: updatedForum}
 		return nil
@@ -670,6 +718,38 @@ func (s *Service) RestoreTopic(ctx context.Context, viewer *auth.Viewer, topicID
 		}); err != nil {
 			return err
 		}
+		allPosts, err := tx.ListAllPostsByTopic(ctx, topic.ID)
+		if err != nil {
+			return err
+		}
+		authorPostIDs := liveAuthorPostIDs(allPosts)
+		notified := make(map[string]bool)
+		for _, count := range counts {
+			if count.AuthorUserID == "" || notified[count.AuthorUserID] {
+				continue
+			}
+			notified[count.AuthorUserID] = true
+			message := "Your post was restored by a moderator."
+			action := "post_restored"
+			if count.AuthorUserID == topic.AuthorUserID {
+				message = "Your topic was restored by a moderator."
+				action = "topic_restored"
+			}
+			postID := first.ID
+			if id, ok := authorPostIDs[count.AuthorUserID]; ok {
+				postID = id
+			}
+			id := postID
+			if err := createModerationNotification(ctx, tx, count.AuthorUserID, actorID, topic.ID, &id, action, message, now); err != nil {
+				return err
+			}
+		}
+		if topic.AuthorUserID != "" && !notified[topic.AuthorUserID] {
+			id := first.ID
+			if err := createModerationNotification(ctx, tx, topic.AuthorUserID, actorID, topic.ID, &id, "topic_restored", "Your topic was restored by a moderator.", now); err != nil {
+				return err
+			}
+		}
 		result = TopicModerationResult{Topic: updatedTopic, Forum: updatedForum}
 		return nil
 	})
@@ -706,6 +786,11 @@ func (s *Service) ModerateDeletePost(ctx context.Context, viewer *auth.Viewer, p
 			if err != nil {
 				return err
 			}
+			allPosts, err := tx.ListAllPostsByTopic(ctx, topic.ID)
+			if err != nil {
+				return err
+			}
+			authorPostIDs := liveAuthorPostIDs(allPosts)
 			deletedPost, err := tx.SoftDeletePost(ctx, post.ID, actorID, now)
 			if err != nil {
 				return err
@@ -740,6 +825,33 @@ func (s *Service) ModerateDeletePost(ctx context.Context, viewer *auth.Viewer, p
 			}); err != nil {
 				return err
 			}
+			notified := make(map[string]bool)
+			for _, count := range counts {
+				if count.AuthorUserID == "" || notified[count.AuthorUserID] {
+					continue
+				}
+				notified[count.AuthorUserID] = true
+				message := "Your post was removed by a moderator."
+				action := "post_deleted"
+				if count.AuthorUserID == topic.AuthorUserID {
+					message = "Your topic was removed by a moderator."
+					action = "topic_deleted"
+				}
+				postID := post.ID
+				if id, ok := authorPostIDs[count.AuthorUserID]; ok {
+					postID = id
+				}
+				id := postID
+				if err := createModerationNotification(ctx, tx, count.AuthorUserID, actorID, topic.ID, &id, action, message, now); err != nil {
+					return err
+				}
+			}
+			if topic.AuthorUserID != "" && !notified[topic.AuthorUserID] {
+				id := post.ID
+				if err := createModerationNotification(ctx, tx, topic.AuthorUserID, actorID, topic.ID, &id, "topic_deleted", "Your topic was removed by a moderator.", now); err != nil {
+					return err
+				}
+			}
 			result = PostModerationResult{
 				Post:         deletedPost,
 				Topic:        updatedTopic,
@@ -767,6 +879,10 @@ func (s *Service) ModerateDeletePost(ctx context.Context, viewer *auth.Viewer, p
 			"topic_id":      topic.ID,
 			"topic_deleted": false,
 		}); err != nil {
+			return err
+		}
+		postID := post.ID
+		if err := createModerationNotification(ctx, tx, post.AuthorUserID, actorID, topic.ID, &postID, "post_deleted", "Your post was removed by a moderator.", now); err != nil {
 			return err
 		}
 		result = PostModerationResult{
@@ -848,6 +964,49 @@ func (s *Service) ModerateRestorePost(ctx context.Context, viewer *auth.Viewer, 
 			"topic_restored": topicRestored,
 		}); err != nil {
 			return err
+		}
+		if topicRestored {
+			restoredCounts, err := tx.ListTopicPostAuthorCounts(ctx, topic.ID)
+			if err != nil {
+				return err
+			}
+			allPosts, err := tx.ListAllPostsByTopic(ctx, topic.ID)
+			if err != nil {
+				return err
+			}
+			authorPostIDs := liveAuthorPostIDs(allPosts)
+			notified := make(map[string]bool)
+			for _, count := range restoredCounts {
+				if count.AuthorUserID == "" || notified[count.AuthorUserID] {
+					continue
+				}
+				notified[count.AuthorUserID] = true
+				message := "Your post was restored by a moderator."
+				action := "post_restored"
+				if count.AuthorUserID == topic.AuthorUserID {
+					message = "Your topic was restored by a moderator."
+					action = "topic_restored"
+				}
+				postID := post.ID
+				if id, ok := authorPostIDs[count.AuthorUserID]; ok {
+					postID = id
+				}
+				id := postID
+				if err := createModerationNotification(ctx, tx, count.AuthorUserID, actorID, topic.ID, &id, action, message, now); err != nil {
+					return err
+				}
+			}
+			if topic.AuthorUserID != "" && !notified[topic.AuthorUserID] {
+				id := post.ID
+				if err := createModerationNotification(ctx, tx, topic.AuthorUserID, actorID, topic.ID, &id, "topic_restored", "Your topic was restored by a moderator.", now); err != nil {
+					return err
+				}
+			}
+		} else {
+			postID := post.ID
+			if err := createModerationNotification(ctx, tx, post.AuthorUserID, actorID, topic.ID, &postID, "post_restored", "Your post was restored by a moderator.", now); err != nil {
+				return err
+			}
 		}
 		result = PostModerationResult{
 			Post:          restoredPost,
@@ -1027,6 +1186,20 @@ func (s *Service) SplitTopic(ctx context.Context, viewer *auth.Viewer, topicID i
 			"moved_count":          len(moved),
 		}); err != nil {
 			return err
+		}
+		if err := ensureAutoSubscribe(ctx, tx, newTopic.AuthorUserID, newTopic.ID, now); err != nil {
+			return err
+		}
+		notified := make(map[string]bool)
+		for _, movedPost := range moved {
+			if movedPost.AuthorUserID == "" || notified[movedPost.AuthorUserID] {
+				continue
+			}
+			notified[movedPost.AuthorUserID] = true
+			postID := movedPost.ID
+			if err := createModerationNotification(ctx, tx, movedPost.AuthorUserID, actorID, newTopic.ID, &postID, "post_moved", fmt.Sprintf("Your post was moved to a new topic: %s.", title), now); err != nil {
+				return err
+			}
 		}
 		result = SplitTopicResult{
 			SourceTopic:      sourceTopic,
@@ -1225,6 +1398,38 @@ func (s *Service) MergeTopic(ctx context.Context, viewer *auth.Viewer, sourceTop
 			"target_title":    target.Title,
 		}); err != nil {
 			return err
+		}
+		sourceSubscriberIDs, err := tx.ListTopicSubscriberIDs(ctx, source.ID)
+		if err != nil {
+			return err
+		}
+		for _, subscriberID := range sourceSubscriberIDs {
+			if _, err := tx.EnsureTopicSubscription(ctx, store.TopicSubscription{
+				UserID: subscriberID, TopicID: target.ID, NotifyMode: store.NotifyModeInApp, CreatedAt: now,
+			}); err != nil {
+				return err
+			}
+			if err := tx.DeleteTopicSubscription(ctx, subscriberID, source.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+		}
+		bookmarkUserIDs, err := tx.ListBookmarkUserIDs(ctx, source.ID)
+		if err != nil {
+			return err
+		}
+		for _, bookmarkUserID := range bookmarkUserIDs {
+			if _, err := tx.EnsureBookmark(ctx, store.Bookmark{UserID: bookmarkUserID, TopicID: target.ID, CreatedAt: now}); err != nil {
+				return err
+			}
+			if err := tx.DeleteBookmark(ctx, bookmarkUserID, source.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+		}
+		if len(sourcePosts) > 0 {
+			postID := sourcePosts[0].ID
+			if err := createModerationNotification(ctx, tx, source.AuthorUserID, actorID, target.ID, &postID, "topic_merged", fmt.Sprintf("Your topic was merged into %s.", target.Title), now); err != nil {
+				return err
+			}
 		}
 		result = MergeTopicResult{
 			SourceTopic: mergedSource,

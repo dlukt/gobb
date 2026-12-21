@@ -193,6 +193,22 @@ func (h *handler) forum(w http.ResponseWriter, r *http.Request) {
 		}
 		canPostTopic = allowed
 	}
+	var (
+		canSubscribe  bool
+		subscribeData pages.ForumSubscribeData
+	)
+	if viewer.IsAuthenticated() {
+		subscribed, err := h.forums.IsForumSubscribed(r.Context(), viewer, result.Forum.ID)
+		if err != nil {
+			h.renderBoardError(w, r, err)
+			return
+		}
+		canSubscribe = true
+		subscribeData = pages.ForumSubscribeData{
+			Subscribed: subscribed,
+			Action:     fmt.Sprintf("/forums/%d/subscribe", result.Forum.ID),
+		}
+	}
 	newTopicHref := fmt.Sprintf("/new-topic?forum=%d", result.Forum.ID)
 	breadcrumbs := []partials.Breadcrumb{
 		{Label: "Forums", Href: "/"},
@@ -217,6 +233,8 @@ func (h *handler) forum(w http.ResponseWriter, r *http.Request) {
 			NewTopicHref:     newTopicHref,
 			CanMarkRead:      viewer.IsAuthenticated(),
 			MarkReadAction:   fmt.Sprintf("/forums/%d/mark-read", result.Forum.ID),
+			CanSubscribe:     canSubscribe,
+			Subscribe:        subscribeData,
 			IsArchived:       result.Forum.IsArchived,
 		})
 	})

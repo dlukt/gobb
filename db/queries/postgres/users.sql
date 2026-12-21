@@ -13,3 +13,9 @@ SELECT u.id,
 FROM users u
 LEFT JOIN user_profiles p ON p.user_id = u.id
 WHERE u.id = ANY($1::uuid[]);
+
+-- name: GetUserByUsername :one
+SELECT id, username
+FROM users
+WHERE LOWER(username COLLATE "C") = LOWER(sqlc.arg(username)::text COLLATE "C")
+LIMIT 1;

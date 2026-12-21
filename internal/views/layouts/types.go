@@ -34,15 +34,16 @@ func (v Viewer) ProfileHref() string {
 
 // Page carries the shared metadata and chrome state for a document.
 type Page struct {
-	Title       string
-	Description string
-	Canonical   string
-	SiteName    string
-	Tagline     string
-	ActivePath  string
-	Theme       string
-	Viewer      Viewer
-	Flash       *Flash
+	Title               string
+	Description         string
+	Canonical           string
+	SiteName            string
+	Tagline             string
+	ActivePath          string
+	Theme               string
+	Viewer              Viewer
+	UnreadNotifications int64
+	Flash               *Flash
 }
 
 // HTMLClass returns the root element class for the selected theme.

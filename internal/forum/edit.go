@@ -299,7 +299,13 @@ func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int6
 	if err != nil {
 		return PostEditResult{}, err
 	}
-	bodyHTML := s.renderMarkdown(ctx, body)
+	// Mentions added by editing are linked in the rendered body but do not
+	// emit new notifications; mention notifications are only created when a
+	// post is first published.
+	bodyHTML, _, err := s.renderPostMarkdown(ctx, body)
+	if err != nil {
+		return PostEditResult{}, err
+	}
 	editorID := string(viewer.User.ID)
 
 	var result PostEditResult
@@ -414,6 +420,12 @@ func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int6
 			updated, err := tx.UpdatePostEdit(ctx, post.ID, body, bodyHTML, now, now)
 			if err != nil {
 				return err
+			}
+			if isModerator && !isOwner {
+				postID := post.ID
+				if err := createModerationNotification(ctx, tx, post.AuthorUserID, editorID, topic.ID, &postID, "post_edited", "A moderator edited your post.", now); err != nil {
+					return err
+				}
 			}
 			result = PostEditResult{Post: updated, Topic: topic, Forum: board}
 			return nil

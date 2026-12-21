@@ -362,9 +362,6 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		"/members",
 		"/attachments/1",
 		"/avatars/1",
-		"/bookmarks",
-		"/subscriptions",
-		"/notifications",
 	} {
 		rec := get(t, routeHandler, path)
 		if rec.Code != http.StatusNotImplemented {
@@ -407,7 +404,7 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 			t.Errorf("GET %s without auth status = %d, want 500", path, rec.Code)
 		}
 	}
-	for _, path := range []string{"/settings/account", "/settings/password", "/settings/profile", "/settings/notifications"} {
+	for _, path := range []string{"/settings/account", "/settings/password", "/settings/profile", "/settings/notifications", "/bookmarks", "/subscriptions", "/notifications"} {
 		rec := get(t, routeHandler, path)
 		if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/login") {
 			t.Errorf("guest GET %s status = %d location = %q, want 303 to /login", path, rec.Code, rec.Header().Get("Location"))
@@ -434,25 +431,17 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		"/mod/posts/1/delete",
 		"/mod/posts/1/restore",
 		"/mod/reports/1/resolve",
+		"/topics/1/bookmark",
+		"/topics/1/subscribe",
+		"/forums/1/subscribe",
+		"/notifications/1/read",
+		"/notifications/read-all",
 	} {
 		req := httptest.NewRequest(http.MethodPost, path, nil)
 		rec := httptest.NewRecorder()
 		h.route(rec, req)
 		if rec.Code != http.StatusForbidden {
 			t.Errorf("guest POST %s status = %d, want 403", path, rec.Code)
-		}
-	}
-
-	for _, path := range []string{
-		"/topics/1/bookmark",
-		"/topics/1/subscribe",
-		"/notifications/read-all",
-	} {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
-		rec := httptest.NewRecorder()
-		h.route(rec, req)
-		if rec.Code != http.StatusNotImplemented {
-			t.Errorf("POST %s status = %d, want 501", path, rec.Code)
 		}
 	}
 

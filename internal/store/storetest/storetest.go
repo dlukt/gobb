@@ -271,4 +271,5 @@ func Run(t *testing.T, factory Factory) {
 	runAdmin(t, factory)
 	runBoard(t, factory)
 	runReadState(t, factory)
+	runCommunity(t, factory)
 }

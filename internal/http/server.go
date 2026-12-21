@@ -191,6 +191,7 @@ func (h *handler) registerRoutes() {
 	h.registerReadRoutes()
 	h.registerModerationRoutes()
 	h.registerReportRoutes()
+	h.registerCommunityRoutes()
 	h.registerAdminRoutes()
 	h.registerScaffoldRoutes()
 }
@@ -278,6 +279,7 @@ func (h *handler) basePage(w http.ResponseWriter, r *http.Request, section, desc
 		description = tagline
 	}
 	theme := "system"
+	var unread int64
 	viewer := appauth.ViewerFromContext(r.Context())
 	if h.store != nil && viewer.IsAuthenticated() {
 		settings, err := h.store.GetUserSettings(r.Context(), string(viewer.User.ID))
@@ -292,16 +294,24 @@ func (h *handler) basePage(w http.ResponseWriter, r *http.Request, section, desc
 			return layouts.Page{}, err
 		}
 	}
+	if h.forums != nil && viewer.IsAuthenticated() {
+		count, err := h.forums.UnreadNotificationCount(r.Context(), viewer)
+		if err != nil {
+			return layouts.Page{}, err
+		}
+		unread = count
+	}
 	return layouts.Page{
-		Title:       title,
-		Description: description,
-		Canonical:   h.canonical(canonicalPath),
-		SiteName:    siteName,
-		Tagline:     tagline,
-		ActivePath:  r.URL.Path,
-		Theme:       theme,
-		Viewer:      viewerForLayout(r),
-		Flash:       h.takeFlash(w, r),
+		Title:               title,
+		Description:         description,
+		Canonical:           h.canonical(canonicalPath),
+		SiteName:            siteName,
+		Tagline:             tagline,
+		ActivePath:          r.URL.Path,
+		Theme:               theme,
+		Viewer:              viewerForLayout(r),
+		UnreadNotifications: unread,
+		Flash:               h.takeFlash(w, r),
 	}, nil
 }
 

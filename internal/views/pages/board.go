@@ -53,6 +53,13 @@ type CategoryData struct {
 	Forums              []ForumSummary
 }
 
+// ForumSubscribeData is the subscription toggle fragment data for a forum.
+type ForumSubscribeData struct {
+	Subscribed bool
+	Action     string
+	Notice     string
+}
+
 // ForumData is the forum topic list page model.
 type ForumData struct {
 	Page             layouts.Page
@@ -67,6 +74,8 @@ type ForumData struct {
 	NewTopicHref     string
 	CanMarkRead      bool
 	MarkReadAction   string
+	CanSubscribe     bool
+	Subscribe        ForumSubscribeData
 	IsArchived       bool
 }
 

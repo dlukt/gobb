@@ -136,6 +136,19 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			return
 		}
 	}
+	var (
+		canTrack bool
+		actions  pages.TopicActionsData
+	)
+	if viewer.IsAuthenticated() && result.Topic.DeletedAt == nil && result.Topic.MergedIntoTopicID == nil {
+		tracking, err := h.forums.GetTopicTracking(r.Context(), viewer, result.Topic.ID)
+		if err != nil {
+			h.renderBoardError(w, r, err)
+			return
+		}
+		canTrack = true
+		actions = topicActionsData(result.Topic.ID, tracking, "")
+	}
 	ranks, err := h.store.ListRanks(r.Context())
 	if err != nil {
 		h.renderBoardError(w, r, err)
@@ -240,6 +253,8 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			IsPinned:       result.Topic.IsPinned,
 			IsLocked:       result.Topic.IsLocked,
 			IsDeleted:      result.Topic.DeletedAt != nil,
+			CanTrack:       canTrack,
+			Actions:        actions,
 			Posts:          posts,
 			Pagination:     pagination,
 			HasPosts:       len(posts) > 0,

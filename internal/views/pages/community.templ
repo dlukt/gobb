@@ -1,0 +1,186 @@
+package pages
+
+import (
+	"strconv"
+
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ NotificationPanel(data NotificationsPanelData) {
+	<div id="notifications-panel" class="space-y-4">
+		if data.Notice != "" {
+			<p role="status" aria-live="polite" class="rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">{ data.Notice }</p>
+		}
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<p class="text-sm text-muted-foreground">{ countLabel(data.Total, "notification") } · { strconv.FormatInt(data.UnreadCount, 10) } unread</p>
+			if data.UnreadCount > 0 {
+				<form method="post" action={ templ.SafeURL(data.MarkAllAction) } data-on:submit={ "@post('" + data.MarkAllAction + "', {contentType: 'form', retry: 'never'})" }>
+					@partials.CSRFInput()
+					<input type="hidden" name="return_page" value={ strconv.FormatInt(data.ReturnPage, 10) }/>
+					@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+						Mark all read
+					}
+				</form>
+			}
+		</div>
+		if len(data.Rows) == 0 {
+			@card.Card() {
+				@card.Content(card.ContentProps{Class: "py-2"}) {
+					<p class="py-4 text-sm text-muted-foreground">You have no notifications.</p>
+				}
+			}
+		} else {
+			@card.Card() {
+				@card.Content(card.ContentProps{Class: "p-0"}) {
+					<ul class="divide-y divide-border">
+						for _, row := range data.Rows {
+							<li class="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+								<div class="min-w-0 space-y-1">
+									<div class="flex flex-wrap items-center gap-2">
+										if row.Unread {
+											<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground" aria-label="Unread notification">Unread</span>
+										}
+										<span class="rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-muted-foreground">{ notificationKindLabel(row.Kind) }</span>
+										if row.CreatedAt != "" {
+											<time class="text-xs text-muted-foreground">{ row.CreatedAt }</time>
+										}
+									</div>
+									<p class="break-words text-sm">{ row.Message }</p>
+									if row.TargetHref != "" {
+										<a href={ templ.SafeURL(row.TargetHref) } class="text-sm font-medium text-primary hover:underline">View</a>
+									}
+								</div>
+								if row.Unread {
+									<form method="post" action={ templ.SafeURL(row.ReadAction) } data-on:submit={ "@post('" + row.ReadAction + "', {contentType: 'form', retry: 'never'})" }>
+										@partials.CSRFInput()
+										<input type="hidden" name="return_page" value={ strconv.FormatInt(data.ReturnPage, 10) }/>
+										@button.Button(button.Props{
+											Type:       button.TypeSubmit,
+											Variant:    button.VariantOutline,
+											Size:       button.SizeSm,
+											Attributes: templ.Attributes{"aria-label": "Mark notification " + strconv.FormatInt(row.ID, 10) + " read"},
+										}) {
+											Mark read
+										}
+									</form>
+								}
+							</li>
+						}
+					</ul>
+				}
+			}
+			@partials.Pagination(data.Pagination)
+		}
+	</div>
+}
+
+templ Notifications(data NotificationsData) {
+	@layouts.Base(data.Page) {
+		<h1>Notifications</h1>
+		@partials.Breadcrumbs(data.Breadcrumbs)
+		<div class="mt-6">
+			@NotificationPanel(data.Panel)
+		</div>
+	}
+}
+
+templ Bookmarks(data BookmarksData) {
+	@layouts.Base(data.Page) {
+		<h1>Bookmarks</h1>
+		@partials.Breadcrumbs(data.Breadcrumbs)
+		<section aria-labelledby="bookmarks-heading" class="mt-6">
+			<h2 id="bookmarks-heading" class="sr-only">Bookmarked topics</h2>
+			if len(data.Topics) == 0 {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "py-2"}) {
+						<p class="py-4 text-sm text-muted-foreground">No bookmarked topics yet.</p>
+					}
+				}
+			} else {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "p-0"}) {
+						<ul class="divide-y divide-border">
+							for _, topic := range data.Topics {
+								<li class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 py-3 text-sm">
+									<div class="min-w-0">
+										<a href={ templ.SafeURL(topic.Href) } class="font-medium hover:underline">{ topic.Title }</a>
+										<span class="text-muted-foreground">in <a href={ templ.SafeURL(topic.ForumHref) } class="hover:text-foreground hover:underline">{ topic.ForumTitle }</a></span>
+									</div>
+									if topic.LastActivity != "" {
+										<time class="text-xs text-muted-foreground">{ topic.LastActivity }</time>
+									}
+								</li>
+							}
+						</ul>
+					}
+				}
+			}
+		</section>
+	}
+}
+
+templ Subscriptions(data SubscriptionsData) {
+	@layouts.Base(data.Page) {
+		<h1>Subscriptions</h1>
+		@partials.Breadcrumbs(data.Breadcrumbs)
+		<section aria-labelledby="subscribed-topics-heading" class="mt-6">
+			<h2 id="subscribed-topics-heading" class="mb-3 text-xl font-semibold tracking-tight">Topics</h2>
+			if len(data.Topics) == 0 {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "py-2"}) {
+						<p class="py-4 text-sm text-muted-foreground">No subscribed topics yet.</p>
+					}
+				}
+			} else {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "p-0"}) {
+						<ul class="divide-y divide-border">
+							for _, topic := range data.Topics {
+								<li class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 py-3 text-sm">
+									<div class="min-w-0">
+										<a href={ templ.SafeURL(topic.Href) } class="font-medium hover:underline">{ topic.Title }</a>
+										<span class="text-muted-foreground">in <a href={ templ.SafeURL(topic.ForumHref) } class="hover:text-foreground hover:underline">{ topic.ForumTitle }</a></span>
+									</div>
+									if topic.SubscribedAt != "" {
+										<time class="text-xs text-muted-foreground">{ topic.SubscribedAt }</time>
+									}
+								</li>
+							}
+						</ul>
+					}
+				}
+			}
+		</section>
+		<section aria-labelledby="subscribed-forums-heading" class="mt-8">
+			<h2 id="subscribed-forums-heading" class="mb-3 text-xl font-semibold tracking-tight">Forums</h2>
+			if len(data.Forums) == 0 {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "py-2"}) {
+						<p class="py-4 text-sm text-muted-foreground">No subscribed forums yet.</p>
+					}
+				}
+			} else {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "p-0"}) {
+						<ul class="divide-y divide-border">
+							for _, forum := range data.Forums {
+								<li class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 py-3 text-sm">
+									<div class="min-w-0">
+										<a href={ templ.SafeURL(forum.Href) } class="font-medium hover:underline">{ forum.Title }</a>
+										<span class="text-muted-foreground">in <a href={ templ.SafeURL(forum.CategoryHref) } class="hover:text-foreground hover:underline">{ forum.CategoryTitle }</a></span>
+									</div>
+									if forum.SubscribedAt != "" {
+										<time class="text-xs text-muted-foreground">{ forum.SubscribedAt }</time>
+									}
+								</li>
+							}
+						</ul>
+					}
+				}
+			}
+		</section>
+	}
+}

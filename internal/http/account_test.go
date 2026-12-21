@@ -1178,9 +1178,21 @@ func TestVerificationWriteGating(t *testing.T) {
 		}
 		for _, path := range []string{"/topics/1/bookmark", "/topics/1/subscribe"} {
 			rec = c.postForm(path, nil)
-			if rec.Code != http.StatusNotImplemented {
-				t.Errorf("unverified POST %s status = %d, want 501 placeholder", path, rec.Code)
+			if rec.Code != http.StatusNotFound {
+				t.Errorf("unverified POST %s status = %d, want 404 for missing topic", path, rec.Code)
 			}
+		}
+		rec = c.get("/notifications")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("unverified GET /notifications status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		rec = c.get("/bookmarks")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("unverified GET /bookmarks status = %d", rec.Code)
+		}
+		rec = c.get("/subscriptions")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("unverified GET /subscriptions status = %d", rec.Code)
 		}
 		rec = c.postForm("/forums/1/mark-read", nil)
 		if rec.Code != http.StatusNotFound {

@@ -10,6 +10,36 @@ import (
 	"github.com/dlukt/gobb/internal/views/partials"
 )
 
+templ TopicActions(data TopicActionsData) {
+	<div id="topic-actions" class="mt-3 space-y-2">
+		if data.Notice != "" {
+			<p role="status" aria-live="polite" class="text-sm text-muted-foreground">{ data.Notice }</p>
+		}
+		<div class="flex flex-wrap items-center gap-2">
+			<form method="post" action={ templ.SafeURL(data.BookmarkAction) } data-on:submit={ "@post('" + data.BookmarkAction + "', {contentType: 'form', retry: 'never'})" }>
+				@partials.CSRFInput()
+				@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+					if data.Bookmarked {
+						Remove bookmark
+					} else {
+						Bookmark
+					}
+				}
+			</form>
+			<form method="post" action={ templ.SafeURL(data.SubscribeAction) } data-on:submit={ "@post('" + data.SubscribeAction + "', {contentType: 'form', retry: 'never'})" }>
+				@partials.CSRFInput()
+				@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+					if data.Subscribed {
+						Unsubscribe
+					} else {
+						Subscribe
+					}
+				}
+			</form>
+		</div>
+	</div>
+}
+
 templ Topic(data TopicData) {
 	@layouts.Base(data.Page) {
 		<h1>{ data.TopicTitle }</h1>
@@ -25,6 +55,9 @@ templ Topic(data TopicData) {
 					<span class="rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-muted-foreground">Locked</span>
 				}
 			</div>
+		}
+		if data.CanTrack {
+			@TopicActions(data.Actions)
 		}
 		@partials.Breadcrumbs(data.Breadcrumbs)
 		if data.CanModerate {

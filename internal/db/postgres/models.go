@@ -39,6 +39,12 @@ type Ban struct {
 	CreatedAt time.Time
 }
 
+type Bookmark struct {
+	UserID    uuid.UUID
+	TopicID   int64
+	CreatedAt time.Time
+}
+
 type Category struct {
 	ID          int64
 	Title       string
@@ -82,6 +88,12 @@ type ForumRead struct {
 	UpdatedAt  time.Time
 }
 
+type ForumSubscription struct {
+	UserID    uuid.UUID
+	ForumID   int64
+	CreatedAt time.Time
+}
+
 type GlobalPermission struct {
 	GroupID    int64
 	Permission string
@@ -95,6 +107,19 @@ type Group struct {
 	IsSystem    bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+}
+
+type Notification struct {
+	ID             int64
+	UserID         uuid.UUID
+	Kind           string
+	ActorUserID    pgtype.UUID
+	TopicID        pgtype.Int8
+	PostID         pgtype.Int8
+	ConversationID pgtype.Int8
+	Payload        []byte
+	ReadAt         pgtype.Timestamptz
+	CreatedAt      time.Time
 }
 
 type Post struct {
@@ -182,6 +207,13 @@ type TopicRead struct {
 	LastReadPostNumber pgtype.Int8
 	LastReadAt         time.Time
 	UpdatedAt          time.Time
+}
+
+type TopicSubscription struct {
+	UserID     uuid.UUID
+	TopicID    int64
+	NotifyMode string
+	CreatedAt  time.Time
 }
 
 type User struct {

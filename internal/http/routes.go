@@ -15,8 +15,6 @@ func (h *handler) registerScaffoldRoutes() {
 		"GET /members",
 		"GET /attachments/{id}",
 		"GET /avatars/{userID}",
-		"GET /bookmarks",
-		"GET /subscriptions",
 	}
 	for _, pattern := range public {
 		h.mux.HandleFunc(pattern, h.notImplemented(pattern))
@@ -34,17 +32,6 @@ func (h *handler) registerScaffoldRoutes() {
 	}
 	for _, pattern := range writeGated {
 		h.mux.HandleFunc(pattern, h.requireWriteAccessHandler(h.notImplemented(pattern)))
-	}
-
-	account := []string{
-		"GET /notifications",
-		"POST /notifications/{id}/read",
-		"POST /notifications/read-all",
-		"POST /topics/{id}/bookmark",
-		"POST /topics/{id}/subscribe",
-	}
-	for _, pattern := range account {
-		h.mux.HandleFunc(pattern, h.notImplemented(pattern))
 	}
 
 }

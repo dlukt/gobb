@@ -255,6 +255,14 @@ func (h *handler) markdownPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	html := markdown.RenderWithConfig(raw, markdownConfig)
+	if h.forums != nil {
+		html, err = h.forums.RenderMarkdownPreview(r.Context(), raw)
+		if err != nil {
+			h.logger.Error("render markdown preview failed", "error", err)
+			writePreviewError(w, http.StatusInternalServerError, "Could not render the preview.")
+			return
+		}
+	}
 	component := partials.MarkdownPreview(html)
 	if datastar.IsRequest(r) {
 		if err := datastar.WritePatch(w, r, http.StatusOK, "markdown-preview", component); err != nil {

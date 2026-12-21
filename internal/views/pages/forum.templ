@@ -9,6 +9,24 @@ import (
 	"github.com/dlukt/gobb/internal/views/partials"
 )
 
+templ ForumSubscribeAction(data ForumSubscribeData) {
+	<div id="forum-subscribe" class="space-y-1">
+		if data.Notice != "" {
+			<p role="status" aria-live="polite" class="text-xs text-muted-foreground">{ data.Notice }</p>
+		}
+		<form method="post" action={ templ.SafeURL(data.Action) } data-on:submit={ "@post('" + data.Action + "', {contentType: 'form', retry: 'never'})" }>
+			@partials.CSRFInput()
+			@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+				if data.Subscribed {
+					Unsubscribe
+				} else {
+					Subscribe
+				}
+			}
+		</form>
+	</div>
+}
+
 templ Forum(data ForumData) {
 	@layouts.Base(data.Page) {
 		<h1>{ data.ForumTitle }</h1>
@@ -27,6 +45,9 @@ templ Forum(data ForumData) {
 				<div class="flex flex-wrap items-center gap-2">
 					if data.HasTopics {
 						<p class="text-sm text-muted-foreground">{ topicCountLabel(data.TotalTopics) }</p>
+					}
+					if data.CanSubscribe {
+						@ForumSubscribeAction(data.Subscribe)
 					}
 					if data.CanMarkRead {
 						<form method="post" action={ templ.SafeURL(data.MarkReadAction) }>

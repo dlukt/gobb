@@ -157,7 +157,10 @@ func (s *Service) CreateTopic(ctx context.Context, viewer *auth.Viewer, forumID 
 	if err != nil {
 		return TopicWriteResult{}, err
 	}
-	bodyHTML := s.renderMarkdown(ctx, body)
+	bodyHTML, mentions, err := s.renderPostMarkdown(ctx, body)
+	if err != nil {
+		return TopicWriteResult{}, err
+	}
 	authorID := string(viewer.User.ID)
 
 	var result TopicWriteResult
@@ -259,6 +262,12 @@ func (s *Service) CreateTopic(ctx context.Context, viewer *auth.Viewer, forumID 
 			if _, err := tx.IncrementUserPostStats(ctx, authorID, 1, 1, now); err != nil {
 				return err
 			}
+			if err := ensureAutoSubscribe(ctx, tx, authorID, updatedTopic.ID, now); err != nil {
+				return err
+			}
+			if err := createPostNotifications(ctx, tx, updatedTopic, post, authorID, "", mentions, true, now); err != nil {
+				return err
+			}
 			result = TopicWriteResult{Topic: updatedTopic, Post: post}
 			return nil
 		})
@@ -308,7 +317,10 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 	if replyToPostID != nil && *replyToPostID <= 0 {
 		return ReplyWriteResult{}, ErrInvalidQuote
 	}
-	bodyHTML := s.renderMarkdown(ctx, body)
+	bodyHTML, mentions, err := s.renderPostMarkdown(ctx, body)
+	if err != nil {
+		return ReplyWriteResult{}, err
+	}
 	authorID := string(viewer.User.ID)
 
 	var result ReplyWriteResult
@@ -316,6 +328,7 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 	for attempt := 0; attempt < 5; attempt++ {
 		result = ReplyWriteResult{}
 		lastErr = s.store.WithTx(ctx, func(tx store.Store) error {
+			quotedAuthorID := ""
 			// Lock order: category -> topic -> forum, matching edit/delete and
 			// serializing with admin archive/move/hide operations.
 			initialTopic, err := tx.GetTopicByID(ctx, topic.ID)
@@ -412,6 +425,7 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 				if quoted.TopicID != currentTopic.ID || quoted.ForumID != currentTopic.ForumID || quoted.DeletedAt != nil {
 					return ErrInvalidQuote
 				}
+				quotedAuthorID = quoted.AuthorUserID
 			}
 			now := time.Now().UTC()
 			post, err := tx.CreatePost(ctx, store.Post{
@@ -444,6 +458,12 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 				return err
 			}
 			if _, err := tx.IncrementUserPostStats(ctx, authorID, 1, 0, now); err != nil {
+				return err
+			}
+			if err := ensureAutoSubscribe(ctx, tx, authorID, updatedTopic.ID, now); err != nil {
+				return err
+			}
+			if err := createPostNotifications(ctx, tx, updatedTopic, post, authorID, quotedAuthorID, mentions, false, now); err != nil {
 				return err
 			}
 			result = ReplyWriteResult{Topic: updatedTopic, Post: post}

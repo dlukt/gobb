@@ -23,6 +23,15 @@ type ModerationPostOption struct {
 	Label      string
 }
 
+// TopicActionsData is the bookmark/subscription fragment data for a topic.
+type TopicActionsData struct {
+	Bookmarked      bool
+	Subscribed      bool
+	BookmarkAction  string
+	SubscribeAction string
+	Notice          string
+}
+
 // TopicData is the topic view page model.
 type TopicData struct {
 	Page           layouts.Page
@@ -32,6 +41,8 @@ type TopicData struct {
 	IsPinned       bool
 	IsLocked       bool
 	IsDeleted      bool
+	CanTrack       bool
+	Actions        TopicActionsData
 	Posts          []PostCard
 	Pagination     partials.PaginationData
 	HasPosts       bool
