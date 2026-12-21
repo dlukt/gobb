@@ -378,6 +378,36 @@ type Notification struct {
 	CreatedAt      time.Time
 }
 
+// PMConversation is one private-message conversation.
+type PMConversation struct {
+	ID              int64
+	Subject         string
+	CreatedByUserID string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	LastMessageAt   time.Time
+}
+
+// PMParticipant links a user to a private-message conversation.
+type PMParticipant struct {
+	ConversationID int64
+	UserID         string
+	JoinedAt       time.Time
+	LastReadAt     *time.Time
+	LeftAt         *time.Time
+}
+
+// PMMessage is one message in a private-message conversation.
+type PMMessage struct {
+	ID             int64
+	ConversationID int64
+	SenderUserID   string
+	BodyMD         string
+	BodyHTML       string
+	DeletedAt      *time.Time
+	CreatedAt      time.Time
+}
+
 // TopicRead is a user's last-read mark for one topic.
 type TopicRead struct {
 	UserID             string
@@ -728,4 +758,37 @@ type Store interface {
 	// DeleteNotification removes one notification owned by userID. It returns
 	// ErrNotFound when the row does not exist for that owner.
 	DeleteNotification(ctx context.Context, id int64, userID string) error
+
+	CreatePMConversation(ctx context.Context, conversation PMConversation) (PMConversation, error)
+	// GetPMConversationForParticipant returns ErrNotFound unless userID is an
+	// active participant in the conversation.
+	GetPMConversationForParticipant(ctx context.Context, conversationID int64, userID string) (PMConversation, error)
+	// ListPMConversationsForParticipant returns active participant conversations
+	// ordered by latest message activity.
+	ListPMConversationsForParticipant(ctx context.Context, userID string) ([]PMConversation, error)
+	// ListPMSentConversationsForParticipant returns active participant
+	// conversations where userID has sent at least one message.
+	ListPMSentConversationsForParticipant(ctx context.Context, userID string) ([]PMConversation, error)
+	UpdatePMConversationActivity(ctx context.Context, conversationID int64, at time.Time) (PMConversation, error)
+	EnsurePMParticipant(ctx context.Context, participant PMParticipant) (PMParticipant, error)
+	GetPMParticipant(ctx context.Context, conversationID int64, userID string) (PMParticipant, error)
+	// ListPMParticipants returns active participants ordered by join time.
+	ListPMParticipants(ctx context.Context, conversationID int64) ([]PMParticipant, error)
+	// MarkPMParticipantRead updates an active participant's last_read_at and
+	// returns ErrNotFound for non-participants.
+	MarkPMParticipantRead(ctx context.Context, conversationID int64, userID string, at time.Time) error
+	CreatePMMessage(ctx context.Context, message PMMessage) (PMMessage, error)
+	// GetPMMessageForParticipant returns ErrNotFound unless userID is an active
+	// participant in the message's conversation.
+	GetPMMessageForParticipant(ctx context.Context, messageID int64, userID string) (PMMessage, error)
+	// ListPMMessagesForParticipant returns every message, including soft-deleted
+	// placeholders, only when userID is an active participant.
+	ListPMMessagesForParticipant(ctx context.Context, conversationID int64, userID string) ([]PMMessage, error)
+	GetLastPMMessageForParticipant(ctx context.Context, conversationID int64, userID string) (PMMessage, error)
+	// SoftDeletePMMessage marks a message deleted only when senderUserID matches
+	// the sender and the message is still live.
+	SoftDeletePMMessage(ctx context.Context, messageID int64, senderUserID string, at time.Time) (PMMessage, error)
+	// CountUnreadPMMessages counts live messages from other participants newer
+	// than userID's last read mark.
+	CountUnreadPMMessages(ctx context.Context, conversationID int64, userID string) (int64, error)
 }

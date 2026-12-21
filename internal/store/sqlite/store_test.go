@@ -1,8 +1,10 @@
 package sqlite_test
 
 import (
+	"context"
 	"testing"
 
+	"github.com/deicod/auth/core"
 	"github.com/dlukt/gobb/internal/store"
 	sqlitestore "github.com/dlukt/gobb/internal/store/sqlite"
 	"github.com/dlukt/gobb/internal/store/storetest"
@@ -13,5 +15,18 @@ func TestSQLiteStore(t *testing.T) {
 	storetest.Run(t, func(t *testing.T) (store.Store, string) {
 		h := testdb.NewSQLite(t)
 		return sqlitestore.New(h.DB.SQLite), h.UserID
+	})
+}
+
+func TestSQLitePrivateMessageStore(t *testing.T) {
+	storetest.RunPrivateMessages(t, func(t *testing.T) (store.Store, string, string) {
+		h := testdb.NewSQLite(t)
+		result, err := h.Auth.Register(context.Background(), core.RegisterCommand{
+			Email: "second@example.com", Username: "second_user", Password: "TestPassword123!",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sqlitestore.New(h.DB.SQLite), h.UserID, string(result.User.ID)
 	})
 }

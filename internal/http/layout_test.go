@@ -492,8 +492,8 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	})
 	for _, path := range []string{"/messages", "/messages/new", "/messages/1"} {
 		rec := get(t, verifiedHandler, path)
-		if rec.Code != http.StatusNotImplemented {
-			t.Errorf("verified GET %s status = %d, want 501", path, rec.Code)
+		if rec.Code != http.StatusInternalServerError {
+			t.Errorf("verified GET %s without store status = %d, want 500", path, rec.Code)
 		}
 	}
 	for _, path := range []string{"/posts/1/edit", "/posts/1/delete"} {

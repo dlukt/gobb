@@ -499,6 +499,10 @@ func (s *Service) visibleNotificationListings(ctx context.Context, viewer *auth.
 	if err != nil {
 		return nil, err
 	}
+	canUsePM, err := s.access.CanGlobal(ctx, viewer, GlobalPermissionUsePM)
+	if err != nil {
+		return nil, err
+	}
 	actorIDs := make([]string, 0, len(notifications))
 	for _, notification := range notifications {
 		if notification.ActorUserID != nil && *notification.ActorUserID != "" {
@@ -561,14 +565,20 @@ func (s *Service) visibleNotificationListings(ctx context.Context, viewer *auth.
 		payload := decodeNotificationPayload(notification.Payload)
 
 		if notification.Kind == store.NotificationKindPM {
-			if notification.ConversationID == nil || *notification.ConversationID <= 0 {
+			if !canUsePM || notification.ConversationID == nil || *notification.ConversationID <= 0 {
 				stale = append(stale, notification.ID)
 				continue
 			}
-			// PM conversation/participant visibility is enforced with the PM
-			// schema and service in task 5.2.
+			conversation, err := s.store.GetPMConversationForParticipant(ctx, *notification.ConversationID, string(viewer.User.ID))
+			if errors.Is(err, store.ErrNotFound) {
+				stale = append(stale, notification.ID)
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
 			listing.Message = notificationMessage(notification.Kind, payload, listing.Actor, nil, nil)
-			listing.TargetHref = fmt.Sprintf("/messages/%d", *notification.ConversationID)
+			listing.TargetHref = fmt.Sprintf("/messages/%d", conversation.ID)
 			listings = append(listings, listing)
 			continue
 		}
@@ -719,6 +729,12 @@ func notificationMessage(kind string, payload map[string]any, actor *UserSummary
 		}
 		if actor == nil {
 			return "You received a private message."
+		}
+		if subject, _ := payload["subject"].(string); subject != "" {
+			if event == "reply" {
+				return fmt.Sprintf("%s replied to a private message: %s", actorName, subject)
+			}
+			return fmt.Sprintf("%s sent you a private message: %s", actorName, subject)
 		}
 		return fmt.Sprintf("%s sent you a private message.", actorName)
 	case store.NotificationKindModerate:

@@ -44,13 +44,16 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3, M4
 - **Current milestone:** M5 — Community features
-- **Next task:** 5.2 — Private messages
+- **Next task:** 5.3 — Search
 - **Blocked:** none
-- **Working tree at last update:** M5 task 5.1 complete: topic/forum
-  subscriptions, bookmarks, mention linking/detection, notification selection
-  with dedup/preferences/moderation/PM creation, notification list/badge/
-  mark-read actions, and Datastar toggle/badge patches with full HTTP,
-  SQLite/PostgreSQL, and Chromium coverage. Ready to start task 5.2.
+- **Working tree at last update:** M5 task 5.2 complete: private-message
+  conversation/participant/message schema, participant-scoped store queries,
+  inbox/sent and conversation views, compose/reply, unread tracking and
+  mark-read on view, sender soft-delete within the edit window, `use_pm`
+  permission and verification gating, PM notifications honoring `notify_pm`,
+  and participant-filtered PM notification links. Verified with store/forum/HTTP
+  tests on SQLite and PostgreSQL plus Chromium/browser-safe templates. Ready to
+  start task 5.3.
 
 ## Acceptance/verification commands (reference)
 
@@ -778,12 +781,30 @@ avatars, maintenance jobs.
   > `make test-e2e`, and PostgreSQL-backed tests (local PostgreSQL 18.7).
   > Next: M5 task 5.2.
 
-- [ ] **5.2 Private messages**
+- [x] **5.2 Private messages**
   - Implement conversation/message model, inbox/conversation views, compose/reply,
     participants-only access, unread tracking, message soft-delete, `use_pm`
     permission, verification gating, PM notifications.
   - Verify: store/handler tests for participant isolation, unread counts, XSS
     sanitization.
+  > Note: Added migration `00012_private_messages` (`pm_conversations`,
+  > `pm_participants`, `pm_messages`), dual-dialect sqlc queries/stores with
+  > participant-scoped reads and soft-delete sender checks, and
+  > `internal/forum/pm.go` with subject/body/recipient validation, multi-recipient
+  > compose, reply, inbox/sent summaries with unread counts and last-message
+  > previews, mark-read on view bounded to loaded messages, sender soft-delete
+  > within `posting.edit_window_minutes` (`0` unlimited), `use_pm` and recipient
+  > permission checks, and `notify_pm`-honoring notifications. Added
+  > `/messages`, `/messages/new`, `/messages/{id}`, replies, and
+  > `POST /messages/{id}/messages/{messageID}/delete` routes/pages, sanitized
+  > Markdown body storage/rendering with mention linking, escaped subjects, and
+  > participant-filtered PM notification links with stale cleanup. Added
+  > SQLite/PostgreSQL store and HTTP tests covering participant isolation (even
+  > for administrators), unread counts, compose/reply/delete, edit-window expiry,
+  > rate-limit hook, `use_pm`/verification gating, and XSS sanitization. Updated
+  > SPEC route list. Verified with `make fmt`, `make generate`, `make sqlc`,
+  > `make css`, `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`,
+  > and PostgreSQL-backed tests. Next: M5 task 5.3.
 
 - [ ] **5.3 Search**
   - Implement search service + dialect indexes: PostgreSQL `tsvector`/GIN
@@ -1283,3 +1304,13 @@ known, what changed, verification run, next step.
   list. Verified with `make fmt`, `make generate`, `make sqlc`, `make css`,
   `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`, and
   PostgreSQL-backed tests (local PostgreSQL 18.7). Next: M5 task 5.2.
+
+- **2026-12-21** — M5 task 5.2 complete. Added private-message conversations,
+  participants, messages, inbox/sent views, compose/reply, unread tracking,
+  mark-read on view, sender soft-delete window, `use_pm`/verification gating,
+  participant-isolated reads and notifications, and sanitized Markdown
+  rendering. Added store/forum/HTTP tests for participant isolation, unread
+  counts, edit-window expiry, rate-limit hook, permissions, and XSS. Verified
+  with `make fmt`, `make generate`, `make sqlc`, `make css`, `go vet ./...`,
+  `git diff --check`, `make test`, `make test-e2e`, and PostgreSQL-backed tests.
+  Next: M5 task 5.3.

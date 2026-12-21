@@ -63,6 +63,11 @@ func (p Page) SettingsActive() bool {
 	return strings.HasPrefix(p.ActivePath, "/settings/")
 }
 
+// MessagesActive reports whether ActivePath points into the private-message area.
+func (p Page) MessagesActive() bool {
+	return p.ActivePath == "/messages" || strings.HasPrefix(p.ActivePath, "/messages/")
+}
+
 // AdminActive reports whether ActivePath points into the administration area.
 func (p Page) AdminActive() bool {
 	return p.ActivePath == "/admin" || strings.HasPrefix(p.ActivePath, "/admin/")

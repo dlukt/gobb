@@ -120,6 +120,33 @@ type Notification struct {
 	CreatedAt      time.Time
 }
 
+type PmConversation struct {
+	ID              int64
+	Subject         string
+	CreatedByUserID string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	LastMessageAt   time.Time
+}
+
+type PmMessage struct {
+	ID             int64
+	ConversationID int64
+	SenderUserID   string
+	BodyMd         string
+	BodyHtml       string
+	DeletedAt      sql.NullTime
+	CreatedAt      time.Time
+}
+
+type PmParticipant struct {
+	ConversationID int64
+	UserID         string
+	JoinedAt       time.Time
+	LastReadAt     sql.NullTime
+	LeftAt         sql.NullTime
+}
+
 type Post struct {
 	ID            int64
 	TopicID       int64

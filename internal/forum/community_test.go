@@ -281,7 +281,8 @@ func TestModerationAndPMNotifications(t *testing.T) {
 		}
 
 		// PM notifications honor notify_pm and are visible with a conversation link.
-		if err := svc.NotifyPrivateMessage(ctx, bobID, aliceID, 42, map[string]any{"message": "Alice sent a message."}); err != nil {
+		pmCreated, err := svc.CreatePMConversation(ctx, alice, "PM subject", []string{"bob"}, "Body")
+		if err != nil {
 			t.Fatal(err)
 		}
 		pmPage, err := svc.ListNotifications(ctx, fx.Users["bob"].Viewer(), 1, 20)
@@ -290,9 +291,13 @@ func TestModerationAndPMNotifications(t *testing.T) {
 		}
 		pm := pmPage.Notifications[0]
 		if pm.Notification.Kind != store.NotificationKindPM || pm.Notification.ConversationID == nil ||
-			*pm.Notification.ConversationID != 42 || pm.TargetHref != "/messages/42" ||
-			pm.Message != "Alice sent a message." {
+			*pm.Notification.ConversationID != pmCreated.Conversation.ID ||
+			pm.TargetHref != "/messages/"+strconv.FormatInt(pmCreated.Conversation.ID, 10) ||
+			!strings.Contains(pm.Message, "PM subject") {
 			t.Fatalf("PM listing = %+v", pm)
+		}
+		if _, err := fx.Store.GetNotificationByID(ctx, pm.Notification.ID); err != nil {
+			t.Fatalf("PM notification row = %v", err)
 		}
 		updateUserSettingsForTest(t, fx.Store, bobID, func(settings *store.UserSettings) {
 			settings.NotifyPM = false

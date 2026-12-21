@@ -20,20 +20,6 @@ func (h *handler) registerScaffoldRoutes() {
 		h.mux.HandleFunc(pattern, h.notImplemented(pattern))
 	}
 
-	// Writing, reporting, Markdown previews, and private messages require a
-	// signed-in viewer who satisfies the verification policy. Bookmarks,
-	// subscriptions, and read-state actions remain available while unverified.
-	writeGated := []string{
-		"GET /messages",
-		"GET /messages/new",
-		"POST /messages/new",
-		"GET /messages/{id}",
-		"POST /messages/{id}/replies",
-	}
-	for _, pattern := range writeGated {
-		h.mux.HandleFunc(pattern, h.requireWriteAccessHandler(h.notImplemented(pattern)))
-	}
-
 }
 
 func (h *handler) requireWriteAccessHandler(next http.HandlerFunc) http.HandlerFunc {

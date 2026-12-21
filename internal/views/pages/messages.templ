@@ -1,0 +1,256 @@
+package pages
+
+import (
+	"strconv"
+
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/card"
+	"github.com/dlukt/gobb/components/input"
+	"github.com/dlukt/gobb/components/label"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ MessagesInbox(data MessagesInboxData) {
+	@layouts.Base(data.Page) {
+		<h1>Messages</h1>
+		@partials.Breadcrumbs(data.Breadcrumbs)
+		<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+			<nav aria-label="Message folders" class="flex flex-wrap items-center gap-2 text-sm">
+				if data.Box == "sent" {
+					<a href={ templ.SafeURL(data.InboxHref) } class="rounded-md px-2.5 py-1.5 font-medium text-muted-foreground hover:bg-muted hover:text-foreground">Inbox</a>
+					<a href={ templ.SafeURL(data.SentHref) } class="rounded-md bg-muted px-2.5 py-1.5 font-medium text-foreground" aria-current="page">Sent</a>
+				} else {
+					<a href={ templ.SafeURL(data.InboxHref) } class="rounded-md bg-muted px-2.5 py-1.5 font-medium text-foreground" aria-current="page">Inbox</a>
+					<a href={ templ.SafeURL(data.SentHref) } class="rounded-md px-2.5 py-1.5 font-medium text-muted-foreground hover:bg-muted hover:text-foreground">Sent</a>
+				}
+			</nav>
+			@button.Button(button.Props{Href: data.ComposeHref, Size: button.SizeSm}) {
+				Compose
+			}
+		</div>
+		<p class="mt-3 text-sm text-muted-foreground">{ countLabel(data.Total, "conversation") } · { strconv.FormatInt(data.UnreadCount, 10) } unread</p>
+		<section aria-label={ data.Box } class="mt-4">
+			if len(data.Rows) == 0 {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "py-2"}) {
+						if data.Box == "sent" {
+							<p class="py-4 text-sm text-muted-foreground">You have not sent any private messages yet.</p>
+						} else {
+							<p class="py-4 text-sm text-muted-foreground">You have no private messages yet.</p>
+						}
+					}
+				}
+			} else {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "p-0"}) {
+						<ul class="divide-y divide-border">
+							for _, row := range data.Rows {
+								<li class="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+									<div class="min-w-0 space-y-1">
+										<div class="flex flex-wrap items-center gap-2">
+											<a href={ templ.SafeURL(row.Href) } class="font-medium hover:underline">{ row.Subject }</a>
+											if row.UnreadCount > 0 {
+												<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground" aria-label={ strconv.FormatInt(row.UnreadCount, 10) + " unread messages" }>{ strconv.FormatInt(row.UnreadCount, 10) } unread</span>
+											}
+										</div>
+										<p class="text-xs text-muted-foreground">{ row.Participants }</p>
+										if row.LastMessagePreview != "" {
+											<p class="break-words text-sm">{ row.LastMessagePreview }</p>
+										}
+									</div>
+									if row.LastMessageMeta != "" {
+										<span class="text-xs text-muted-foreground">{ row.LastMessageMeta }</span>
+									}
+								</li>
+							}
+						</ul>
+					}
+				}
+			}
+		</section>
+	}
+}
+
+templ NewMessage(data NewMessageData) {
+	@layouts.Base(data.Page) {
+		<h1>New message</h1>
+		@partials.Breadcrumbs(data.Breadcrumbs)
+		<div class="mt-6">
+			@card.Card() {
+				@card.Content(card.ContentProps{Class: "space-y-4"}) {
+					<form id="new-message-form" method="post" action={ templ.SafeURL(data.Action) } class="space-y-4" novalidate>
+						@partials.CSRFInput()
+						<div class="space-y-1.5">
+							@label.Label(label.Props{For: "message-recipients"}) {
+								Recipients
+							}
+							@input.Input(input.Props{
+								ID:         "message-recipients",
+								Name:       "recipients",
+								Type:       "text",
+								Value:      data.Recipients,
+								Required:   true,
+								Attributes: inputAttributes("", inputDescribedBy("message-recipients-hint", "recipients-error", data.RecipientsError != ""), data.RecipientsError != ""),
+							})
+							<p id="message-recipients-hint" class="text-xs text-muted-foreground">Separate multiple usernames with commas.</p>
+							if data.RecipientsError != "" {
+								<p id="recipients-error" class="text-sm text-destructive">{ data.RecipientsError }</p>
+							}
+						</div>
+						<div class="space-y-1.5">
+							@label.Label(label.Props{For: "message-subject"}) {
+								Subject
+							}
+							@input.Input(input.Props{
+								ID:         "message-subject",
+								Name:       "subject",
+								Type:       "text",
+								Value:      data.Subject,
+								Required:   true,
+								Attributes: inputAttributes("", inputDescribedBy("", "subject-error", data.SubjectError != ""), data.SubjectError != ""),
+							})
+							if data.SubjectError != "" {
+								<p id="subject-error" class="text-sm text-destructive">{ data.SubjectError }</p>
+							}
+						</div>
+						<div class="space-y-1.5">
+							@label.Label(label.Props{For: "message-body"}) {
+								Message
+							}
+							<textarea
+								id="message-body"
+								name="body"
+								rows="10"
+								required
+								aria-invalid?={ data.BodyError != "" }
+								aria-describedby={ inputDescribedBy("message-body-hint", "body-error", data.BodyError != "") }
+								data-on:input__debounce.300ms="@post('/markdown/preview', {contentType: 'form', retry: 'never'})"
+								class="min-h-40 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+							>{ data.Body }</textarea>
+							<p id="message-body-hint" class="text-xs text-muted-foreground">Markdown supported. Private messages are visible only to their participants.</p>
+							if data.BodyError != "" {
+								<p id="body-error" class="text-sm text-destructive">{ data.BodyError }</p>
+							}
+						</div>
+						<div class="flex flex-wrap items-center gap-2">
+							@button.Button(button.Props{
+								Type:       button.TypeButton,
+								Variant:    button.VariantOutline,
+								Attributes: templ.Attributes{"data-on:click": "@post('/markdown/preview', {contentType: 'form', retry: 'never'})"},
+							}) {
+								Preview
+							}
+							@button.Button(button.Props{Type: button.TypeSubmit}) {
+								Send message
+							}
+						</div>
+						<div class="space-y-1.5">
+							<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+							@partials.MarkdownPreview("")
+						</div>
+					</form>
+				}
+			}
+		</div>
+	}
+}
+
+templ MessageConversation(data MessageConversationData) {
+	@layouts.Base(data.Page) {
+		<h1>{ data.Subject }</h1>
+		@partials.Breadcrumbs(data.Breadcrumbs)
+		<p class="mt-2 text-sm text-muted-foreground">Participants: { data.Participants }</p>
+		<section aria-label="Messages" class="mt-6 space-y-4">
+			if len(data.Messages) == 0 {
+				@card.Card() {
+					@card.Content(card.ContentProps{Class: "py-2"}) {
+						<p class="py-4 text-sm text-muted-foreground">This conversation has no messages yet.</p>
+					}
+				}
+			} else {
+				for _, message := range data.Messages {
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "space-y-3"}) {
+							<article id={ message.Anchor } class="space-y-2">
+								<header class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2 text-xs text-muted-foreground">
+									<div class="flex flex-wrap items-center gap-2">
+										if message.SenderHref != "" {
+											<a href={ templ.SafeURL(message.SenderHref) } class="font-medium text-foreground hover:underline">{ message.SenderName }</a>
+										} else {
+											<span class="font-medium text-foreground">{ message.SenderName }</span>
+										}
+										if message.PostedAt != "" {
+											<time>{ message.PostedAt }</time>
+										}
+										if message.Deleted {
+											<span class="rounded-md border border-destructive/40 px-1.5 py-0.5 text-xs font-medium text-destructive">Deleted</span>
+										}
+									</div>
+									if message.CanDelete {
+										<form method="post" action={ templ.SafeURL(message.DeleteAction) } class="inline">
+											@partials.CSRFInput()
+											<button type="submit" class="hover:text-foreground hover:underline" aria-label={ "Delete message " + strconv.FormatInt(message.ID, 10) }>Delete</button>
+										</form>
+									}
+								</header>
+								if message.Deleted {
+									<p class="rounded-md border border-dashed border-border bg-muted/40 px-3 py-4 text-sm text-muted-foreground">This message was deleted.</p>
+								} else {
+									@partials.MarkdownHTMLWithConfig(message.BodyHTML, data.MarkdownConfig)
+								}
+							</article>
+						}
+					}
+				}
+			}
+		</section>
+		if data.CanReply {
+			<section aria-labelledby="message-reply-heading" class="mt-8">
+				<h2 id="message-reply-heading" class="text-xl font-semibold tracking-tight">Reply</h2>
+				<div class="mt-3">
+					@card.Card() {
+						@card.Content(card.ContentProps{Class: "space-y-4"}) {
+							@formError("reply-error", data.ReplyError)
+							<form id="message-reply-form" method="post" action={ templ.SafeURL(data.ReplyAction) } class="space-y-4" novalidate>
+								@partials.CSRFInput()
+								<div class="space-y-1.5">
+									@label.Label(label.Props{For: "reply-body"}) {
+										Reply
+									}
+									<textarea
+										id="reply-body"
+										name="body"
+										rows="8"
+										required
+										aria-invalid?={ data.ReplyError != "" }
+										aria-describedby={ inputDescribedBy("reply-body-hint", "reply-error", data.ReplyError != "") }
+										data-on:input__debounce.300ms="@post('/markdown/preview', {contentType: 'form', retry: 'never'})"
+										class="min-h-40 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+									>{ data.ReplyBody }</textarea>
+									<p id="reply-body-hint" class="text-xs text-muted-foreground">Markdown supported. Press Preview to check the rendered output.</p>
+								</div>
+								<div class="flex flex-wrap items-center gap-2">
+									@button.Button(button.Props{
+										Type:       button.TypeButton,
+										Variant:    button.VariantOutline,
+										Attributes: templ.Attributes{"data-on:click": "@post('/markdown/preview', {contentType: 'form', retry: 'never'})"},
+									}) {
+										Preview
+									}
+									@button.Button(button.Props{Type: button.TypeSubmit}) {
+										Send reply
+									}
+								</div>
+								<div class="space-y-1.5">
+									<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+									@partials.MarkdownPreview("")
+								</div>
+							</form>
+						}
+					}
+				</div>
+			</section>
+		}
+	}
+}

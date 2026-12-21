@@ -1210,9 +1210,9 @@ func TestVerificationWriteGating(t *testing.T) {
 		}
 		for _, path := range []string{"/new-topic?forum=1", "/messages", "/messages/1", "/posts/1/edit"} {
 			rec = c.get(path)
-			want := http.StatusNotImplemented
+			want := http.StatusOK
 			switch path {
-			case "/new-topic?forum=1", "/posts/1/edit":
+			case "/new-topic?forum=1", "/posts/1/edit", "/messages/1":
 				want = http.StatusNotFound
 			}
 			if rec.Code != want {

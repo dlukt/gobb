@@ -60,7 +60,7 @@ templ Base(data Page) {
 							} else {
 								<a href="/notifications" class={ NavLinkClass(false) }>Notifications @NotificationBadge(data.UnreadNotifications)</a>
 							}
-							@navLink("/messages", "Messages", data.ActivePath == "/messages")
+							@navLink("/messages", "Messages", data.MessagesActive())
 							if data.Viewer.Admin {
 								@navLink("/admin", "Admin", data.AdminActive())
 							}

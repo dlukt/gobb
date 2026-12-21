@@ -192,6 +192,7 @@ func (h *handler) registerRoutes() {
 	h.registerModerationRoutes()
 	h.registerReportRoutes()
 	h.registerCommunityRoutes()
+	h.registerMessageRoutes()
 	h.registerAdminRoutes()
 	h.registerScaffoldRoutes()
 }

@@ -331,6 +331,7 @@ plain HTML; Datastar requests receive patched fragments.
 | GET | `/bookmarks`, `/subscriptions` | Saved/subscribed lists |
 | GET | `/messages`, `/messages/{id}` | PM inbox/conversation |
 | GET/POST | `/messages/new`, `/messages/{id}/replies` | Compose/reply |
+| POST | `/messages/{id}/messages/{messageID}/delete` | Soft-delete own PM message in window |
 
 ### Moderation and admin routes
 
