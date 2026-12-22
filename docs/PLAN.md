@@ -42,18 +42,15 @@ cleanly if a session is lost. Keep it current as you go.
 
 ## Current position
 
-- **Completed milestones:** M0, M1, M2, M3, M4
-- **Current milestone:** M5 — Community features
-- **Next task:** 5.6 — M5 verification and handoff
+- **Completed milestones:** M0, M1, M2, M3, M4, M5
+- **Current milestone:** M6 — Hardening and release readiness
+- **Next task:** 6.1 — Rate limiting and abuse controls
 - **Blocked:** none
-- **Working tree at last update:** M5 task 5.5 complete: administrative
-  maintenance actions for recounting forum/topic/user counters and last-post
-  pointers, rebuild search index, and clean pending orphan uploads older than
-  24h with transactional audit entries, dual-dialect store queries/helpers,
-  `/admin/maintenance` forms/routes, and tests that corrupt counters/pointers
-  then rebuild plus moderation-flow consistency checks on SQLite and
-  PostgreSQL. Verified with formatter, sqlc, CSS, vet, full test suites, and
-  production e2e smoke. Ready to start task 5.6.
+- **Working tree at last update:** M5 task 5.6 complete: full M5 verification
+  passed, covering formatting, templ generation, sqlc generation, CSS build,
+  vet, `git diff --check`, uncached full test suite on SQLite and PostgreSQL
+  (local PostgreSQL 18.7), all Chromium browser tests, and production e2e
+  smoke. M5 exit criteria verified; ready to start task 6.1.
 
 ## Acceptance/verification commands (reference)
 
@@ -753,7 +750,7 @@ avatars, maintenance jobs.
 
 **Milestone checkbox:**
 
-- [ ] M5 complete — all tasks checked and exit criteria verified
+- [x] M5 complete — all tasks checked and exit criteria verified
 
 ### Tasks
 
@@ -878,9 +875,14 @@ avatars, maintenance jobs.
   > `git diff --check`, `make test`, `make test-e2e`, and full
   > PostgreSQL-backed tests (local PostgreSQL 18.7). Next: M5 task 5.6.
 
-- [ ] **5.6 M5 verification and handoff**
+- [x] **5.6 M5 verification and handoff**
   - Run full gates incl. browser tests; update progress log and **Current
     position** to M6.
+  > Note: Verified M5 exit criteria with `make fmt`, `make generate`,
+  > `make sqlc`, `make css`, `go vet ./...`, `git diff --check`, `make test`,
+  > `make test-e2e`, full uncached `TEST_POSTGRES_URL=... go test -count=1 ./...`
+  > on SQLite and local PostgreSQL 18.7, and all 20 Chromium browser tests.
+  > Updated plan to M6.
 
 ### Exit criteria
 
@@ -1394,3 +1396,11 @@ known, what changed, verification run, next step.
   moderation flows. Verified with `make fmt`, `make generate`, `make sqlc`,
   `make css`, `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`,
   and full PostgreSQL-backed tests. Next: M5 task 5.6.
+
+- **2026-12-22** — M5 task 5.6 complete; M5 Community features complete.
+  Verified all M5 exit criteria and full gates: `make fmt`, `make generate`,
+  `make sqlc`, `make css`, `go vet ./...`, `git diff --check`, `make test`,
+  `make test-e2e`, full uncached `TEST_POSTGRES_URL=... go test -count=1 ./...`
+  against SQLite and local PostgreSQL 18.7, and all 20 Chromium browser tests
+  (including community toggles/badge and upload forms). Updated plan position
+  to M6. Next: M6 task 6.1.
