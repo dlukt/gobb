@@ -42,6 +42,7 @@ type PostEditView struct {
 	Post              store.Post
 	Topic             store.Topic
 	Forum             store.Forum
+	Attachments       []store.Attachment
 	Revisions         []store.PostRevision
 	CanModerate       bool
 	EditWindowMinutes int64
@@ -268,10 +269,15 @@ func loadEditablePost(ctx context.Context, st store.Store, viewer *auth.Viewer, 
 	if !isModerator && !withinEditWindow(now, post.CreatedAt, minutes) {
 		return PostEditView{}, ErrEditWindowExpired
 	}
+	attachments, err := st.ListAttachmentsByPost(ctx, postID)
+	if err != nil {
+		return PostEditView{}, err
+	}
 	view := PostEditView{
 		Post:              post,
 		Topic:             topic,
 		Forum:             board,
+		Attachments:       attachments,
 		CanModerate:       isModerator,
 		EditWindowMinutes: minutes,
 	}
@@ -287,7 +293,7 @@ func loadEditablePost(ctx context.Context, st store.Store, viewer *auth.Viewer, 
 
 // EditPost validates and saves an edit to the viewer's own post (or any post
 // for a moderator), snapshotting the previous body as a revision first.
-func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int64, rawBody, rawReason string) (PostEditResult, error) {
+func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int64, rawBody, rawReason string, attachmentIDs ...int64) (PostEditResult, error) {
 	if !viewer.IsAuthenticated() || !viewer.CanWrite() {
 		return PostEditResult{}, ErrForbidden
 	}
@@ -392,6 +398,9 @@ func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int6
 			if !isOwner && !isModerator {
 				return ErrForbidden
 			}
+			if len(attachmentIDs) > 0 && !permissions.Has(PermissionAttach) {
+				return ErrForbidden
+			}
 			minutes, err := editWindowMinutes(ctx, tx)
 			if err != nil {
 				return err
@@ -423,6 +432,15 @@ func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int6
 			}
 			if err := syncPostSearch(ctx, tx, updated, topic.Title); err != nil {
 				return err
+			}
+			if len(attachmentIDs) > 0 {
+				maxAttachments, err := positiveSetting(ctx, tx, settingMaxAttachmentsPerPost, defaultAttachmentsPerPost)
+				if err != nil {
+					return err
+				}
+				if err := bindAttachmentsToPost(ctx, tx, editorID, post.ID, attachmentIDs, maxAttachments); err != nil {
+					return err
+				}
 			}
 			if isModerator && !isOwner {
 				postID := post.ID

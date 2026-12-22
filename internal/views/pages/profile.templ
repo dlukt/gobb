@@ -122,7 +122,11 @@ templ PublicProfile(data PublicProfileData) {
 		<section aria-labelledby="profile-heading" class="mt-6 grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
 			<aside class="space-y-4">
 				<div class="flex items-center gap-3">
-					<span aria-hidden="true" class="flex size-16 shrink-0 items-center justify-center rounded-full bg-muted text-xl font-semibold text-muted-foreground">{ authorInitials(data.Username) }</span>
+					if data.AvatarHref != "" {
+						<img src={ templ.SafeURL(data.AvatarHref) } alt="" width="64" height="64" class="size-16 shrink-0 rounded-full border border-border bg-muted object-cover"/>
+					} else {
+						<span aria-hidden="true" class="flex size-16 shrink-0 items-center justify-center rounded-full bg-muted text-xl font-semibold text-muted-foreground">{ authorInitials(data.Username) }</span>
+					}
 					<div class="min-w-0">
 						<h1 id="profile-heading" class="truncate text-2xl font-semibold tracking-tight">{ data.Username }</h1>
 						if data.RankTitle != "" {
@@ -259,7 +263,7 @@ templ SettingsProfile(data SettingsProfileData) {
 			<div class="mt-6">
 				@settingsNav("profile")
 			</div>
-			<form method="post" action="/settings/profile" class="space-y-6">
+			<form method="post" action="/settings/profile" enctype="multipart/form-data" class="space-y-6">
 				@partials.CSRFInput()
 				@card.Card() {
 					@card.Header() {
@@ -271,6 +275,24 @@ templ SettingsProfile(data SettingsProfileData) {
 						}
 					}
 					@card.Content(card.ContentProps{Class: "space-y-4"}) {
+						<div class="space-y-1.5">
+							<p class="text-sm font-medium">Avatar</p>
+							<div class="flex items-center gap-4">
+								if data.AvatarHref != "" {
+									<img src={ templ.SafeURL(data.AvatarHref) } alt="Current avatar" width="64" height="64" class="size-16 shrink-0 rounded-full border border-border bg-muted object-cover"/>
+								}
+								<div class="min-w-0 flex-1 space-y-1">
+									@label.Label(label.Props{For: "profile-avatar"}) {
+										Upload avatar
+									}
+									<input id="profile-avatar" type="file" name="avatar" accept="image/jpeg,image/png,image/gif,image/webp" class="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-2.5 file:py-1.5 file:text-sm file:font-medium file:text-foreground"/>
+									<p id="profile-avatar-hint" class="text-xs text-muted-foreground">JPEG, PNG, GIF, or WebP. Uploaded images are validated, re-encoded, and bounded.</p>
+								</div>
+							</div>
+							if data.AvatarError != "" {
+								<p id="profile-avatar-error" role="alert" class="text-sm text-destructive">{ data.AvatarError }</p>
+							}
+						</div>
 						@formError("profile-bio-error", data.BioError)
 						@profileTextArea("profile-bio", "bio", "Bio", data.Bio, "A short introduction about yourself.", 4, inputDescribedBy("profile-bio-hint", "profile-bio-error", data.BioError != ""), data.BioError != "")
 						@formError("profile-location-error", data.LocationError)

@@ -446,12 +446,14 @@ func (s *Store) LookupUserSummaries(ctx context.Context, userIDs []string) (map[
 	for _, row := range rows {
 		id := row.ID.String()
 		summaries[id] = store.UserSummary{
-			ID:            id,
-			Username:      row.Username,
-			JoinedAt:      row.JoinedAt.UTC(),
-			PostCount:     row.PostCount,
-			SignatureMD:   row.SignatureMd,
-			SignatureHTML: row.SignatureHtml,
+			ID:              id,
+			Username:        row.Username,
+			JoinedAt:        row.JoinedAt.UTC(),
+			PostCount:       row.PostCount,
+			SignatureMD:     row.SignatureMd,
+			SignatureHTML:   row.SignatureHtml,
+			AvatarKey:       pgTextPtr(row.AvatarKey),
+			AvatarUpdatedAt: pgTimePtr(row.AvatarUpdatedAt),
 		}
 	}
 	return summaries, nil

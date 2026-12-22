@@ -30,7 +30,7 @@ func (h *handler) editPostForm(w http.ResponseWriter, r *http.Request) {
 		h.renderEditPostError(w, r, "load_edit_post", err)
 		return
 	}
-	h.renderEditPostForm(w, r, http.StatusOK, viewer, view, view.Post.BodyMD, "", "", "")
+	h.renderEditPostForm(w, r, http.StatusOK, viewer, view, view.Post.BodyMD, "", "", "", "")
 }
 
 func (h *handler) editPostSubmit(w http.ResponseWriter, r *http.Request) {
@@ -48,35 +48,71 @@ func (h *handler) editPostSubmit(w http.ResponseWriter, r *http.Request) {
 		h.renderEditPostError(w, r, "load_edit_post", err)
 		return
 	}
-	_ = r.ParseForm()
+	defer cleanupMultipartForm(r)
+	if !h.parseUploadForm(w, r) {
+		return
+	}
 	bodyRaw := postBodyFormValue(r)
 	reasonRaw := r.PostFormValue("edit_reason")
 	_, bodyErr := forum.ValidatePostBody(bodyRaw)
 	_, reasonErr := forum.ValidateEditReason(reasonRaw)
 	loadRevisions := func() {
-		if !view.CanModerate {
-			return
-		}
 		if full, err := h.forums.GetEditablePost(r.Context(), viewer, postID); err == nil {
 			view = full
 		}
 	}
 	if bodyErr != nil || reasonErr != nil {
 		loadRevisions()
-		h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, bodyRaw, reasonRaw, errorMessage(bodyErr), errorMessage(reasonErr))
+		h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, bodyRaw, reasonRaw, errorMessage(bodyErr), errorMessage(reasonErr), "")
 		return
 	}
-	result, err := h.forums.EditPost(r.Context(), viewer, postID, bodyRaw, reasonRaw)
+	files := attachmentFiles(r)
+	maxAttachments, err := h.maxAttachmentsPerPost(r)
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
+	if int64(len(view.Attachments))+int64(len(files)) > maxAttachments {
+		h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, bodyRaw, reasonRaw, "", "", fmt.Sprintf("You can attach at most %d files to a post.", maxAttachments))
+		return
+	}
+	if len(files) > 0 {
+		allowed, err := h.forums.Authorizer().Can(r.Context(), viewer, view.Forum.ID, forum.PermissionAttach)
+		if err != nil {
+			h.renderBoardError(w, r, err)
+			return
+		}
+		if !allowed {
+			h.renderStatus(w, r, http.StatusForbidden, "Permission denied", "You do not have permission to upload attachments in this forum.")
+			return
+		}
+	}
+	attachmentIDs, handled, uploadErr := h.uploadAttachmentFiles(w, r, viewer, files)
+	if handled {
+		return
+	}
+	if uploadErr != nil {
+		if errors.Is(uploadErr, forum.ErrValidation) {
+			h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, bodyRaw, reasonRaw, "", "", errorMessage(uploadErr))
+			return
+		}
+		h.renderEditPostError(w, r, "edit_post", uploadErr)
+		return
+	}
+	result, err := h.forums.EditPost(r.Context(), viewer, postID, bodyRaw, reasonRaw, attachmentIDs...)
 	if err != nil {
 		if errors.Is(err, forum.ErrValidation) {
-			bodyError, reasonError := "", ""
-			if validationField(err) == "edit_reason" {
+			bodyError, reasonError, attachmentError := "", "", ""
+			switch validationField(err) {
+			case "edit_reason":
 				reasonError = errorMessage(err)
-			} else {
+			case "attachments":
+				attachmentError = errorMessage(err)
+			default:
 				bodyError = errorMessage(err)
 			}
 			loadRevisions()
-			h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, bodyRaw, reasonRaw, bodyError, reasonError)
+			h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, bodyRaw, reasonRaw, bodyError, reasonError, attachmentError)
 			return
 		}
 		h.renderEditPostError(w, r, "edit_post", err)
@@ -118,10 +154,20 @@ func (h *handler) deletePost(w http.ResponseWriter, r *http.Request) {
 	h.redirectWithFlash(w, r, topicHref(result.Topic), "success", "Post deleted.")
 }
 
-func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, status int, viewer *appauth.Viewer, view forum.PostEditView, body, reason, bodyError, reasonError string) {
+func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, status int, viewer *appauth.Viewer, view forum.PostEditView, body, reason, bodyError, reasonError, attachmentError string) {
 	category, err := h.forums.GetCategory(r.Context(), viewer, view.Forum.CategoryID)
 	if err != nil {
 		h.renderLookupError(w, r, err)
+		return
+	}
+	canAttach, err := h.forums.Authorizer().Can(r.Context(), viewer, view.Forum.ID, forum.PermissionAttach)
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
+	maxAttachments, err := h.maxAttachmentsPerPost(r)
+	if err != nil {
+		h.renderBoardError(w, r, err)
 		return
 	}
 	formatter, err := h.displayFormatter(r.Context(), viewer)
@@ -176,19 +222,23 @@ func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, sta
 	w.Header().Set("Cache-Control", accountPageCacheControl)
 	h.renderPage(w, r, status, "Edit post", "", canonical, func(page layouts.Page) templ.Component {
 		return pages.EditPost(pages.EditPostData{
-			Page:           page,
-			Breadcrumbs:    breadcrumbs,
-			MarkdownConfig: markdownConfig,
-			TopicTitle:     view.Topic.Title,
-			TopicHref:      topicHref(view.Topic),
-			PostNumber:     view.Post.PostNumber,
-			Action:         action,
-			Body:           body,
-			EditReason:     reason,
-			BodyError:      bodyError,
-			ReasonError:    reasonError,
-			Revisions:      revisions,
-			ShowRevisions:  view.CanModerate,
+			Page:            page,
+			Breadcrumbs:     breadcrumbs,
+			MarkdownConfig:  markdownConfig,
+			TopicTitle:      view.Topic.Title,
+			TopicHref:       topicHref(view.Topic),
+			PostNumber:      view.Post.PostNumber,
+			Action:          action,
+			Body:            body,
+			EditReason:      reason,
+			BodyError:       bodyError,
+			ReasonError:     reasonError,
+			Attachments:     attachmentCards(view.Attachments),
+			CanAttach:       canAttach && viewer.IsAuthenticated() && viewer.CanWrite(),
+			MaxAttachments:  maxAttachments,
+			AttachmentError: attachmentError,
+			Revisions:       revisions,
+			ShowRevisions:   view.CanModerate,
 		})
 	})
 }

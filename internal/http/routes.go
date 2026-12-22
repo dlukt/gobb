@@ -12,8 +12,6 @@ import (
 func (h *handler) registerScaffoldRoutes() {
 	public := []string{
 		"GET /members",
-		"GET /attachments/{id}",
-		"GET /avatars/{userID}",
 	}
 	for _, pattern := range public {
 		h.mux.HandleFunc(pattern, h.notImplemented(pattern))

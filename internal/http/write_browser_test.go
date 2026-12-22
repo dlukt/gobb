@@ -65,6 +65,7 @@ func newWriteBrowserServer(t *testing.T) (*httptest.Server, *testboard.Fixture, 
 		Store:     fx.Store,
 		AppSecret: secret,
 		Logger:    discardTestLogger(),
+		DataDir:   harness.Config.DataDir,
 	})
 	if err != nil {
 		t.Fatalf("NewHandler: %v", err)

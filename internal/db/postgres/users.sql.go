@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getUserByUsername = `-- name: GetUserByUsername :one
@@ -37,19 +38,23 @@ SELECT u.id,
        u.created_at AS joined_at,
        COALESCE(p.post_count, 0)::bigint AS post_count,
        COALESCE(p.signature_md, '') AS signature_md,
-       COALESCE(p.signature_html, '') AS signature_html
+       COALESCE(p.signature_html, '') AS signature_html,
+       p.avatar_key AS avatar_key,
+       p.avatar_updated_at AS avatar_updated_at
 FROM users u
 LEFT JOIN user_profiles p ON p.user_id = u.id
 WHERE u.id = ANY($1::uuid[])
 `
 
 type ListUserCardsByIDsRow struct {
-	ID            uuid.UUID
-	Username      string
-	JoinedAt      time.Time
-	PostCount     int64
-	SignatureMd   string
-	SignatureHtml string
+	ID              uuid.UUID
+	Username        string
+	JoinedAt        time.Time
+	PostCount       int64
+	SignatureMd     string
+	SignatureHtml   string
+	AvatarKey       pgtype.Text
+	AvatarUpdatedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListUserCardsByIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]ListUserCardsByIDsRow, error) {
@@ -68,6 +73,8 @@ func (q *Queries) ListUserCardsByIDs(ctx context.Context, dollar_1 []uuid.UUID) 
 			&i.PostCount,
 			&i.SignatureMd,
 			&i.SignatureHtml,
+			&i.AvatarKey,
+			&i.AvatarUpdatedAt,
 		); err != nil {
 			return nil, err
 		}

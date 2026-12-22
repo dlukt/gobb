@@ -66,3 +66,12 @@ WHERE user_id = $1;
 UPDATE user_profiles
 SET defaults_initialized = TRUE
 WHERE user_id = $1;
+
+-- name: UpdateUserAvatar :one
+UPDATE user_profiles
+SET avatar_key = sqlc.arg(avatar_key)::text,
+    avatar_updated_at = sqlc.arg(avatar_updated_at)::timestamptz,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE user_id = sqlc.arg(user_id)::uuid
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
+          last_active_at, post_count, topic_count, created_at, updated_at;

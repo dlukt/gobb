@@ -1,0 +1,156 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	dbgen "github.com/dlukt/gobb/internal/db/postgres"
+	"github.com/dlukt/gobb/internal/store"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+func (s *Store) CreateAttachment(ctx context.Context, attachment store.Attachment) (store.Attachment, error) {
+	uploaderID, err := uuid.Parse(attachment.UploaderUserID)
+	if err != nil {
+		return store.Attachment{}, err
+	}
+	createdAt := attachment.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+	}
+	row, err := s.q.CreateAttachment(ctx, dbgen.CreateAttachmentParams{
+		UploaderUserID: uploaderID,
+		PostID:         pgInt8(attachment.PostID),
+		OriginalName:   attachment.OriginalName,
+		StorageKey:     attachment.StorageKey,
+		MimeType:       attachment.MIMEType,
+		SizeBytes:      attachment.SizeBytes,
+		Width:          pgInt8(attachment.Width),
+		Height:         pgInt8(attachment.Height),
+		ChecksumSha256: attachment.ChecksumSHA256,
+		CreatedAt:      createdAt.UTC(),
+		DeletedAt:      pgTime(attachment.DeletedAt),
+	})
+	if err != nil {
+		return store.Attachment{}, err
+	}
+	return convertAttachment(row), nil
+}
+
+func (s *Store) GetAttachmentByID(ctx context.Context, id int64) (store.Attachment, error) {
+	row, err := s.q.GetAttachmentByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Attachment{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Attachment{}, err
+	}
+	return convertAttachment(row), nil
+}
+
+func (s *Store) ListAttachmentsByPost(ctx context.Context, postID int64) ([]store.Attachment, error) {
+	rows, err := s.q.ListAttachmentsByPost(ctx, pgtype.Int8{Int64: postID, Valid: true})
+	if err != nil {
+		return nil, err
+	}
+	attachments := make([]store.Attachment, 0, len(rows))
+	for _, row := range rows {
+		attachments = append(attachments, convertAttachment(row))
+	}
+	return attachments, nil
+}
+
+func (s *Store) CountAttachmentsByPost(ctx context.Context, postID int64) (int64, error) {
+	return s.q.CountAttachmentsByPost(ctx, pgtype.Int8{Int64: postID, Valid: true})
+}
+
+func (s *Store) BindAttachmentToPost(ctx context.Context, attachmentID int64, uploaderUserID string, postID int64) (store.Attachment, error) {
+	uploaderID, err := uuid.Parse(uploaderUserID)
+	if err != nil {
+		return store.Attachment{}, store.ErrNotFound
+	}
+	row, err := s.q.BindAttachmentToPost(ctx, dbgen.BindAttachmentToPostParams{
+		PostID:         postID,
+		ID:             attachmentID,
+		UploaderUserID: uploaderID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Attachment{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Attachment{}, err
+	}
+	return convertAttachment(row), nil
+}
+
+func (s *Store) ListPendingAttachmentsBefore(ctx context.Context, createdBefore time.Time, limit int64) ([]store.Attachment, error) {
+	if limit < 0 {
+		return nil, store.ErrInvalidPagination
+	}
+	rows, err := s.q.ListPendingAttachmentsBefore(ctx, dbgen.ListPendingAttachmentsBeforeParams{
+		CreatedBefore: createdBefore.UTC(),
+		RowLimit:      limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	attachments := make([]store.Attachment, 0, len(rows))
+	for _, row := range rows {
+		attachments = append(attachments, convertAttachment(row))
+	}
+	return attachments, nil
+}
+
+func (s *Store) DeletePendingAttachment(ctx context.Context, id int64) (store.Attachment, error) {
+	row, err := s.q.DeletePendingAttachment(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Attachment{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Attachment{}, err
+	}
+	return store.Attachment{ID: row.ID, StorageKey: row.StorageKey}, nil
+}
+
+func (s *Store) UpdateUserAvatar(ctx context.Context, userID, avatarKey string, updatedAt time.Time) (store.UserProfile, error) {
+	uid, err := uuid.Parse(userID)
+	if err != nil {
+		return store.UserProfile{}, store.ErrNotFound
+	}
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdateUserAvatar(ctx, dbgen.UpdateUserAvatarParams{
+		AvatarKey:       avatarKey,
+		AvatarUpdatedAt: updatedAt.UTC(),
+		UpdatedAt:       updatedAt.UTC(),
+		UserID:          uid,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.UserProfile{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.UserProfile{}, err
+	}
+	return convertUserProfile(row), nil
+}
+
+func convertAttachment(row dbgen.Attachment) store.Attachment {
+	return store.Attachment{
+		ID:             row.ID,
+		UploaderUserID: row.UploaderUserID.String(),
+		PostID:         pgInt8Ptr(row.PostID),
+		OriginalName:   row.OriginalName,
+		StorageKey:     row.StorageKey,
+		MIMEType:       row.MimeType,
+		SizeBytes:      row.SizeBytes,
+		Width:          pgInt8Ptr(row.Width),
+		Height:         pgInt8Ptr(row.Height),
+		ChecksumSHA256: row.ChecksumSha256,
+		CreatedAt:      row.CreatedAt,
+		DeletedAt:      pgTimePtr(row.DeletedAt),
+	}
+}

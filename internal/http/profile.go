@@ -136,8 +136,14 @@ func (h *handler) publicProfile(w http.ResponseWriter, r *http.Request) {
 		h.renderBoardError(w, r, err)
 		return
 	}
+	avatarHref := ""
+	if result.Profile.AvatarKey != nil {
+		avatarHref = "/avatars/" + url.PathEscape(userID)
+	}
 	data := pages.PublicProfileData{
 		MarkdownConfig: markdownConfig,
+		UserID:         userID,
+		AvatarHref:     avatarHref,
 		Username:       result.Profile.Username,
 		RankTitle:      forum.RankTitle(ranks, result.Profile.PostCount),
 		JoinedAt:       formatter.TimeValue(result.Profile.JoinedAt),
@@ -185,6 +191,8 @@ func (h *handler) publicProfile(w http.ResponseWriter, r *http.Request) {
 }
 
 type profileSettingsValues struct {
+	AvatarHref        string
+	AvatarError       string
 	Bio               string
 	Location          string
 	Website           string
@@ -218,6 +226,9 @@ func profileSettingsValuesFrom(profile store.UserProfile, settings store.UserSet
 	}
 	if settings.PostsPerPage != nil {
 		values.PostsPerPage = strconv.FormatInt(*settings.PostsPerPage, 10)
+	}
+	if profile.UserID != "" {
+		values.AvatarHref = "/avatars/" + url.PathEscape(profile.UserID)
 	}
 	return values
 }
@@ -263,8 +274,15 @@ func (h *handler) renderSettingsProfile(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	h.renderAccountPage(w, r, status, "Profile settings", "/settings/profile", func(page layouts.Page) templ.Component {
+		userID := ""
+		if viewer := auth.ViewerFromContext(r.Context()); viewer.IsAuthenticated() {
+			userID = string(viewer.User.ID)
+		}
 		return pages.SettingsProfile(pages.SettingsProfileData{
 			Page:               page,
+			UserID:             userID,
+			AvatarHref:         values.AvatarHref,
+			AvatarError:        values.AvatarError,
 			Bio:                values.Bio,
 			Location:           values.Location,
 			Website:            values.Website,
@@ -301,8 +319,15 @@ func (h *handler) settingsProfile(w http.ResponseWriter, r *http.Request) {
 		h.renderSettingsProfile(w, r, http.StatusOK, profileSettingsValuesFrom(profile, settings))
 		return
 	}
-	_ = r.ParseForm()
+	defer cleanupMultipartForm(r)
+	if !h.parseUploadForm(w, r) {
+		return
+	}
 	values := profileSettingsValuesFrom(profile, settings)
+	avatarHeader := avatarFile(r)
+	if avatarHeader != nil && !h.requireWriteAccess(w, r) {
+		return
+	}
 
 	present := func(key string) (string, bool) {
 		vals, ok := r.PostForm[key]
@@ -472,6 +497,37 @@ func (h *handler) settingsProfile(w http.ResponseWriter, r *http.Request) {
 		values.PostsPerPageError != "" {
 		h.renderSettingsProfile(w, r, http.StatusBadRequest, values)
 		return
+	}
+	if avatarHeader != nil {
+		if !h.checkUploadRateLimit(w, r, 1) {
+			return
+		}
+		viewer := auth.ViewerFromContext(r.Context())
+		file, openErr := avatarHeader.Open()
+		if openErr != nil {
+			h.logger.Error("open avatar upload failed", "error", openErr)
+			values.AvatarError = "The uploaded image could not be read."
+			h.renderSettingsProfile(w, r, http.StatusBadRequest, values)
+			return
+		}
+		_, uploadErr := h.forums.UploadAvatar(r.Context(), viewer, file)
+		_ = file.Close()
+		if uploadErr != nil {
+			switch {
+			case errors.Is(uploadErr, forum.ErrValidation):
+				values.AvatarError = errorMessage(uploadErr)
+				h.renderSettingsProfile(w, r, http.StatusBadRequest, values)
+			case errors.Is(uploadErr, forum.ErrForbidden):
+				h.renderStatus(w, r, http.StatusForbidden, "Permission denied", "You do not have permission to upload an avatar.")
+			case errors.Is(uploadErr, forum.ErrMediaUnavailable):
+				h.logger.Error("media storage is not configured", "action", "upload_avatar")
+				h.renderAccountInternalError(w, r, "profile_settings", uploadErr)
+			default:
+				h.logger.Error("upload avatar failed", "error", uploadErr)
+				h.renderAccountInternalError(w, r, "profile_settings", uploadErr)
+			}
+			return
+		}
 	}
 
 	now := time.Now().UTC()

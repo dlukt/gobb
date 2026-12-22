@@ -106,7 +106,8 @@ Default site settings (site name/tagline, registration and verification toggles,
 | `internal/database` | SQLite/PostgreSQL connections and embedded goose migrations |
 | `internal/auth` | External auth adapter: cookie sessions, CSRF, templ mailer, and viewer middleware |
 | `internal/admin` | Administrator bootstrap logic for the `create-admin` CLI |
-| `internal/forum` | Board authorization resolution and viewer-filtered read services |
+| `internal/forum` | Board authorization resolution, write/edit/moderation, community features, media validation, and viewer-filtered read services |
+| `internal/storage` | Local-disk attachment/avatar storage behind an interface with atomic writes and path-safe random keys |
 | `internal/markdown` | Goldmark GFM rendering, strict HTML sanitization, mention hooks, and plain-text extraction |
 | `internal/seed` | Idempotent system groups, permissions, settings, and default definitions |
 | `internal/store` | Dialect-independent store interfaces and SQLite/PostgreSQL implementations |

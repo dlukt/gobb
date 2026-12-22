@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dlukt/gobb/internal/auth"
+	"github.com/dlukt/gobb/internal/storage"
 	"github.com/dlukt/gobb/internal/store"
 )
 
@@ -16,6 +17,9 @@ import (
 type Service struct {
 	store  store.Store
 	access *Authorizer
+
+	media          storage.Store
+	maxUploadBytes int64
 
 	viewMu        sync.Mutex
 	viewSeen      map[string]*viewEntry

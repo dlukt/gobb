@@ -14,6 +14,8 @@ type PublicProfileData struct {
 	Page           layouts.Page
 	Breadcrumbs    []partials.Breadcrumb
 	MarkdownConfig markdown.Config
+	UserID         string
+	AvatarHref     string
 	Username       string
 	RankTitle      string
 	JoinedAt       string
@@ -51,6 +53,9 @@ type ProfilePostItem struct {
 // SettingsProfileData is the profile/signature/preferences form model.
 type SettingsProfileData struct {
 	Page               layouts.Page
+	UserID             string
+	AvatarHref         string
+	AvatarError        string
 	Bio                string
 	Location           string
 	Website            string

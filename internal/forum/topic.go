@@ -18,10 +18,11 @@ type AuthorCard struct {
 	SignatureHTML string
 }
 
-// PostListing combines a post with its author card.
+// PostListing combines a post with its author card and attachments.
 type PostListing struct {
-	Post   store.Post
-	Author *AuthorCard
+	Post        store.Post
+	Author      *AuthorCard
+	Attachments []store.Attachment
 }
 
 // TopicViewPage is one page of a topic's chronological posts.
@@ -175,13 +176,23 @@ func (s *Service) getTopicPageOnce(ctx context.Context, viewer *auth.Viewer, top
 		listing := PostListing{Post: post}
 		if summary, ok := summaries[post.AuthorUserID]; ok {
 			listing.Author = &AuthorCard{
-				User:          UserSummary{ID: summary.ID, Username: summary.Username},
+				User: UserSummary{
+					ID:              summary.ID,
+					Username:        summary.Username,
+					AvatarKey:       summary.AvatarKey,
+					AvatarUpdatedAt: summary.AvatarUpdatedAt,
+				},
 				JoinedAt:      summary.JoinedAt,
 				PostCount:     summary.PostCount,
 				SignatureMD:   summary.SignatureMD,
 				SignatureHTML: summary.SignatureHTML,
 			}
 		}
+		attachments, err := s.store.ListAttachmentsByPost(ctx, post.ID)
+		if err != nil {
+			return TopicViewPage{}, err
+		}
+		listing.Attachments = attachments
 		listings = append(listings, listing)
 	}
 	return TopicViewPage{

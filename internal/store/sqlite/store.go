@@ -386,12 +386,14 @@ func (s *Store) LookupUserSummaries(ctx context.Context, userIDs []string) (map[
 			return nil, fmt.Errorf("parse joined_at for user %q: %w", row.ID, err)
 		}
 		summaries[row.ID] = store.UserSummary{
-			ID:            row.ID,
-			Username:      row.Username,
-			JoinedAt:      joinedAt.UTC(),
-			PostCount:     row.PostCount,
-			SignatureMD:   row.SignatureMd,
-			SignatureHTML: row.SignatureHtml,
+			ID:              row.ID,
+			Username:        row.Username,
+			JoinedAt:        joinedAt.UTC(),
+			PostCount:       row.PostCount,
+			SignatureMD:     row.SignatureMd,
+			SignatureHTML:   row.SignatureHtml,
+			AvatarKey:       stringPtr(row.AvatarKey),
+			AvatarUpdatedAt: timePtr(row.AvatarUpdatedAt),
 		}
 	}
 	return summaries, nil

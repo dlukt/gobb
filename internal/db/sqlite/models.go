@@ -13,6 +13,21 @@ type AdminLock struct {
 	Name string
 }
 
+type Attachment struct {
+	ID             int64
+	UploaderUserID string
+	PostID         sql.NullInt64
+	OriginalName   string
+	StorageKey     string
+	MimeType       string
+	SizeBytes      int64
+	Width          sql.NullInt64
+	Height         sql.NullInt64
+	ChecksumSha256 string
+	CreatedAt      time.Time
+	DeletedAt      sql.NullTime
+}
+
 type AuditLog struct {
 	ID          int64
 	ActorUserID string

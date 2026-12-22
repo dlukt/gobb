@@ -53,14 +53,25 @@ func (h *handler) newTopicForm(w http.ResponseWriter, r *http.Request) {
 		h.renderStatus(w, r, http.StatusForbidden, "Forum is archived", "This forum is archived and no longer accepts new topics.")
 		return
 	}
-	h.renderNewTopicForm(w, r, http.StatusOK, board, "", "", "", "")
+	h.renderNewTopicForm(w, r, http.StatusOK, board, "", "", "", "", "")
 }
 
-func (h *handler) renderNewTopicForm(w http.ResponseWriter, r *http.Request, status int, board store.Forum, title, body, titleError, bodyError string) {
+func (h *handler) renderNewTopicForm(w http.ResponseWriter, r *http.Request, status int, board store.Forum, title, body, titleError, bodyError, attachmentError string) {
 	viewer := appauth.ViewerFromContext(r.Context())
 	category, err := h.forums.GetCategory(r.Context(), viewer, board.CategoryID)
 	if err != nil {
 		h.renderLookupError(w, r, err)
+		return
+	}
+	canAttach, err := h.forums.Authorizer().Can(r.Context(), viewer, board.ID, forum.PermissionAttach)
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
+	canAttach = canAttach && viewer.IsAuthenticated() && viewer.CanWrite()
+	maxAttachments, err := h.maxAttachmentsPerPost(r)
+	if err != nil {
+		h.renderBoardError(w, r, err)
 		return
 	}
 	action := fmt.Sprintf("/f/%d/topics", board.ID)
@@ -82,15 +93,18 @@ func (h *handler) renderNewTopicForm(w http.ResponseWriter, r *http.Request, sta
 	w.Header().Set("Cache-Control", "private, no-store")
 	h.renderPage(w, r, status, "New topic", "", canonical, func(page layouts.Page) templ.Component {
 		return pages.NewTopic(pages.NewTopicData{
-			Page:        page,
-			Breadcrumbs: breadcrumbs,
-			ForumTitle:  board.Title,
-			ForumHref:   forumHref(board),
-			Action:      action,
-			Title:       title,
-			Body:        body,
-			TitleError:  titleError,
-			BodyError:   bodyError,
+			Page:            page,
+			Breadcrumbs:     breadcrumbs,
+			ForumTitle:      board.Title,
+			ForumHref:       forumHref(board),
+			Action:          action,
+			Title:           title,
+			Body:            body,
+			TitleError:      titleError,
+			BodyError:       bodyError,
+			CanAttach:       canAttach,
+			MaxAttachments:  maxAttachments,
+			AttachmentError: attachmentError,
 		})
 	})
 }
@@ -109,29 +123,68 @@ func (h *handler) newTopicSubmit(w http.ResponseWriter, r *http.Request) {
 		h.renderStatus(w, r, http.StatusForbidden, "Forum is archived", "This forum is archived and no longer accepts new topics.")
 		return
 	}
-	_ = r.ParseForm()
+	defer cleanupMultipartForm(r)
+	if !h.parseUploadForm(w, r) {
+		return
+	}
 	titleRaw := r.PostFormValue("title")
 	bodyRaw := postBodyFormValue(r)
 	title, titleErr := forum.ValidateTopicTitle(titleRaw)
 	body, bodyErr := forum.ValidatePostBody(bodyRaw)
 	if titleErr != nil || bodyErr != nil {
-		h.renderNewTopicForm(w, r, http.StatusBadRequest, board, titleRaw, bodyRaw, errorMessage(titleErr), errorMessage(bodyErr))
+		h.renderNewTopicForm(w, r, http.StatusBadRequest, board, titleRaw, bodyRaw, errorMessage(titleErr), errorMessage(bodyErr), "")
 		return
+	}
+	viewer := appauth.ViewerFromContext(r.Context())
+	files := attachmentFiles(r)
+	maxAttachments, err := h.maxAttachmentsPerPost(r)
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
+	if int64(len(files)) > maxAttachments {
+		h.renderNewTopicForm(w, r, http.StatusBadRequest, board, titleRaw, bodyRaw, "", "", fmt.Sprintf("You can attach at most %d files to a post.", maxAttachments))
+		return
+	}
+	if len(files) > 0 {
+		allowed, err := h.forums.Authorizer().Can(r.Context(), viewer, board.ID, forum.PermissionAttach)
+		if err != nil {
+			h.renderBoardError(w, r, err)
+			return
+		}
+		if !allowed {
+			h.renderStatus(w, r, http.StatusForbidden, "Permission denied", "You do not have permission to upload attachments in this forum.")
+			return
+		}
 	}
 	if !h.checkPostingFlood(w, r) {
 		return
 	}
-	viewer := appauth.ViewerFromContext(r.Context())
-	result, err := h.forums.CreateTopic(r.Context(), viewer, board.ID, title, body)
+	attachmentIDs, handled, uploadErr := h.uploadAttachmentFiles(w, r, viewer, files)
+	if handled {
+		return
+	}
+	if uploadErr != nil {
+		if errors.Is(uploadErr, forum.ErrValidation) || errors.Is(uploadErr, forum.ErrForbidden) {
+			h.renderNewTopicForm(w, r, http.StatusBadRequest, board, titleRaw, bodyRaw, "", "", errorMessage(uploadErr))
+			return
+		}
+		h.renderWriteError(w, r, "create_topic", uploadErr)
+		return
+	}
+	result, err := h.forums.CreateTopic(r.Context(), viewer, board.ID, title, body, attachmentIDs...)
 	if err != nil {
 		if errors.Is(err, forum.ErrValidation) {
-			titleError, bodyError := "", ""
-			if validationField(err) == "title" {
+			titleError, bodyError, attachmentError := "", "", ""
+			switch validationField(err) {
+			case "title":
 				titleError = errorMessage(err)
-			} else {
+			case "attachments":
+				attachmentError = errorMessage(err)
+			default:
 				bodyError = errorMessage(err)
 			}
-			h.renderNewTopicForm(w, r, http.StatusBadRequest, board, titleRaw, bodyRaw, titleError, bodyError)
+			h.renderNewTopicForm(w, r, http.StatusBadRequest, board, titleRaw, bodyRaw, titleError, bodyError, attachmentError)
 			return
 		}
 		h.renderWriteError(w, r, "create_topic", err)
@@ -166,7 +219,10 @@ func (h *handler) replySubmit(w http.ResponseWriter, r *http.Request) {
 		h.renderStatus(w, r, http.StatusForbidden, "Topic is locked", "This topic is locked and no longer accepts replies.")
 		return
 	}
-	_ = r.ParseForm()
+	defer cleanupMultipartForm(r)
+	if !h.parseUploadForm(w, r) {
+		return
+	}
 	bodyRaw := postBodyFormValue(r)
 	body, bodyErr := forum.ValidatePostBody(bodyRaw)
 	var replyToPostID *int64
@@ -195,11 +251,52 @@ func (h *handler) replySubmit(w http.ResponseWriter, r *http.Request) {
 		h.renderTopicView(w, r, viewer, topic, 1, state, http.StatusBadRequest)
 		return
 	}
+	viewer := appauth.ViewerFromContext(r.Context())
+	files := attachmentFiles(r)
+	maxAttachments, err := h.maxAttachmentsPerPost(r)
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
+	}
+	if int64(len(files)) > maxAttachments {
+		state := topicReplyState{Body: bodyRaw, Error: fmt.Sprintf("You can attach at most %d files to a post.", maxAttachments)}
+		if replyToPostID != nil {
+			state.ReplyToPostID = *replyToPostID
+		}
+		h.renderTopicView(w, r, viewer, topic, 1, state, http.StatusBadRequest)
+		return
+	}
+	if len(files) > 0 {
+		allowed, err := h.forums.Authorizer().Can(r.Context(), viewer, board.ID, forum.PermissionAttach)
+		if err != nil {
+			h.renderBoardError(w, r, err)
+			return
+		}
+		if !allowed {
+			h.renderStatus(w, r, http.StatusForbidden, "Permission denied", "You do not have permission to upload attachments in this forum.")
+			return
+		}
+	}
 	if !h.checkPostingFlood(w, r) {
 		return
 	}
-	viewer := appauth.ViewerFromContext(r.Context())
-	result, err := h.forums.CreateReply(r.Context(), viewer, topic.ID, body, replyToPostID)
+	attachmentIDs, handled, uploadErr := h.uploadAttachmentFiles(w, r, viewer, files)
+	if handled {
+		return
+	}
+	if uploadErr != nil {
+		if errors.Is(uploadErr, forum.ErrValidation) {
+			state := topicReplyState{Body: bodyRaw, Error: errorMessage(uploadErr)}
+			if replyToPostID != nil {
+				state.ReplyToPostID = *replyToPostID
+			}
+			h.renderTopicView(w, r, viewer, topic, 1, state, http.StatusBadRequest)
+			return
+		}
+		h.renderWriteError(w, r, "create_reply", uploadErr)
+		return
+	}
+	result, err := h.forums.CreateReply(r.Context(), viewer, topic.ID, body, replyToPostID, attachmentIDs...)
 	if err != nil {
 		if errors.Is(err, forum.ErrValidation) {
 			state := topicReplyState{Body: bodyRaw, Error: errorMessage(err)}
@@ -211,6 +308,9 @@ func (h *handler) replySubmit(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, forum.ErrInvalidQuote) {
 			state := topicReplyState{Body: bodyRaw, Error: "The quoted post could not be found."}
+			if replyToPostID != nil {
+				state.ReplyToPostID = *replyToPostID
+			}
 			h.renderTopicView(w, r, viewer, topic, 1, state, http.StatusBadRequest)
 			return
 		}

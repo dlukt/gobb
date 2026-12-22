@@ -211,7 +211,11 @@ templ Topic(data TopicData) {
 							<article id={ post.Anchor } class="grid gap-4 p-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
 								<aside class="flex flex-col gap-3 border-b border-border pb-3 text-sm sm:border-b-0 sm:border-r sm:pb-0 sm:pr-4">
 									<div class="flex items-center gap-3">
-										<span aria-hidden="true" class="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground">{ authorInitials(post.AuthorName) }</span>
+										if post.AuthorAvatarHref != "" {
+											<img src={ templ.SafeURL(post.AuthorAvatarHref) } alt="" width="40" height="40" class="size-10 shrink-0 rounded-full border border-border bg-muted object-cover"/>
+										} else {
+											<span aria-hidden="true" class="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground">{ authorInitials(post.AuthorName) }</span>
+										}
 										<div class="min-w-0">
 											if post.AuthorName != "" {
 												if post.AuthorHref != "" {
@@ -296,6 +300,27 @@ templ Topic(data TopicData) {
 										<p class="rounded-md border border-dashed border-border bg-muted/40 px-3 py-4 text-sm text-muted-foreground">This post was deleted. Moderators can restore it.</p>
 									} else {
 										@partials.MarkdownHTMLWithConfig(post.BodyHTML, data.MarkdownConfig)
+										if len(post.Attachments) > 0 {
+											<ul class="mt-4 space-y-2" aria-label="Attachments">
+												for _, attachment := range post.Attachments {
+													<li>
+														if attachment.IsImage {
+															<figure class="inline-block max-w-full space-y-1">
+																<a href={ templ.SafeURL(attachment.Href) }>
+																	<img src={ templ.SafeURL(attachment.Href) } alt={ attachment.Name } loading="lazy" class="max-h-96 max-w-full rounded-lg border border-border"/>
+																</a>
+																<figcaption class="text-xs text-muted-foreground">{ attachment.Name } · { attachment.SizeLabel }</figcaption>
+															</figure>
+														} else {
+															<a href={ templ.SafeURL(attachment.Href) } class="attachment-card flex max-w-md items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm hover:bg-muted">
+																<span class="min-w-0 truncate font-medium">{ attachment.Name }</span>
+																<span class="shrink-0 text-xs text-muted-foreground">{ attachment.SizeLabel }</span>
+															</a>
+														}
+													</li>
+												}
+											</ul>
+										}
 										if post.AuthorSignatureHTML != "" || post.AuthorSignatureMD != "" {
 											<footer aria-label="Signature" class="mt-4 border-t border-border pt-3 text-sm text-muted-foreground">
 												if post.AuthorSignatureHTML != "" {
@@ -321,7 +346,7 @@ templ Topic(data TopicData) {
 					@card.Card() {
 						@card.Content(card.ContentProps{Class: "space-y-4"}) {
 							@formError("reply-error", data.ReplyError)
-							<form id="reply-form" method="post" action={ templ.SafeURL(data.ReplyAction) } class="space-y-4" novalidate>
+							<form id="reply-form" method="post" action={ templ.SafeURL(data.ReplyAction) } enctype="multipart/form-data" class="space-y-4" novalidate>
 								@partials.CSRFInput()
 								if data.ReplyToPostID > 0 {
 									<input type="hidden" name="reply_to_post_id" value={ strconv.FormatInt(data.ReplyToPostID, 10) }/>
@@ -342,6 +367,15 @@ templ Topic(data TopicData) {
 									>{ data.ReplyBody }</textarea>
 									<p id="reply-body-hint" class="text-xs text-muted-foreground">Markdown supported. Press Preview to check the rendered output.</p>
 								</div>
+								if data.CanAttach {
+									<div class="space-y-1.5">
+										@label.Label(label.Props{For: "reply-attachments"}) {
+											Attachments
+										}
+										<input id="reply-attachments" type="file" name="attachments" multiple accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,text/plain,application/zip" class="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-2.5 file:py-1.5 file:text-sm file:font-medium file:text-foreground"/>
+										<p class="text-xs text-muted-foreground">Up to { strconv.FormatInt(data.MaxAttachments, 10) } files per post. JPEG, PNG, GIF, WebP, PDF, plain text, or ZIP.</p>
+									</div>
+								}
 								<div class="flex flex-wrap items-center gap-2">
 									@button.Button(button.Props{
 										Type:       button.TypeButton,

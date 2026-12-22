@@ -174,12 +174,14 @@ type UserAuthState struct {
 
 // UserSummary holds the public author details shown alongside posts.
 type UserSummary struct {
-	ID            string
-	Username      string
-	JoinedAt      time.Time
-	PostCount     int64
-	SignatureMD   string
-	SignatureHTML string
+	ID              string
+	Username        string
+	JoinedAt        time.Time
+	PostCount       int64
+	SignatureMD     string
+	SignatureHTML   string
+	AvatarKey       *string
+	AvatarUpdatedAt *time.Time
 }
 
 // UserProfile holds forum-specific profile fields for an auth user.
@@ -265,6 +267,22 @@ type PostSearchResult struct {
 	CategoryTitle string
 	CategorySlug  string
 	Rank          float64
+}
+
+// Attachment is an uploaded post attachment. PostID is nil for pending uploads.
+type Attachment struct {
+	ID             int64
+	UploaderUserID string
+	PostID         *int64
+	OriginalName   string
+	StorageKey     string
+	MIMEType       string
+	SizeBytes      int64
+	Width          *int64
+	Height         *int64
+	ChecksumSHA256 string
+	CreatedAt      time.Time
+	DeletedAt      *time.Time
 }
 
 // UserSettings holds per-user forum preferences.
@@ -591,6 +609,8 @@ type Store interface {
 	EnsureUserProfile(ctx context.Context, userID string) (UserProfile, error)
 	GetUserProfile(ctx context.Context, userID string) (UserProfile, error)
 	UpdateUserProfile(ctx context.Context, profile UserProfile) (UserProfile, error)
+	// UpdateUserAvatar replaces a user's avatar storage key and timestamp.
+	UpdateUserAvatar(ctx context.Context, userID, avatarKey string, updatedAt time.Time) (UserProfile, error)
 	// UserDefaultsInitialized reports whether initial account defaults (profile,
 	// settings, and initial Registered group membership) were completed.
 	UserDefaultsInitialized(ctx context.Context, userID string) (bool, error)
@@ -865,4 +885,18 @@ type Store interface {
 	// CountUnreadPMMessages counts live messages from other participants newer
 	// than userID's last read mark.
 	CountUnreadPMMessages(ctx context.Context, conversationID int64, userID string) (int64, error)
+
+	CreateAttachment(ctx context.Context, attachment Attachment) (Attachment, error)
+	GetAttachmentByID(ctx context.Context, id int64) (Attachment, error)
+	ListAttachmentsByPost(ctx context.Context, postID int64) ([]Attachment, error)
+	CountAttachmentsByPost(ctx context.Context, postID int64) (int64, error)
+	// BindAttachmentToPost attaches a pending upload owned by uploaderUserID to
+	// postID. It returns ErrNotFound when the attachment is missing, not owned,
+	// already bound, or deleted.
+	BindAttachmentToPost(ctx context.Context, attachmentID int64, uploaderUserID string, postID int64) (Attachment, error)
+	// ListPendingAttachmentsBefore returns unbound uploads created before the cutoff.
+	ListPendingAttachmentsBefore(ctx context.Context, createdBefore time.Time, limit int64) ([]Attachment, error)
+	// DeletePendingAttachment deletes an unbound attachment row, returning
+	// ErrNotFound when it has since been bound or deleted.
+	DeletePendingAttachment(ctx context.Context, id int64) (Attachment, error)
 }

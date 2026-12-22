@@ -15,8 +15,10 @@ var ErrPageOutOfRange = errors.New("page out of range")
 
 // UserSummary is the public user identity needed by board listings.
 type UserSummary struct {
-	ID       string
-	Username string
+	ID              string
+	Username        string
+	AvatarKey       *string
+	AvatarUpdatedAt *time.Time
 }
 
 // LastPostSummary describes the latest post shown in a forum listing.

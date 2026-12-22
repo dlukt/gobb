@@ -235,12 +235,14 @@ func newAccountFixtureWithHarness(t *testing.T, open func(*testing.T, email.Send
 		t.Fatalf("NewAdapter: %v", err)
 	}
 	handler, err := NewHandler(Config{
-		BaseURL:     testBaseURL,
-		Auth:        adapter,
-		Store:       st,
-		AppSecret:   secret,
-		Logger:      discardTestLogger(),
-		RateLimiter: limiter,
+		BaseURL:        testBaseURL,
+		Auth:           adapter,
+		Store:          st,
+		AppSecret:      secret,
+		Logger:         discardTestLogger(),
+		RateLimiter:    limiter,
+		DataDir:        harness.Config.DataDir,
+		MaxUploadBytes: harness.Config.MaxUploadBytes,
 	})
 	if err != nil {
 		t.Fatalf("NewHandler: %v", err)

@@ -1,7 +1,7 @@
 # gobb — Implementation Plan
 
 **Status:** Active
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-22
 **Spec:** [docs/SPEC.md](SPEC.md)
 
 This is the working checklist for implementing gobb. It exists so work can resume
@@ -44,16 +44,17 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3, M4
 - **Current milestone:** M5 — Community features
-- **Next task:** 5.4 — Attachments and avatars
+- **Next task:** 5.5 — Maintenance and counters
 - **Blocked:** none
-- **Working tree at last update:** M5 task 5.3 complete: PostgreSQL `tsvector`/GIN
-  search with `websearch_to_tsquery`, SQLite FTS5 `unicode61`/BM25 search,
-  permission-filtered relevance/recency search with forum/author filters,
-  pagination, rate-limit hook, sanitized highlighted excerpts, transactional
-  index maintenance across writes/edits/deletes/restores/moves/splits/merges,
-  and an audited admin search-index rebuild action. Verified with store/forum/
-  HTTP/search/admin tests on SQLite and PostgreSQL plus Chromium/browser-safe
-  templates. Ready to start task 5.4.
+- **Working tree at last update:** M5 task 5.4 complete: local disk media
+  storage under `DATA_DIR` (`uploads`/`avatars` with random keys, atomic writes,
+  startup temp cleanup), attachment upload validation (content sniffing,
+  allowlist, size/image dimension limits, decode/re-encode, SHA-256 checksums,
+  pending uploads, 24h orphan cleanup), transactional post attachment binding
+  on topic/reply/edit, permission-checked downloads with safe headers, inline
+  image/card rendering, and avatar upload processing/serving with generated
+  initials SVG fallback. Verified with store/forum/HTTP/storage tests on SQLite
+  and PostgreSQL, browser upload test, and full gates. Ready to start task 5.5.
 
 ## Acceptance/verification commands (reference)
 
@@ -831,7 +832,7 @@ avatars, maintenance jobs.
   > `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`, and full
   > PostgreSQL-backed tests (local PostgreSQL 18.7). Next: M5 task 5.4.
 
-- [ ] **5.4 Attachments and avatars**
+- [x] **5.4 Attachments and avatars**
   - Implement local disk storage (`DATA_DIR`), upload validation (sniffing,
     allowlist, size/dimension limits, re-encode images where possible, checksum,
     random keys, orphan cleanup), post attachment binding/download with permission
@@ -840,6 +841,23 @@ avatars, maintenance jobs.
     fallback; gated by verification/upload permissions.
   - Verify: upload security/access-control tests; private-forum attachment denial;
     browser upload test if feasible.
+  > Note: Added migration `00014_attachments`, dual-dialect attachment/avatar
+  > queries and stores, and `internal/storage` with path-safe atomic local disk
+  > storage under `DATA_DIR`. Added content-sniffed upload validation for JPEG,
+  > PNG, GIF, WebP, PDF, plain text, and ZIP with size/source-dimension limits,
+  > image re-encoding (WebP/GIF avatars normalized to bounded PNG), SHA-256
+  > checksums, random keys, pending uploads, startup temp cleanup, and 24h
+  > orphan cleanup. Wired multipart topic/reply/edit attachment binding
+  > transactionally with attach-permission checks and per-post limits,
+  > permission-checked `/attachments/{id}` downloads (inline safe images,
+  > attachment cards, nosniff/Content-Disposition), topic rendering, and
+  > profile/topic avatars with `/avatars/{userID}` stored-image serving plus
+  > generated initials SVG fallback. Gated uploads by verification, forum
+  > `attach` permission, and the upload rate-limit hook. Added storage, shared
+  > store (SQLite + PostgreSQL), forum media, HTTP access-control, and Chromium
+  > browser upload tests. Verified with `make fmt`, `make generate`, `make sqlc`,
+  > `make css`, `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`,
+  > and full PostgreSQL-backed tests. Next: M5 task 5.5.
 
 - [ ] **5.5 Maintenance and counters**
   - Implement/admin maintenance actions: recount forum/topic/user counters, rebuild
@@ -1338,3 +1356,16 @@ known, what changed, verification run, next step.
   Verified with `make fmt`, `make generate`, `make sqlc`, `make css`,
   `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`, and full
   PostgreSQL-backed tests. Next: M5 task 5.4.
+
+- **2026-12-22** — M5 task 5.4 complete. Added `attachments` migration/schema
+  and dual-dialect queries/stores, local media storage under `DATA_DIR` with
+  atomic random-key writes and temp cleanup, content-sniffed attachment/avatar
+  validation with re-encoding and checksums, transactional attachment binding on
+  topic/reply/edit, permission-checked downloads with safe headers, inline
+  image/attachment-card rendering, avatar upload/processing/serving with
+  generated initials fallback, verification/attach-permission/upload-rate-limit
+  enforcement, and 24h orphan upload cleanup. Added storage/store/forum/HTTP
+  security and access-control tests (SQLite + PostgreSQL) plus a Chromium
+  browser upload test. Verified with `make fmt`, `make generate`, `make sqlc`,
+  `make css`, `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`,
+  and full PostgreSQL-backed tests. Next: M5 task 5.5.

@@ -66,3 +66,12 @@ WHERE user_id = ?;
 UPDATE user_profiles
 SET defaults_initialized = 1
 WHERE user_id = ?;
+
+-- name: UpdateUserAvatar :one
+UPDATE user_profiles
+SET avatar_key = ?,
+    avatar_updated_at = ?,
+    updated_at = ?
+WHERE user_id = ?
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
+          last_active_at, post_count, topic_count, created_at, updated_at;

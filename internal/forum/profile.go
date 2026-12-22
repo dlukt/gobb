@@ -18,16 +18,18 @@ const (
 
 // Profile is the public identity and biography shown on a member profile.
 type Profile struct {
-	UserID        string
-	Username      string
-	JoinedAt      time.Time
-	Bio           string
-	Location      string
-	Website       string
-	SignatureMD   string
-	SignatureHTML string
-	PostCount     int64
-	TopicCount    int64
+	UserID          string
+	Username        string
+	AvatarKey       *string
+	AvatarUpdatedAt *time.Time
+	JoinedAt        time.Time
+	Bio             string
+	Location        string
+	Website         string
+	SignatureMD     string
+	SignatureHTML   string
+	PostCount       int64
+	TopicCount      int64
 }
 
 // ProfileTopic is a topic authored by the profile owner.
@@ -102,16 +104,18 @@ func (s *Service) GetPublicProfile(ctx context.Context, viewer *auth.Viewer, use
 	renderer := markdown.NewWithConfig(markdownConfig)
 	result := PublicProfile{
 		Profile: Profile{
-			UserID:        userID,
-			Username:      summary.Username,
-			JoinedAt:      summary.JoinedAt,
-			Bio:           userProfile.Bio,
-			Location:      userProfile.Location,
-			Website:       userProfile.Website,
-			SignatureMD:   userProfile.SignatureMD,
-			SignatureHTML: userProfile.SignatureHTML,
-			PostCount:     userProfile.PostCount,
-			TopicCount:    userProfile.TopicCount,
+			UserID:          userID,
+			Username:        summary.Username,
+			AvatarKey:       userProfile.AvatarKey,
+			AvatarUpdatedAt: userProfile.AvatarUpdatedAt,
+			JoinedAt:        summary.JoinedAt,
+			Bio:             userProfile.Bio,
+			Location:        userProfile.Location,
+			Website:         userProfile.Website,
+			SignatureMD:     userProfile.SignatureMD,
+			SignatureHTML:   userProfile.SignatureHTML,
+			PostCount:       userProfile.PostCount,
+			TopicCount:      userProfile.TopicCount,
 		},
 		RecentTopics: []ProfileTopic{},
 		RecentPosts:  []ProfilePost{},

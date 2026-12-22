@@ -19,8 +19,10 @@ import (
 	"github.com/dlukt/gobb/internal/auth"
 	"github.com/dlukt/gobb/internal/config"
 	"github.com/dlukt/gobb/internal/database"
+	"github.com/dlukt/gobb/internal/forum"
 	apphttp "github.com/dlukt/gobb/internal/http"
 	"github.com/dlukt/gobb/internal/seed"
+	"github.com/dlukt/gobb/internal/storage"
 	"github.com/dlukt/gobb/internal/store"
 	postgresstore "github.com/dlukt/gobb/internal/store/postgres"
 	sqlitestore "github.com/dlukt/gobb/internal/store/sqlite"
@@ -88,11 +90,19 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 		return err
 	}
 
+	mediaStore, err := storage.NewLocal(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	if _, err := forum.CleanupOrphanUploads(ctx, st, mediaStore, time.Now().UTC()); err != nil {
+		logger.Warn("orphan upload cleanup failed", "error", err)
+	}
 	authAdapter, err := auth.NewAdapter(auth.AdapterConfig{
-		Service:        authSvc,
-		BaseURL:        cfg.BaseURL,
-		AppSecret:      cfg.AppSecret,
-		TrustedProxies: cfg.TrustedProxies,
+		Service:           authSvc,
+		BaseURL:           cfg.BaseURL,
+		AppSecret:         cfg.AppSecret,
+		TrustedProxies:    cfg.TrustedProxies,
+		MaxMultipartBytes: multipartUploadBudget(st, cfg.MaxUploadBytes),
 		Hooks: auth.Hooks{
 			IsBanned:                 banCheckHook(st),
 			RequireEmailVerification: requireEmailVerificationHook(st),
@@ -110,6 +120,9 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 		AppSecret:      cfg.AppSecret,
 		TrustedProxies: cfg.TrustedProxies,
 		Logger:         logger,
+		DataDir:        cfg.DataDir,
+		MaxUploadBytes: cfg.MaxUploadBytes,
+		Storage:        mediaStore,
 	})
 	if err != nil {
 		return err
@@ -154,6 +167,28 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 		}
 		return nil
 	}
+}
+
+func multipartUploadBudget(st store.Store, maxUploadBytes int64) int64 {
+	if maxUploadBytes <= 0 {
+		maxUploadBytes = config.DefaultMaxUploadBytes
+	}
+	attachments := int64(5)
+	if raw, err := st.GetSetting(context.Background(), "uploads.max_attachments_per_post"); err == nil {
+		if parsed, parseErr := strconv.ParseInt(strings.TrimSpace(raw), 10, 64); parseErr == nil && parsed > 0 {
+			attachments = parsed
+		}
+	}
+	if attachments > 100 {
+		attachments = 100
+	}
+	// Include room for form fields, multipart framing, and an oversized file so
+	// handlers can return a clear validation error.
+	budget := maxUploadBytes*(attachments+1) + (1 << 20)
+	if budget < 2<<20 {
+		budget = 2 << 20
+	}
+	return budget
 }
 
 func openStore(db *database.DB) (store.Store, error) {

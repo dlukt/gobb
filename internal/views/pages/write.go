@@ -8,32 +8,39 @@ import (
 
 // NewTopicData is the new topic form page model.
 type NewTopicData struct {
-	Page        layouts.Page
-	Breadcrumbs []partials.Breadcrumb
-	ForumTitle  string
-	ForumHref   string
-	Action      string
-	Title       string
-	Body        string
-	TitleError  string
-	BodyError   string
+	Page            layouts.Page
+	Breadcrumbs     []partials.Breadcrumb
+	ForumTitle      string
+	ForumHref       string
+	Action          string
+	Title           string
+	Body            string
+	TitleError      string
+	BodyError       string
+	CanAttach       bool
+	MaxAttachments  int64
+	AttachmentError string
 }
 
 // EditPostData is the edit post form page model.
 type EditPostData struct {
-	Page           layouts.Page
-	Breadcrumbs    []partials.Breadcrumb
-	MarkdownConfig markdown.Config
-	TopicTitle     string
-	TopicHref      string
-	PostNumber     int64
-	Action         string
-	Body           string
-	EditReason     string
-	BodyError      string
-	ReasonError    string
-	Revisions      []PostRevisionCard
-	ShowRevisions  bool
+	Page            layouts.Page
+	Breadcrumbs     []partials.Breadcrumb
+	MarkdownConfig  markdown.Config
+	TopicTitle      string
+	TopicHref       string
+	PostNumber      int64
+	Action          string
+	Body            string
+	EditReason      string
+	BodyError       string
+	ReasonError     string
+	Attachments     []AttachmentCard
+	CanAttach       bool
+	MaxAttachments  int64
+	AttachmentError string
+	Revisions       []PostRevisionCard
+	ShowRevisions   bool
 }
 
 // PostRevisionCard is one prior revision shown to moderators.

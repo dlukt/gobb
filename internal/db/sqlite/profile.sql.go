@@ -245,6 +245,50 @@ func (q *Queries) MarkUserDefaultsInitialized(ctx context.Context, userID string
 	return result.RowsAffected()
 }
 
+const updateUserAvatar = `-- name: UpdateUserAvatar :one
+UPDATE user_profiles
+SET avatar_key = ?,
+    avatar_updated_at = ?,
+    updated_at = ?
+WHERE user_id = ?
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
+          last_active_at, post_count, topic_count, created_at, updated_at
+`
+
+type UpdateUserAvatarParams struct {
+	AvatarKey       sql.NullString
+	AvatarUpdatedAt sql.NullTime
+	UpdatedAt       time.Time
+	UserID          string
+}
+
+func (q *Queries) UpdateUserAvatar(ctx context.Context, arg UpdateUserAvatarParams) (UserProfile, error) {
+	row := q.db.QueryRowContext(ctx, updateUserAvatar,
+		arg.AvatarKey,
+		arg.AvatarUpdatedAt,
+		arg.UpdatedAt,
+		arg.UserID,
+	)
+	var i UserProfile
+	err := row.Scan(
+		&i.UserID,
+		&i.AvatarKey,
+		&i.AvatarUpdatedAt,
+		&i.Bio,
+		&i.Location,
+		&i.Website,
+		&i.SignatureMd,
+		&i.SignatureHtml,
+		&i.DefaultsInitialized,
+		&i.LastActiveAt,
+		&i.PostCount,
+		&i.TopicCount,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const updateUserProfile = `-- name: UpdateUserProfile :one
 UPDATE user_profiles
 SET bio = ?,

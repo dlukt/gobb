@@ -21,7 +21,7 @@ templ EditPost(data EditPostData) {
 		<div class="mt-6">
 			@card.Card() {
 				@card.Content(card.ContentProps{Class: "space-y-4"}) {
-					<form id="edit-post-form" method="post" action={ templ.SafeURL(data.Action) } class="space-y-4" novalidate>
+					<form id="edit-post-form" method="post" action={ templ.SafeURL(data.Action) } enctype="multipart/form-data" class="space-y-4" novalidate>
 						@partials.CSRFInput()
 						<div class="space-y-1.5">
 							@label.Label(label.Props{For: "edit-body"}) {
@@ -57,6 +57,28 @@ templ EditPost(data EditPostData) {
 								<p id="edit-reason-error" class="text-sm text-destructive">{ data.ReasonError }</p>
 							}
 						</div>
+						if len(data.Attachments) > 0 {
+							<div class="space-y-1.5">
+								<p class="text-sm font-medium">Attachments</p>
+								<ul class="space-y-1 text-sm">
+									for _, attachment := range data.Attachments {
+										<li><a href={ templ.SafeURL(attachment.Href) } class="text-primary hover:underline">{ attachment.Name }</a> <span class="text-xs text-muted-foreground">({ attachment.SizeLabel })</span></li>
+									}
+								</ul>
+							</div>
+						}
+						if data.CanAttach {
+							<div class="space-y-1.5">
+								@label.Label(label.Props{For: "edit-attachments"}) {
+									Add attachments
+								}
+								<input id="edit-attachments" type="file" name="attachments" multiple accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,text/plain,application/zip" class="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-2.5 file:py-1.5 file:text-sm file:font-medium file:text-foreground"/>
+								<p class="text-xs text-muted-foreground">Up to { strconv.FormatInt(data.MaxAttachments, 10) } files per post. JPEG, PNG, GIF, WebP, PDF, plain text, or ZIP.</p>
+								if data.AttachmentError != "" {
+									<p id="attachments-error" class="text-sm text-destructive">{ data.AttachmentError }</p>
+								}
+							</div>
+						}
 						<div class="flex flex-wrap items-center gap-2">
 							@button.Button(button.Props{
 								Type:       button.TypeButton,

@@ -7,6 +7,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 )
 
@@ -35,19 +36,23 @@ SELECT u.id,
        u.created_at AS joined_at,
        COALESCE(p.post_count, 0) AS post_count,
        COALESCE(p.signature_md, '') AS signature_md,
-       COALESCE(p.signature_html, '') AS signature_html
+       COALESCE(p.signature_html, '') AS signature_html,
+       p.avatar_key AS avatar_key,
+       p.avatar_updated_at AS avatar_updated_at
 FROM users u
 LEFT JOIN user_profiles p ON p.user_id = u.id
 WHERE u.id IN (/*SLICE:user_ids*/?)
 `
 
 type ListUserCardsByIDsRow struct {
-	ID            string
-	Username      string
-	JoinedAt      string
-	PostCount     int64
-	SignatureMd   string
-	SignatureHtml string
+	ID              string
+	Username        string
+	JoinedAt        string
+	PostCount       int64
+	SignatureMd     string
+	SignatureHtml   string
+	AvatarKey       sql.NullString
+	AvatarUpdatedAt sql.NullTime
 }
 
 func (q *Queries) ListUserCardsByIDs(ctx context.Context, userIds []string) ([]ListUserCardsByIDsRow, error) {
@@ -76,6 +81,8 @@ func (q *Queries) ListUserCardsByIDs(ctx context.Context, userIds []string) ([]L
 			&i.PostCount,
 			&i.SignatureMd,
 			&i.SignatureHtml,
+			&i.AvatarKey,
+			&i.AvatarUpdatedAt,
 		); err != nil {
 			return nil, err
 		}

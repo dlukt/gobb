@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -122,6 +123,7 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 		return
 	}
 	canModerate := false
+	canAttach := false
 	editWindowMinutes := int64(60)
 	if viewer.IsAuthenticated() && viewer.CanWrite() {
 		permissions, err := h.forums.Authorizer().ForumPermissions(r.Context(), viewer, result.Forum.ID)
@@ -130,11 +132,17 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			return
 		}
 		canModerate = permissions.Has(forum.PermissionModerate)
+		canAttach = permissions.Has(forum.PermissionAttach) && topicLive
 		editWindowMinutes, err = h.forums.EditWindowMinutes(r.Context())
 		if err != nil {
 			h.renderBoardError(w, r, err)
 			return
 		}
+	}
+	maxAttachments, err := h.maxAttachmentsPerPost(r)
+	if err != nil {
+		h.renderBoardError(w, r, err)
+		return
 	}
 	var (
 		canTrack bool
@@ -216,9 +224,15 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 				})
 			}
 		}
+		if post.DeletedAt == nil {
+			card.Attachments = attachmentCards(listing.Attachments)
+		}
 		if listing.Author != nil {
 			card.AuthorName = listing.Author.User.Username
 			card.AuthorHref = userHref(listing.Author.User)
+			if listing.Author.User.ID != "" && listing.Author.User.AvatarKey != nil {
+				card.AuthorAvatarHref = "/avatars/" + url.PathEscape(listing.Author.User.ID)
+			}
 			card.AuthorPostCount = listing.Author.PostCount
 			card.AuthorRank = forum.RankTitle(ranks, listing.Author.PostCount)
 			joined := listing.Author.JoinedAt
@@ -259,6 +273,8 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			Pagination:     pagination,
 			HasPosts:       len(posts) > 0,
 			CanReply:       canReply,
+			CanAttach:      canAttach,
+			MaxAttachments: maxAttachments,
 			ReplyAction:    replyAction,
 			ReplyBody:      state.Body,
 			ReplyToPostID:  state.ReplyToPostID,

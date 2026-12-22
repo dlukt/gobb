@@ -359,8 +359,6 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 	routeHandler := http.HandlerFunc(h.route)
 	for _, path := range []string{
 		"/members",
-		"/attachments/1",
-		"/avatars/1",
 	} {
 		rec := get(t, routeHandler, path)
 		if rec.Code != http.StatusNotImplemented {
@@ -368,6 +366,12 @@ func TestScaffoldRoutesAndAdminGuard(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), "Not implemented yet") {
 			t.Errorf("GET %s missing placeholder page", path)
+		}
+	}
+	for _, path := range []string{"/attachments/1", "/avatars/not-a-uuid"} {
+		rec := get(t, routeHandler, path)
+		if rec.Code == http.StatusNotImplemented {
+			t.Errorf("GET %s still serves placeholder page", path)
 		}
 	}
 

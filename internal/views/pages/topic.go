@@ -47,6 +47,8 @@ type TopicData struct {
 	Pagination     partials.PaginationData
 	HasPosts       bool
 	CanReply       bool
+	CanAttach      bool
+	MaxAttachments int64
 	ReplyAction    string
 	ReplyBody      string
 	ReplyToPostID  int64
@@ -77,17 +79,30 @@ type PostCard struct {
 	EditedAt            string
 	AuthorName          string
 	AuthorHref          string
+	AuthorAvatarHref    string
 	AuthorRank          string
 	AuthorPostCount     int64
 	AuthorJoined        string
 	AuthorSignatureMD   string
 	AuthorSignatureHTML string
+	Attachments         []AttachmentCard
 	QuoteHref           string
 	EditHref            string
 	ReportAction        string
 	DeleteAction        string
 	Deleted             bool
 	RestoreAction       string
+}
+
+// AttachmentCard is a post attachment rendered inline (images) or as a
+// download card (other allowed file types).
+type AttachmentCard struct {
+	ID        int64
+	Href      string
+	Name      string
+	SizeLabel string
+	MIMEType  string
+	IsImage   bool
 }
 
 func authorInitials(name string) string {

@@ -31,20 +31,26 @@ type AdapterConfig struct {
 	BaseURL        string
 	AppSecret      []byte
 	TrustedProxies []netip.Prefix
-	Hooks          Hooks
-	Logger         *slog.Logger
+	// MaxMultipartBytes bounds multipart upload request bodies before CSRF
+	// validation parses the form. Non-positive uses defaultMaxMultipartBytes.
+	MaxMultipartBytes int64
+	Hooks             Hooks
+	Logger            *slog.Logger
 }
 
 // Adapter owns cookie sessions, CSRF protection, and viewer middleware around
 // the external auth management service.
 type Adapter struct {
-	svc            authpkg.ManagementService
-	sessions       *CookieManager
-	csrf           *csrfProtection
-	trustedProxies []netip.Prefix
-	hooks          Hooks
-	logger         *slog.Logger
+	svc               authpkg.ManagementService
+	sessions          *CookieManager
+	csrf              *csrfProtection
+	trustedProxies    []netip.Prefix
+	maxMultipartBytes int64
+	hooks             Hooks
+	logger            *slog.Logger
 }
+
+const defaultMaxMultipartBytes = int64(64 << 20)
 
 // NewAdapter validates configuration and builds the auth request adapter.
 func NewAdapter(cfg AdapterConfig) (*Adapter, error) {
@@ -64,13 +70,18 @@ func NewAdapter(cfg AdapterConfig) (*Adapter, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	maxMultipartBytes := cfg.MaxMultipartBytes
+	if maxMultipartBytes <= 0 {
+		maxMultipartBytes = defaultMaxMultipartBytes
+	}
 	return &Adapter{
-		svc:            cfg.Service,
-		sessions:       NewCookieManager(cfg.Service, secure),
-		csrf:           csrf,
-		trustedProxies: append([]netip.Prefix(nil), cfg.TrustedProxies...),
-		hooks:          cfg.Hooks,
-		logger:         logger,
+		svc:               cfg.Service,
+		sessions:          NewCookieManager(cfg.Service, secure),
+		csrf:              csrf,
+		trustedProxies:    append([]netip.Prefix(nil), cfg.TrustedProxies...),
+		maxMultipartBytes: maxMultipartBytes,
+		hooks:             cfg.Hooks,
+		logger:            logger,
 	}, nil
 }
 
@@ -113,6 +124,11 @@ func (a *Adapter) Logout(ctx context.Context, w http.ResponseWriter, r *http.Req
 func (a *Adapter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
+		defer func() {
+			if r.MultipartForm != nil {
+				_ = r.MultipartForm.RemoveAll()
+			}
+		}()
 		token, err := a.csrf.ensure(w, r)
 		if err != nil {
 			a.logger.Error("issue csrf token failed")
@@ -124,8 +140,16 @@ func (a *Adapter) Middleware(next http.Handler) http.Handler {
 		if !isSafeMethod(r.Method) {
 			// Bound form parsing before CSRF middleware reads a form token so an
 			// oversized body cannot be parsed ahead of per-handler form limits.
+			// Multipart uploads use the configured upload budget instead.
 			if r.Body != nil {
-				r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+				limit := int64(maxFormBytes)
+				if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+					limit = a.maxMultipartBytes
+					if limit <= 0 {
+						limit = defaultMaxMultipartBytes
+					}
+				}
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}
 			if err := a.csrf.validate(r); err != nil {
 				http.Error(w, "invalid csrf token", http.StatusForbidden)

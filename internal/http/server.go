@@ -22,6 +22,7 @@ import (
 	appauth "github.com/dlukt/gobb/internal/auth"
 	appconfig "github.com/dlukt/gobb/internal/config"
 	"github.com/dlukt/gobb/internal/forum"
+	"github.com/dlukt/gobb/internal/storage"
 	"github.com/dlukt/gobb/internal/store"
 	"github.com/dlukt/gobb/internal/views/layouts"
 	"github.com/dlukt/gobb/internal/views/pages"
@@ -57,6 +58,13 @@ type Config struct {
 	// RateLimiter, when set, receives abuse-control checks for sensitive
 	// account actions. Nil allows all requests until M6 installs the default.
 	RateLimiter RateLimiter
+	// DataDir is the runtime data root. When Storage is nil and Store is set,
+	// a local disk media store is created under DataDir.
+	DataDir string
+	// MaxUploadBytes is the configured MAX_UPLOAD_BYTES per-file cap.
+	MaxUploadBytes int64
+	// Storage overrides the local media store (primarily for tests).
+	Storage storage.Store
 }
 
 type handler struct {
@@ -128,7 +136,18 @@ func newHandler(cfg Config) (*handler, error) {
 	var adminSettings *adminpkg.SettingsService
 	var adminMaintenance *adminpkg.MaintenanceService
 	if cfg.Store != nil {
+		mediaStore := cfg.Storage
+		if mediaStore == nil && strings.TrimSpace(cfg.DataDir) != "" {
+			local, storageErr := storage.NewLocal(cfg.DataDir)
+			if storageErr != nil {
+				return nil, storageErr
+			}
+			mediaStore = local
+		}
 		forums = forum.NewService(cfg.Store)
+		if mediaStore != nil {
+			forums.ConfigureMedia(mediaStore, cfg.MaxUploadBytes)
+		}
 		adminBoard = adminpkg.NewBoardService(cfg.Store)
 		var authSvc authpkg.ManagementService
 		if cfg.Auth != nil {
@@ -198,6 +217,7 @@ func (h *handler) registerRoutes() {
 	h.registerReportRoutes()
 	h.registerCommunityRoutes()
 	h.registerMessageRoutes()
+	h.registerMediaRoutes()
 	h.registerAdminRoutes()
 	h.registerScaffoldRoutes()
 }

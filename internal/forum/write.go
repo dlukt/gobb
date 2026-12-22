@@ -132,7 +132,7 @@ func FormatQuoteMarkdown(username, body string) string {
 
 // CreateTopic creates a topic and its first post in one transaction, updating
 // forum, topic, and author counters and last-post pointers.
-func (s *Service) CreateTopic(ctx context.Context, viewer *auth.Viewer, forumID int64, title, body string) (TopicWriteResult, error) {
+func (s *Service) CreateTopic(ctx context.Context, viewer *auth.Viewer, forumID int64, title, body string, attachmentIDs ...int64) (TopicWriteResult, error) {
 	if !viewer.IsAuthenticated() || !viewer.CanWrite() {
 		return TopicWriteResult{}, ErrForbidden
 	}
@@ -208,6 +208,9 @@ func (s *Service) CreateTopic(ctx context.Context, viewer *auth.Viewer, forumID 
 			if !permissions.Has(PermissionView) || !permissions.Has(PermissionPostTopic) {
 				return ErrForbidden
 			}
+			if len(attachmentIDs) > 0 && !permissions.Has(PermissionAttach) {
+				return ErrForbidden
+			}
 			if currentForum.IsArchived {
 				return ErrForumArchived
 			}
@@ -246,6 +249,15 @@ func (s *Service) CreateTopic(ctx context.Context, viewer *auth.Viewer, forumID 
 			}
 			if err := syncPostSearch(ctx, tx, post, topic.Title); err != nil {
 				return err
+			}
+			if len(attachmentIDs) > 0 {
+				maxAttachments, err := positiveSetting(ctx, tx, settingMaxAttachmentsPerPost, defaultAttachmentsPerPost)
+				if err != nil {
+					return err
+				}
+				if err := bindAttachmentsToPost(ctx, tx, authorID, post.ID, attachmentIDs, maxAttachments); err != nil {
+					return err
+				}
 			}
 			updatedTopic, err := tx.SetTopicFirstPost(ctx, topic.ID, post.ID, now, authorID)
 			if err != nil {
@@ -286,7 +298,7 @@ func (s *Service) CreateTopic(ctx context.Context, viewer *auth.Viewer, forumID 
 
 // CreateReply creates a reply in one transaction, allocating the post number
 // atomically and updating topic, forum, and author counters/pointers.
-func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID int64, body string, replyToPostID *int64) (ReplyWriteResult, error) {
+func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID int64, body string, replyToPostID *int64, attachmentIDs ...int64) (ReplyWriteResult, error) {
 	if !viewer.IsAuthenticated() || !viewer.CanWrite() {
 		return ReplyWriteResult{}, ErrForbidden
 	}
@@ -392,6 +404,9 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 			if !permissions.Has(PermissionView) || !permissions.Has(PermissionReply) {
 				return ErrForbidden
 			}
+			if len(attachmentIDs) > 0 && !permissions.Has(PermissionAttach) {
+				return ErrForbidden
+			}
 			if currentForum.IsArchived {
 				return ErrForumArchived
 			}
@@ -447,6 +462,15 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 			}
 			if err := syncPostSearch(ctx, tx, post, currentTopic.Title); err != nil {
 				return err
+			}
+			if len(attachmentIDs) > 0 {
+				maxAttachments, err := positiveSetting(ctx, tx, settingMaxAttachmentsPerPost, defaultAttachmentsPerPost)
+				if err != nil {
+					return err
+				}
+				if err := bindAttachmentsToPost(ctx, tx, authorID, post.ID, attachmentIDs, maxAttachments); err != nil {
+					return err
+				}
 			}
 			updatedTopic, err := tx.RecordTopicReply(ctx, currentTopic.ID, post.ID, now, authorID)
 			if err != nil {

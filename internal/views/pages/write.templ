@@ -1,6 +1,8 @@
 package pages
 
 import (
+	"strconv"
+
 	"github.com/dlukt/gobb/components/button"
 	"github.com/dlukt/gobb/components/card"
 	"github.com/dlukt/gobb/components/input"
@@ -19,7 +21,7 @@ templ NewTopic(data NewTopicData) {
 		<div class="mt-6">
 			@card.Card() {
 				@card.Content(card.ContentProps{Class: "space-y-4"}) {
-					<form id="new-topic-form" method="post" action={ templ.SafeURL(data.Action) } class="space-y-4" novalidate>
+					<form id="new-topic-form" method="post" action={ templ.SafeURL(data.Action) } enctype="multipart/form-data" class="space-y-4" novalidate>
 						@partials.CSRFInput()
 						<div class="space-y-1.5">
 							@label.Label(label.Props{For: "topic-title"}) {
@@ -56,6 +58,18 @@ templ NewTopic(data NewTopicData) {
 								<p id="body-error" class="text-sm text-destructive">{ data.BodyError }</p>
 							}
 						</div>
+						if data.CanAttach {
+							<div class="space-y-1.5">
+								@label.Label(label.Props{For: "topic-attachments"}) {
+									Attachments
+								}
+								<input id="topic-attachments" type="file" name="attachments" multiple accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,text/plain,application/zip" class="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-2.5 file:py-1.5 file:text-sm file:font-medium file:text-foreground"/>
+								<p class="text-xs text-muted-foreground">Up to { strconv.FormatInt(data.MaxAttachments, 10) } files per post. JPEG, PNG, GIF, WebP, PDF, plain text, or ZIP.</p>
+								if data.AttachmentError != "" {
+									<p id="attachments-error" class="text-sm text-destructive">{ data.AttachmentError }</p>
+								}
+							</div>
+						}
 						<div class="flex flex-wrap items-center gap-2">
 							@button.Button(button.Props{
 								Type:       button.TypeButton,
