@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite:
+    name: SQLite, Chromium, and e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - id: chrome
+        uses: browser-actions/setup-chrome@v2
+      - name: Run unit, integration, and browser tests
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: make test
+      - name: Run production binary e2e smoke (SQLite)
+        run: make test-e2e
+
+  postgres:
+    name: PostgreSQL 19
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: gobb
+          POSTGRES_PASSWORD: gobb
+          POSTGRES_DB: gobb_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gobb -d gobb_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_POSTGRES_URL: postgres://gobb:gobb@localhost:5432/gobb_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - id: chrome
+        uses: browser-actions/setup-chrome@v2
+      - name: Run full test suite against PostgreSQL 19
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: make test

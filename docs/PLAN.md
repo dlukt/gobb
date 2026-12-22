@@ -44,15 +44,14 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3, M4, M5
 - **Current milestone:** M6 — Hardening and release readiness
-- **Next task:** 6.4 — End-to-end and CI coverage
+- **Next task:** 6.5 — Documentation and deployment notes
 - **Blocked:** none
-- **Working tree at last update:** M6 task 6.3 complete: added persistent
-  guest/user theme preference with a header theme toggle and theme cookie,
-  fixed global box sizing to remove mobile horizontal overflow, added a sticky
-  mobile bottom nav with notification badges and a mobile header menu,
-  responsive forum topic cards, loading/busy indicators for Datastar actions,
-  reduced-motion CSS, dialog `aria-modal`, and accessible error/focus polish
-  with Chromium regression coverage. Ready for task 6.4.
+- **Working tree at last update:** M6 task 6.4 complete: extended the production
+  binary e2e workflow across create-admin, admin settings and board setup,
+  registration/verification, login/logout, attachments upload/download, topic
+  and reply creation/edit, moderation, search, and member settings; documented
+  and added CI jobs for SQLite/Chromium/e2e and PostgreSQL 19. Ready for task
+  6.5.
 
 ## Acceptance/verification commands (reference)
 
@@ -961,11 +960,20 @@ docs, final verification.
   > theme persistence, responsive layout/overflow, reduced motion, accessible
   > form-control names, and dialog Tab trap/Escape/focus-return behavior.
 
-- [ ] **6.4 End-to-end and CI coverage**
+- [x] **6.4 End-to-end and CI coverage**
   - Extend production binary e2e smoke (SQLite): create-admin, register/verify,
     login, create topic/reply/edit, moderate, search, upload/download, settings.
   - Ensure Postgres 19+ CI/integration job documented and passing.
   - Verify: `make test`, `make test-e2e`, Postgres suite.
+  > Note: Added a production-binary workflow test covering create-admin,
+  > administrator login/settings, category/forum creation, registration with
+  > development verification link, logout/login, topic creation with attachment
+  > upload and guest download, reply creation/edit, moderation pin, search of
+  > edited content, and member account/profile settings. Added
+  > `.github/workflows/ci.yml` with SQLite/Chromium/e2e and PostgreSQL 19 jobs
+  > plus README CI documentation. Verified with `make fmt`, `go vet ./...`,
+  > `git diff --check`, `make test`, `make test-e2e`, and uncached full
+  > `TEST_POSTGRES_URL` suite against PostgreSQL 19.0. Next: M6 task 6.5.
 
 - [ ] **6.5 Documentation and deployment notes**
   - Update README for configuration, create-admin, SQLite/Postgres requirements
@@ -1479,3 +1487,13 @@ known, what changed, verification run, next step.
   Tab/Escape/focus-return behavior. Verified with `make fmt`, `make generate`,
   `make css`, `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`,
   and uncached full PostgreSQL-backed tests. Next: M6 task 6.4.
+
+- **2026-12-22** — M6 task 6.4 complete. Extended the production binary e2e
+  smoke with a full SQLite community workflow (create-admin, admin settings and
+  board setup, register/verify email via development mail link, logout/login,
+  topic with attachment upload and guest download, reply/edit, moderation pin,
+  search, and member account/profile settings). Added GitHub Actions CI with
+  SQLite/Chromium/e2e and PostgreSQL 19 jobs and documented the matrix in the
+  README. Verified with `make fmt`, `go vet ./...`, `git diff --check`,
+  `make test`, `make test-e2e`, and the uncached full PostgreSQL-backed suite
+  against PostgreSQL 19.0. Next: M6 task 6.5.

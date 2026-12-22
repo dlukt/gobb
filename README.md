@@ -193,6 +193,8 @@ TEST_POSTGRES_URL='postgres://gobb:gobb@localhost:5432/gobb_test?sslmode=disable
 
 `TEST_POSTGRES_URL=... go test ./...` runs the full suite with the PostgreSQL-backed tests enabled as well.
 
+Continuous integration runs the same matrix in `.github/workflows/ci.yml`: a SQLite job runs `make test` (including Chromium browser tests) and `make test-e2e`, while a PostgreSQL 19 job starts a `postgres:19` service container and runs the full test suite with `TEST_POSTGRES_URL`. The included `compose.yaml` service uses the same PostgreSQL 19 baseline for local runs.
+
 For automatic server restart, run `make dev-watch`. Air is pinned as a module tool, so no separate install is needed. Air rebuilds embedded assets and restarts the server. Refresh the browser after the restart.
 
 ## License
