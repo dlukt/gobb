@@ -181,6 +181,34 @@ func (q *Queries) GetRankByID(ctx context.Context, id int64) (Rank, error) {
 	return i, err
 }
 
+const getUserPostCounts = `-- name: GetUserPostCounts :one
+SELECT
+    (SELECT COUNT(*)
+     FROM posts p
+     JOIN topics t ON t.id = p.topic_id
+     WHERE p.author_user_id = $1::uuid
+       AND p.deleted_at IS NULL
+       AND t.deleted_at IS NULL
+       AND t.merged_into_topic_id IS NULL) AS post_count,
+    (SELECT COUNT(*)
+     FROM topics t
+     WHERE t.author_user_id = $1::uuid
+       AND t.deleted_at IS NULL
+       AND t.merged_into_topic_id IS NULL) AS topic_count
+`
+
+type GetUserPostCountsRow struct {
+	PostCount  int64
+	TopicCount int64
+}
+
+func (q *Queries) GetUserPostCounts(ctx context.Context, userID uuid.UUID) (GetUserPostCountsRow, error) {
+	row := q.db.QueryRow(ctx, getUserPostCounts, userID)
+	var i GetUserPostCountsRow
+	err := row.Scan(&i.PostCount, &i.TopicCount)
+	return i, err
+}
+
 const hasActiveBan = `-- name: HasActiveBan :one
 SELECT EXISTS (
     SELECT 1
@@ -296,6 +324,56 @@ func (q *Queries) ListAdminUsers(ctx context.Context) ([]ListAdminUsersRow, erro
 	return items, nil
 }
 
+const listAllTopics = `-- name: ListAllTopics :many
+SELECT id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+       merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+       last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+FROM topics
+ORDER BY id
+`
+
+func (q *Queries) ListAllTopics(ctx context.Context) ([]Topic, error) {
+	rows, err := q.db.Query(ctx, listAllTopics)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Topic
+	for rows.Next() {
+		var i Topic
+		if err := rows.Scan(
+			&i.ID,
+			&i.ForumID,
+			&i.AuthorUserID,
+			&i.Title,
+			&i.Slug,
+			&i.IsPinned,
+			&i.PinnedAt,
+			&i.IsLocked,
+			&i.LockedAt,
+			&i.MergedIntoTopicID,
+			&i.MovedFromForumID,
+			&i.ReplyCount,
+			&i.ViewCount,
+			&i.NextPostNumber,
+			&i.LastPostID,
+			&i.LastPostAt,
+			&i.LastPosterUserID,
+			&i.DeletedAt,
+			&i.DeletedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBans = `-- name: ListBans :many
 SELECT id, user_id, email, ip, reason, expires_at, created_by, revoked_at, revoked_by, created_at
 FROM bans
@@ -358,6 +436,32 @@ func (q *Queries) ListRanks(ctx context.Context) ([]Rank, error) {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserProfileIDs = `-- name: ListUserProfileIDs :many
+SELECT user_id
+FROM user_profiles
+ORDER BY user_id
+`
+
+func (q *Queries) ListUserProfileIDs(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listUserProfileIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -552,6 +656,50 @@ func (q *Queries) UpdateRank(ctx context.Context, arg UpdateRankParams) (Rank, e
 		&i.ID,
 		&i.Title,
 		&i.MinPosts,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateUserPostCounts = `-- name: UpdateUserPostCounts :one
+UPDATE user_profiles
+SET post_count = $1::bigint,
+    topic_count = $2::bigint,
+    updated_at = $3::timestamptz
+WHERE user_id = $4::uuid
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
+          last_active_at, post_count, topic_count, created_at, updated_at
+`
+
+type UpdateUserPostCountsParams struct {
+	PostCount  int64
+	TopicCount int64
+	UpdatedAt  time.Time
+	UserID     uuid.UUID
+}
+
+func (q *Queries) UpdateUserPostCounts(ctx context.Context, arg UpdateUserPostCountsParams) (UserProfile, error) {
+	row := q.db.QueryRow(ctx, updateUserPostCounts,
+		arg.PostCount,
+		arg.TopicCount,
+		arg.UpdatedAt,
+		arg.UserID,
+	)
+	var i UserProfile
+	err := row.Scan(
+		&i.UserID,
+		&i.AvatarKey,
+		&i.AvatarUpdatedAt,
+		&i.Bio,
+		&i.Location,
+		&i.Website,
+		&i.SignatureMd,
+		&i.SignatureHtml,
+		&i.DefaultsInitialized,
+		&i.LastActiveAt,
+		&i.PostCount,
+		&i.TopicCount,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

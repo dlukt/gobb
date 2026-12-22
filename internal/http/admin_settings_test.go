@@ -137,8 +137,7 @@ func TestAdminSettingsHTTP(t *testing.T) {
 			}
 		}
 
-		// Search maintenance action is available while other maintenance tools
-		// remain for task 5.5.
+		// Maintenance actions are available from the maintenance page.
 		maintenance := admin.get("/admin/maintenance")
 		if maintenance.Code != http.StatusOK {
 			t.Fatalf("GET /admin/maintenance status = %d, want 200", maintenance.Code)

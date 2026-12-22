@@ -593,11 +593,11 @@ func (s *Service) DeletePost(ctx context.Context, viewer *auth.Viewer, postID in
 				if err := applyUserCountDeltas(ctx, tx, postDeltas, topicDeltas, now); err != nil {
 					return err
 				}
-				updatedTopic, err := recountTopic(ctx, tx, topic.ID, now)
+				updatedTopic, err := RecountTopic(ctx, tx, topic.ID, now)
 				if err != nil {
 					return err
 				}
-				updatedForum, err := recountForum(ctx, tx, board.ID, now)
+				updatedForum, err := RecountForum(ctx, tx, board.ID, now)
 				if err != nil {
 					return err
 				}
@@ -620,11 +620,11 @@ func (s *Service) DeletePost(ctx context.Context, viewer *auth.Viewer, postID in
 			if err := applyUserCountDeltas(ctx, tx, map[string]int64{post.AuthorUserID: -1}, nil, now); err != nil {
 				return err
 			}
-			updatedTopic, err := recountTopic(ctx, tx, topic.ID, now)
+			updatedTopic, err := RecountTopic(ctx, tx, topic.ID, now)
 			if err != nil {
 				return err
 			}
-			updatedForum, err := recountForum(ctx, tx, board.ID, now)
+			updatedForum, err := RecountForum(ctx, tx, board.ID, now)
 			if err != nil {
 				return err
 			}
@@ -730,7 +730,17 @@ func applyUserCountDeltas(ctx context.Context, st store.Store, postDeltas, topic
 	return nil
 }
 
-func recountTopic(ctx context.Context, st store.Store, topicID int64, updatedAt time.Time) (store.Topic, error) {
+// RecountTopic recomputes and stores a topic's derived reply count and
+// last-post pointer from its current posts. Merged redirect topics keep those
+// derived fields cleared.
+func RecountTopic(ctx context.Context, st store.Store, topicID int64, updatedAt time.Time) (store.Topic, error) {
+	topic, err := st.GetTopicByID(ctx, topicID)
+	if err != nil {
+		return store.Topic{}, err
+	}
+	if topic.MergedIntoTopicID != nil {
+		return st.UpdateTopicPostState(ctx, topicID, 0, nil, nil, nil, updatedAt)
+	}
 	replyCount, err := st.CountTopicReplies(ctx, topicID)
 	if err != nil {
 		return store.Topic{}, err
@@ -756,7 +766,9 @@ func recountTopic(ctx context.Context, st store.Store, topicID int64, updatedAt 
 	return st.UpdateTopicPostState(ctx, topicID, replyCount, lastID, lastAt, lastPoster, updatedAt)
 }
 
-func recountForum(ctx context.Context, st store.Store, forumID int64, updatedAt time.Time) (store.Forum, error) {
+// RecountForum recomputes and stores a forum's derived topic/post counters and
+// last-post pointer from its current visible content.
+func RecountForum(ctx context.Context, st store.Store, forumID int64, updatedAt time.Time) (store.Forum, error) {
 	topicCount, err := st.CountTopicsByForum(ctx, forumID)
 	if err != nil {
 		return store.Forum{}, err
@@ -787,4 +799,14 @@ func recountForum(ctx context.Context, st store.Store, forumID int64, updatedAt 
 		return store.Forum{}, err
 	}
 	return st.UpdateForumPostState(ctx, forumID, topicCount, postCount, lastTopicID, lastPostID, lastAt, lastPoster, updatedAt)
+}
+
+// RecountUserPostCounts recomputes and stores a user's derived post and topic
+// counters from live content.
+func RecountUserPostCounts(ctx context.Context, st store.Store, userID string, updatedAt time.Time) (store.UserProfile, error) {
+	counts, err := st.GetUserPostCounts(ctx, userID)
+	if err != nil {
+		return store.UserProfile{}, err
+	}
+	return st.UpdateUserPostCounts(ctx, userID, counts.PostCount, counts.TopicCount, updatedAt)
 }

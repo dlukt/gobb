@@ -506,11 +506,11 @@ func (s *Service) MoveTopic(ctx context.Context, viewer *auth.Viewer, topicID, d
 		if err := tx.UpdatePostSearchForumByTopic(ctx, topic.ID, destForum.ID); err != nil {
 			return err
 		}
-		sourceUpdated, err := recountForum(ctx, tx, sourceForum.ID, now)
+		sourceUpdated, err := RecountForum(ctx, tx, sourceForum.ID, now)
 		if err != nil {
 			return err
 		}
-		destUpdated, err := recountForum(ctx, tx, destForum.ID, now)
+		destUpdated, err := RecountForum(ctx, tx, destForum.ID, now)
 		if err != nil {
 			return err
 		}
@@ -601,11 +601,11 @@ func (s *Service) DeleteTopic(ctx context.Context, viewer *auth.Viewer, topicID 
 		if err := applyUserCountDeltas(ctx, tx, postDeltas, topicDeltas, now); err != nil {
 			return err
 		}
-		updatedTopic, err := recountTopic(ctx, tx, topic.ID, now)
+		updatedTopic, err := RecountTopic(ctx, tx, topic.ID, now)
 		if err != nil {
 			return err
 		}
-		updatedForum, err := recountForum(ctx, tx, forum.ID, now)
+		updatedForum, err := RecountForum(ctx, tx, forum.ID, now)
 		if err != nil {
 			return err
 		}
@@ -715,11 +715,11 @@ func (s *Service) RestoreTopic(ctx context.Context, viewer *auth.Viewer, topicID
 		if err := applyUserCountDeltas(ctx, tx, postDeltas, topicDeltas, now); err != nil {
 			return err
 		}
-		updatedTopic, err := recountTopic(ctx, tx, topic.ID, now)
+		updatedTopic, err := RecountTopic(ctx, tx, topic.ID, now)
 		if err != nil {
 			return err
 		}
-		updatedForum, err := recountForum(ctx, tx, forum.ID, now)
+		updatedForum, err := RecountForum(ctx, tx, forum.ID, now)
 		if err != nil {
 			return err
 		}
@@ -825,11 +825,11 @@ func (s *Service) ModerateDeletePost(ctx context.Context, viewer *auth.Viewer, p
 			if err := applyUserCountDeltas(ctx, tx, postDeltas, topicDeltas, now); err != nil {
 				return err
 			}
-			updatedTopic, err := recountTopic(ctx, tx, topic.ID, now)
+			updatedTopic, err := RecountTopic(ctx, tx, topic.ID, now)
 			if err != nil {
 				return err
 			}
-			updatedForum, err := recountForum(ctx, tx, forum.ID, now)
+			updatedForum, err := RecountForum(ctx, tx, forum.ID, now)
 			if err != nil {
 				return err
 			}
@@ -884,11 +884,11 @@ func (s *Service) ModerateDeletePost(ctx context.Context, viewer *auth.Viewer, p
 		if err := applyUserCountDeltas(ctx, tx, map[string]int64{post.AuthorUserID: -1}, nil, now); err != nil {
 			return err
 		}
-		updatedTopic, err := recountTopic(ctx, tx, topic.ID, now)
+		updatedTopic, err := RecountTopic(ctx, tx, topic.ID, now)
 		if err != nil {
 			return err
 		}
-		updatedForum, err := recountForum(ctx, tx, forum.ID, now)
+		updatedForum, err := RecountForum(ctx, tx, forum.ID, now)
 		if err != nil {
 			return err
 		}
@@ -970,11 +970,11 @@ func (s *Service) ModerateRestorePost(ctx context.Context, viewer *auth.Viewer, 
 				return err
 			}
 		}
-		updatedTopic, err := recountTopic(ctx, tx, topic.ID, now)
+		updatedTopic, err := RecountTopic(ctx, tx, topic.ID, now)
 		if err != nil {
 			return err
 		}
-		updatedForum, err := recountForum(ctx, tx, forum.ID, now)
+		updatedForum, err := RecountForum(ctx, tx, forum.ID, now)
 		if err != nil {
 			return err
 		}
@@ -1173,21 +1173,21 @@ func (s *Service) SplitTopic(ctx context.Context, viewer *auth.Viewer, topicID i
 			}
 			moved = append(moved, updated)
 		}
-		newTopic, err = recountTopic(ctx, tx, newTopic.ID, now)
+		newTopic, err = RecountTopic(ctx, tx, newTopic.ID, now)
 		if err != nil {
 			return err
 		}
-		sourceTopic, err := recountTopic(ctx, tx, topic.ID, now)
+		sourceTopic, err := RecountTopic(ctx, tx, topic.ID, now)
 		if err != nil {
 			return err
 		}
-		sourceUpdated, err := recountForum(ctx, tx, sourceForum.ID, now)
+		sourceUpdated, err := RecountForum(ctx, tx, sourceForum.ID, now)
 		if err != nil {
 			return err
 		}
 		destUpdated := sourceUpdated
 		if destForum.ID != sourceForum.ID {
-			destUpdated, err = recountForum(ctx, tx, destForum.ID, now)
+			destUpdated, err = RecountForum(ctx, tx, destForum.ID, now)
 			if err != nil {
 				return err
 			}
@@ -1397,7 +1397,7 @@ func (s *Service) MergeTopic(ctx context.Context, viewer *auth.Viewer, sourceTop
 		if err != nil {
 			return err
 		}
-		targetTopic, err := recountTopic(ctx, tx, target.ID, now)
+		targetTopic, err := RecountTopic(ctx, tx, target.ID, now)
 		if err != nil {
 			return err
 		}
@@ -1405,13 +1405,13 @@ func (s *Service) MergeTopic(ctx context.Context, viewer *auth.Viewer, sourceTop
 		if err != nil {
 			return err
 		}
-		sourceUpdated, err := recountForum(ctx, tx, sourceForum.ID, now)
+		sourceUpdated, err := RecountForum(ctx, tx, sourceForum.ID, now)
 		if err != nil {
 			return err
 		}
 		targetUpdated := sourceUpdated
 		if targetForum.ID != sourceForum.ID {
-			targetUpdated, err = recountForum(ctx, tx, targetForum.ID, now)
+			targetUpdated, err = RecountForum(ctx, tx, targetForum.ID, now)
 			if err != nil {
 				return err
 			}

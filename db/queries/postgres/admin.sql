@@ -107,3 +107,39 @@ UPDATE admin_locks SET name = 'bans' WHERE name = 'bans';
 
 -- name: LockSettingsGate :exec
 UPDATE admin_locks SET name = 'settings' WHERE name = 'settings';
+
+-- name: ListAllTopics :many
+SELECT id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+       merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+       last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+FROM topics
+ORDER BY id;
+
+-- name: ListUserProfileIDs :many
+SELECT user_id
+FROM user_profiles
+ORDER BY user_id;
+
+-- name: GetUserPostCounts :one
+SELECT
+    (SELECT COUNT(*)
+     FROM posts p
+     JOIN topics t ON t.id = p.topic_id
+     WHERE p.author_user_id = sqlc.arg(user_id)::uuid
+       AND p.deleted_at IS NULL
+       AND t.deleted_at IS NULL
+       AND t.merged_into_topic_id IS NULL) AS post_count,
+    (SELECT COUNT(*)
+     FROM topics t
+     WHERE t.author_user_id = sqlc.arg(user_id)::uuid
+       AND t.deleted_at IS NULL
+       AND t.merged_into_topic_id IS NULL) AS topic_count;
+
+-- name: UpdateUserPostCounts :one
+UPDATE user_profiles
+SET post_count = sqlc.arg(post_count)::bigint,
+    topic_count = sqlc.arg(topic_count)::bigint,
+    updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE user_id = sqlc.arg(user_id)::uuid
+RETURNING user_id, avatar_key, avatar_updated_at, bio, location, website, signature_md, signature_html, defaults_initialized,
+          last_active_at, post_count, topic_count, created_at, updated_at;

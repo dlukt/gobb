@@ -44,17 +44,16 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3, M4
 - **Current milestone:** M5 — Community features
-- **Next task:** 5.5 — Maintenance and counters
+- **Next task:** 5.6 — M5 verification and handoff
 - **Blocked:** none
-- **Working tree at last update:** M5 task 5.4 complete: local disk media
-  storage under `DATA_DIR` (`uploads`/`avatars` with random keys, atomic writes,
-  startup temp cleanup), attachment upload validation (content sniffing,
-  allowlist, size/image dimension limits, decode/re-encode, SHA-256 checksums,
-  pending uploads, 24h orphan cleanup), transactional post attachment binding
-  on topic/reply/edit, permission-checked downloads with safe headers, inline
-  image/card rendering, and avatar upload processing/serving with generated
-  initials SVG fallback. Verified with store/forum/HTTP/storage tests on SQLite
-  and PostgreSQL, browser upload test, and full gates. Ready to start task 5.5.
+- **Working tree at last update:** M5 task 5.5 complete: administrative
+  maintenance actions for recounting forum/topic/user counters and last-post
+  pointers, rebuild search index, and clean pending orphan uploads older than
+  24h with transactional audit entries, dual-dialect store queries/helpers,
+  `/admin/maintenance` forms/routes, and tests that corrupt counters/pointers
+  then rebuild plus moderation-flow consistency checks on SQLite and
+  PostgreSQL. Verified with formatter, sqlc, CSS, vet, full test suites, and
+  production e2e smoke. Ready to start task 5.6.
 
 ## Acceptance/verification commands (reference)
 
@@ -859,11 +858,25 @@ avatars, maintenance jobs.
   > `make css`, `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`,
   > and full PostgreSQL-backed tests. Next: M5 task 5.5.
 
-- [ ] **5.5 Maintenance and counters**
+- [x] **5.5 Maintenance and counters**
   - Implement/admin maintenance actions: recount forum/topic/user counters, rebuild
     search index, clean orphan uploads; verify counters/pointers consistent after
     moderation flows.
   - Verify: tests that deliberately corrupt counters/pointers then rebuild.
+  > Note: Added dual-dialect store support for enumerating all topics/user
+  > profiles and recomputing user live post/topic counts, exported shared forum
+  > recount helpers, and implemented audited admin maintenance actions
+  > `RecountCounters` and `CleanupOrphanUploads` beside search-index rebuild.
+  > Wired `/admin/maintenance/counters/recount` and
+  > `/admin/maintenance/uploads/cleanup` forms/handlers with media configured
+  > from the HTTP server. Added SQLite/PostgreSQL store, admin service, and HTTP
+  > tests that corrupt forum/topic/user counters and pointers then rebuild,
+  > verify orphan upload row/file cleanup leaves recent/bound uploads intact,
+  > and confirm counters/pointers stay unchanged when recounting after
+  > move/split/merge/delete/restore moderation flows. Verified with `make fmt`,
+  > `make generate`, `make sqlc`, `make css`, `go vet ./...`,
+  > `git diff --check`, `make test`, `make test-e2e`, and full
+  > PostgreSQL-backed tests (local PostgreSQL 18.7). Next: M5 task 5.6.
 
 - [ ] **5.6 M5 verification and handoff**
   - Run full gates incl. browser tests; update progress log and **Current
@@ -1369,3 +1382,15 @@ known, what changed, verification run, next step.
   browser upload test. Verified with `make fmt`, `make generate`, `make sqlc`,
   `make css`, `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`,
   and full PostgreSQL-backed tests. Next: M5 task 5.5.
+
+- **2026-12-22** — M5 task 5.5 complete. Added admin maintenance actions to
+  recount forum/topic/user counters and last-post pointers, rebuild the search
+  index, and clean pending orphan uploads older than 24h with transactional
+  audit records. Added dual-dialect store queries/helpers and maintenance
+  forms/routes on `/admin/maintenance`, with storage wired into the admin
+  service. Added SQLite/PostgreSQL store, service, and HTTP tests that
+  deliberately corrupt counters/pointers then rebuild, cover orphan upload
+  cleanup and authorization/CSRF, and verify counters stay consistent after
+  moderation flows. Verified with `make fmt`, `make generate`, `make sqlc`,
+  `make css`, `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`,
+  and full PostgreSQL-backed tests. Next: M5 task 5.6.

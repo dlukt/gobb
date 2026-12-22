@@ -241,6 +241,49 @@ func (s *Store) HasActiveBanForLogin(ctx context.Context, email, ip string, now 
 	return active, err
 }
 
+func (s *Store) ListAllTopics(ctx context.Context) ([]store.Topic, error) {
+	rows, err := s.q.ListAllTopics(ctx)
+	if err != nil {
+		return nil, err
+	}
+	topics := make([]store.Topic, 0, len(rows))
+	for _, row := range rows {
+		topics = append(topics, convertTopic(row))
+	}
+	return topics, nil
+}
+
+func (s *Store) ListUserProfileIDs(ctx context.Context) ([]string, error) {
+	return s.q.ListUserProfileIDs(ctx)
+}
+
+func (s *Store) GetUserPostCounts(ctx context.Context, userID string) (store.UserPostCounts, error) {
+	row, err := s.q.GetUserPostCounts(ctx, userID)
+	if err != nil {
+		return store.UserPostCounts{}, err
+	}
+	return store.UserPostCounts{PostCount: row.PostCount, TopicCount: row.TopicCount}, nil
+}
+
+func (s *Store) UpdateUserPostCounts(ctx context.Context, userID string, postCount, topicCount int64, updatedAt time.Time) (store.UserProfile, error) {
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	row, err := s.q.UpdateUserPostCounts(ctx, dbgen.UpdateUserPostCountsParams{
+		PostCount:  postCount,
+		TopicCount: topicCount,
+		UpdatedAt:  updatedAt.UTC(),
+		UserID:     userID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.UserProfile{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.UserProfile{}, err
+	}
+	return convertUserProfile(row), nil
+}
+
 func convertRank(row dbgen.Rank) store.Rank {
 	return store.Rank{
 		ID:        row.ID,

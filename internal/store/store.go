@@ -201,6 +201,12 @@ type UserProfile struct {
 	UpdatedAt       time.Time
 }
 
+// UserPostCounts holds a user's derived live post and topic counts.
+type UserPostCounts struct {
+	PostCount  int64
+	TopicCount int64
+}
+
 // RecentTopic is an authored topic combined with its forum display fields.
 type RecentTopic struct {
 	Topic      Topic
@@ -611,6 +617,15 @@ type Store interface {
 	UpdateUserProfile(ctx context.Context, profile UserProfile) (UserProfile, error)
 	// UpdateUserAvatar replaces a user's avatar storage key and timestamp.
 	UpdateUserAvatar(ctx context.Context, userID, avatarKey string, updatedAt time.Time) (UserProfile, error)
+	// ListUserProfileIDs returns every user profile ID, ordered by ID, for
+	// administrative counter recounts.
+	ListUserProfileIDs(ctx context.Context) ([]string, error)
+	// GetUserPostCounts computes a user's live post and topic counts for
+	// counter reconciliation.
+	GetUserPostCounts(ctx context.Context, userID string) (UserPostCounts, error)
+	// UpdateUserPostCounts replaces a user's derived post and topic counters
+	// without changing last_active_at.
+	UpdateUserPostCounts(ctx context.Context, userID string, postCount, topicCount int64, updatedAt time.Time) (UserProfile, error)
 	// UserDefaultsInitialized reports whether initial account defaults (profile,
 	// settings, and initial Registered group membership) were completed.
 	UserDefaultsInitialized(ctx context.Context, userID string) (bool, error)
@@ -681,6 +696,9 @@ type Store interface {
 	GetTopicByID(ctx context.Context, id int64) (Topic, error)
 	GetTopicBySlug(ctx context.Context, forumID int64, slug string) (Topic, error)
 	ListTopicsByForum(ctx context.Context, forumID, limit, offset int64) ([]Topic, error)
+	// ListAllTopics returns every topic including soft-deleted and merged
+	// redirects, ordered by ID, for administrative counter recounts.
+	ListAllTopics(ctx context.Context) ([]Topic, error)
 	CountTopicsByForum(ctx context.Context, forumID int64) (int64, error)
 	// ListTopicsByForumForModeration includes soft-deleted topics (excluding
 	// merged redirects) so moderators can see and restore them.

@@ -13,6 +13,20 @@ templ AdminMaintenance(data AdminMaintenanceData) {
 		Heading:     "Maintenance",
 		Description: "Run counter recounts, search reindexing, and upload cleanup.",
 	}) {
+		<section aria-labelledby="maintenance-counters-heading" class="space-y-3">
+			<h2 id="maintenance-counters-heading" class="text-xl font-semibold tracking-tight">Counters</h2>
+			@card.Card() {
+				@card.Content(card.ContentProps{Class: "space-y-3"}) {
+					<p class="text-sm text-muted-foreground">Recompute forum topic and post counts, topic reply counts, last-post pointers, and user post and topic totals from live content. This records an audit entry.</p>
+					<form id="maintenance-recount-counters-form" method="post" action="/admin/maintenance/counters/recount">
+						@partials.CSRFInput()
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Recount counters
+						}
+					</form>
+				}
+			}
+		</section>
 		<section aria-labelledby="maintenance-search-heading" class="space-y-3">
 			<h2 id="maintenance-search-heading" class="text-xl font-semibold tracking-tight">Search index</h2>
 			@card.Card() {
@@ -22,6 +36,20 @@ templ AdminMaintenance(data AdminMaintenanceData) {
 						@partials.CSRFInput()
 						@button.Button(button.Props{Type: button.TypeSubmit}) {
 							Rebuild search index
+						}
+					</form>
+				}
+			}
+		</section>
+		<section aria-labelledby="maintenance-uploads-heading" class="space-y-3">
+			<h2 id="maintenance-uploads-heading" class="text-xl font-semibold tracking-tight">Orphaned uploads</h2>
+			@card.Card() {
+				@card.Content(card.ContentProps{Class: "space-y-3"}) {
+					<p class="text-sm text-muted-foreground">Delete pending attachment uploads older than 24 hours and their stored files. Bound attachments are left unchanged. This records an audit entry.</p>
+					<form id="maintenance-cleanup-uploads-form" method="post" action="/admin/maintenance/uploads/cleanup">
+						@partials.CSRFInput()
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Clean up orphan uploads
 						}
 					</form>
 				}

@@ -273,4 +273,5 @@ func Run(t *testing.T, factory Factory) {
 	runReadState(t, factory)
 	runCommunity(t, factory)
 	runAttachments(t, factory)
+	runMaintenance(t, factory)
 }

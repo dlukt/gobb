@@ -160,6 +160,7 @@ func newHandler(cfg Config) (*handler, error) {
 		adminAudit = adminpkg.NewAuditService(cfg.Store)
 		adminSettings = adminpkg.NewSettingsService(cfg.Store)
 		adminMaintenance = adminpkg.NewMaintenanceService(cfg.Store)
+		adminMaintenance.ConfigureMedia(mediaStore)
 	}
 	h := &handler{
 		base:             base,

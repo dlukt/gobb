@@ -693,7 +693,6 @@ func CleanupOrphanUploads(ctx context.Context, st store.Store, media storage.Sto
 		if len(rows) == 0 {
 			return removed, nil
 		}
-		batchRemoved := 0
 		for _, row := range rows {
 			deleted, err := st.DeletePendingAttachment(ctx, row.ID)
 			if errors.Is(err, store.ErrNotFound) {
@@ -706,9 +705,8 @@ func CleanupOrphanUploads(ctx context.Context, st store.Store, media storage.Sto
 				return removed, err
 			}
 			removed++
-			batchRemoved++
 		}
-		if batchRemoved == 0 || len(rows) < pendingAttachmentBatchSize {
+		if len(rows) < pendingAttachmentBatchSize {
 			return removed, nil
 		}
 	}
