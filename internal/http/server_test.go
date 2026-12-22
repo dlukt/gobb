@@ -15,6 +15,16 @@ import (
 	"github.com/dlukt/gobb/internal/testdb"
 )
 
+func TestDefaultRateLimiterInstalled(t *testing.T) {
+	h, err := newHandler(Config{BaseURL: testBaseURL, Logger: discardTestLogger()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.rateLimiter == nil {
+		t.Fatal("newHandler did not install the default in-process rate limiter")
+	}
+}
+
 func TestHealthz(t *testing.T) {
 	h := mustHandler(t, "http://127.0.0.1:8080")
 

@@ -411,6 +411,7 @@ internal/store/             domain interfaces, shared models, transaction contra
 internal/store/postgres/    store implementation over generated pgx sqlc queries
 internal/store/sqlite/      store implementation over generated sqlc SQLite queries
 internal/storage/           local media/avatar storage behind interfaces
+internal/ratelimit/         in-process per-key fixed-window rate limiter
 internal/markdown/          Markdown render/sanitize + mention pass
 internal/search/            search service and dialect-specific index adapters
 internal/db/postgres/       sqlc-generated pgx/v5 code (do not hand-edit)

@@ -44,13 +44,12 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3, M4, M5
 - **Current milestone:** M6 — Hardening and release readiness
-- **Next task:** 6.1 — Rate limiting and abuse controls
+- **Next task:** 6.2 — Security review and hardening
 - **Blocked:** none
-- **Working tree at last update:** M5 task 5.6 complete: full M5 verification
-  passed, covering formatting, templ generation, sqlc generation, CSS build,
-  vet, `git diff --check`, uncached full test suite on SQLite and PostgreSQL
-  (local PostgreSQL 18.7), all Chromium browser tests, and production e2e
-  smoke. M5 exit criteria verified; ready to start task 6.1.
+- **Working tree at last update:** M6 task 6.1 complete: added the in-process
+  fixed-window rate limiter, installed it as the handler default and explicit
+  production wiring, and verified limit/proxy behavior with unit, HTTP, and
+  production-server tests. Ready for task 6.2.
 
 ## Acceptance/verification commands (reference)
 
@@ -903,10 +902,22 @@ docs, final verification.
 
 ### Tasks
 
-- [ ] **6.1 Rate limiting and abuse controls**
+- [x] **6.1 Rate limiting and abuse controls**
   - Implement configurable/in-process rate limits for auth sensitive actions,
     search, posting flood control, uploads, reports; trusted proxy IP handling.
   - Verify: tests for limits and proxy trust configuration.
+  > Note: Added `internal/ratelimit` fixed-window per-key limiter with periodic
+  > expired-key pruning and zero-value safety. `internal/http.newHandler`
+  > installs it when `Config.RateLimiter` is nil and `cmd/server` passes an
+  > explicit instance; all existing settings-backed hooks (auth flows, search,
+  > posting flood, uploads, reports, PM, preview) now enforce in production.
+  > Added fake-clock limiter unit tests (window reset, denial does not extend,
+  > key/setting isolation, context cancellation, pruning, concurrency), a
+  > trusted/untrusted proxy rate-limit key test, default-installer test, and a
+  > production `cmd/server` test that trusts `127.0.0.1/32` and verifies
+  > forwarded-IP buckets plus 429/Retry-After. Verified with `make test`,
+  > `make test-e2e`, `go vet ./...`, `git diff --check`, and full PostgreSQL
+  > test suite.
 
 - [ ] **6.2 Security review and hardening**
   - Review CSP/nonce usage, cookie flags, CSRF coverage on every POST, authorization
@@ -1404,3 +1415,13 @@ known, what changed, verification run, next step.
   against SQLite and local PostgreSQL 18.7, and all 20 Chromium browser tests
   (including community toggles/badge and upload forms). Updated plan position
   to M6. Next: M6 task 6.1.
+
+- **2026-12-22** — M6 task 6.1 complete. Added `internal/ratelimit` fixed-window
+  per-key limiter (constant memory per active key, periodic expired-key pruning,
+  zero-value safe), installed it as the `internal/http` default when no limiter
+  is injected and passed an explicit instance from `cmd/server`. Documented it
+  in SPEC architecture. Added fake-clock limiter unit tests, trusted/untrusted
+  proxy rate-limit subject HTTP tests, default-installer test, and a production
+  `cmd/server` test covering forwarded-IP buckets and 429/Retry-After. Verified
+  with `make test`, `make test-e2e`, `go vet ./...`, `git diff --check`, and the
+  full PostgreSQL-backed suite. Next: M6 task 6.2.

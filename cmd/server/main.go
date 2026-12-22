@@ -21,6 +21,7 @@ import (
 	"github.com/dlukt/gobb/internal/database"
 	"github.com/dlukt/gobb/internal/forum"
 	apphttp "github.com/dlukt/gobb/internal/http"
+	"github.com/dlukt/gobb/internal/ratelimit"
 	"github.com/dlukt/gobb/internal/seed"
 	"github.com/dlukt/gobb/internal/storage"
 	"github.com/dlukt/gobb/internal/store"
@@ -119,6 +120,7 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 		Ping:           db.Ping,
 		AppSecret:      cfg.AppSecret,
 		TrustedProxies: cfg.TrustedProxies,
+		RateLimiter:    ratelimit.New(),
 		Logger:         logger,
 		DataDir:        cfg.DataDir,
 		MaxUploadBytes: cfg.MaxUploadBytes,

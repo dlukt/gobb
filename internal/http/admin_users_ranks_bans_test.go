@@ -731,6 +731,40 @@ func TestTrustedProxyBanEnforcement(t *testing.T) {
 	})
 }
 
+func TestTrustedProxyRateLimitSubject(t *testing.T) {
+	runAccountDBTests(t, func(t *testing.T, fx *accountFixture) {
+		badLogin := url.Values{"email": {""}, "password": {""}}
+
+		trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+		proxied := newTrustedProxyClient(t, fx, trusted)
+		proxied.remoteAddr = "10.0.0.5:1234"
+		proxied.extraHeaders = map[string]string{"X-Forwarded-For": "203.0.113.50"}
+		proxied.ensureCSRF()
+		fx.limiter.reset()
+		rec := proxied.postForm("/login", badLogin)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("trusted proxy login status = %d, want 400", rec.Code)
+		}
+		if call := fx.limiter.lastCall(); call.key != "login:ip:203.0.113.50" {
+			t.Fatalf("trusted proxy rate-limit key = %q, want login:ip:203.0.113.50", call.key)
+		}
+
+		// Untrusted peers cannot spoof a separate rate-limit bucket.
+		untrusted := newAccountClient(fx)
+		untrusted.remoteAddr = "192.0.2.44:1234"
+		untrusted.extraHeaders = map[string]string{"X-Forwarded-For": "203.0.113.50"}
+		untrusted.ensureCSRF()
+		fx.limiter.reset()
+		rec = untrusted.postForm("/login", badLogin)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("untrusted login status = %d, want 400", rec.Code)
+		}
+		if call := fx.limiter.lastCall(); call.key != "login:ip:192.0.2.44" {
+			t.Fatalf("untrusted peer rate-limit key = %q, want login:ip:192.0.2.44", call.key)
+		}
+	})
+}
+
 func TestBanBlocksPostingHTTP(t *testing.T) {
 	runAccountDBTests(t, func(t *testing.T, fx *accountFixture) {
 		ctx := context.Background()

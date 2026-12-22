@@ -22,6 +22,7 @@ import (
 	appauth "github.com/dlukt/gobb/internal/auth"
 	appconfig "github.com/dlukt/gobb/internal/config"
 	"github.com/dlukt/gobb/internal/forum"
+	"github.com/dlukt/gobb/internal/ratelimit"
 	"github.com/dlukt/gobb/internal/storage"
 	"github.com/dlukt/gobb/internal/store"
 	"github.com/dlukt/gobb/internal/views/layouts"
@@ -56,7 +57,7 @@ type Config struct {
 	// for client IP resolution (rate limits, IP bans, logging).
 	TrustedProxies []netip.Prefix
 	// RateLimiter, when set, receives abuse-control checks for sensitive
-	// account actions. Nil allows all requests until M6 installs the default.
+	// account actions. Nil installs an in-process default limiter.
 	RateLimiter RateLimiter
 	// DataDir is the runtime data root. When Storage is nil and Store is set,
 	// a local disk media store is created under DataDir.
@@ -126,6 +127,10 @@ func newHandler(cfg Config) (*handler, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	rateLimiter := cfg.RateLimiter
+	if rateLimiter == nil {
+		rateLimiter = ratelimit.New()
+	}
 	var forums *forum.Service
 	var adminBoard *adminpkg.BoardService
 	var adminGroups *adminpkg.GroupService
@@ -180,7 +185,7 @@ func newHandler(cfg Config) (*handler, error) {
 		trustedProxies:   append([]netip.Prefix(nil), cfg.TrustedProxies...),
 		flash:            flash,
 		logger:           logger,
-		rateLimiter:      cfg.RateLimiter,
+		rateLimiter:      rateLimiter,
 	}
 	h.registerRoutes()
 	return h, nil
