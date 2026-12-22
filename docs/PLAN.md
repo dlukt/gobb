@@ -44,14 +44,16 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3, M4, M5
 - **Current milestone:** M6 — Hardening and release readiness
-- **Next task:** 6.5 — Documentation and deployment notes
+- **Next task:** 6.6 — Release verification
 - **Blocked:** none
-- **Working tree at last update:** M6 task 6.4 complete: extended the production
-  binary e2e workflow across create-admin, admin settings and board setup,
-  registration/verification, login/logout, attachments upload/download, topic
-  and reply creation/edit, moderation, search, and member settings; documented
-  and added CI jobs for SQLite/Chromium/e2e and PostgreSQL 19. Ready for task
-  6.5.
+- **Working tree at last update:** M6 task 6.5 complete: documented
+  configuration, create-admin, SQLite/PostgreSQL 19+ requirements, backups,
+  SMTP, uploads/avatars, trusted proxies, reverse-proxy deployment, upgrades,
+  maintenance, and security notes in README; reconciled SPEC with final
+  implementation (migration behavior, routes/placeholder `/members`,
+  transaction signature, Datastar interactions, configuration, security,
+  testing, defaults, and future work) and updated PLAN progress. Ready for task
+  6.6.
 
 ## Acceptance/verification commands (reference)
 
@@ -975,11 +977,29 @@ docs, final verification.
   > `git diff --check`, `make test`, `make test-e2e`, and uncached full
   > `TEST_POSTGRES_URL` suite against PostgreSQL 19.0. Next: M6 task 6.5.
 
-- [ ] **6.5 Documentation and deployment notes**
+- [x] **6.5 Documentation and deployment notes**
   - Update README for configuration, create-admin, SQLite/Postgres requirements
     (PG 19+), backups, SMTP, uploads, trusted proxies, security notes.
   - Ensure `docs/SPEC.md` and `docs/PLAN.md` reflect final implementation.
   - Verify: docs accurate against binary behavior.
+  > Note: Reworked README around the final feature set and added configuration
+  > notes, reverse-proxy/public-origin guidance, SQLite/PostgreSQL 19+
+  > requirements, backup/restore procedures, upgrade/migration behavior, SMTP,
+  > upload/avatar validation and limits, trusted-proxy resolution details,
+  > maintenance actions, and security notes (headers/CSP, cookies/HSTS, CSRF,
+  > caching, token logging, rate limits, secrets/permissions). Reconciled
+  > `docs/SPEC.md` with final behavior: implemented status, `/members` 501
+  > placeholder/reserved permission, two-level forum archive/delete rules,
+  > `/theme` route, actual Datastar enhancements, architecture listing,
+  > `WithTx` signature, always-on auth migrations plus `AUTO_MIGRATE` forum
+  > migrations (no `migrate` subcommand), forward-only upgrades/backup notes,
+  > env/SMTP/proxy behavior, exact security policy/headers/cache behavior,
+  > test/CI coverage, section 13 defaults, and future work. Verified against
+  > `cmd/server`, `internal/config`, `internal/auth`, `internal/http`,
+  > `internal/forum`, `internal/admin`, `internal/storage`, `internal/clientip`,
+  > `internal/ratelimit`, migrations/schema, Makefile, and CI workflow; ran
+  > `go vet ./...`, `make test`, `make test-e2e`, and `git diff --check`. Next:
+  > M6 task 6.6.
 
 - [ ] **6.6 Release verification**
   - Run every gate: `make fmt`, `make generate`, `make sqlc`, `make css`,
@@ -1497,3 +1517,14 @@ known, what changed, verification run, next step.
   README. Verified with `make fmt`, `go vet ./...`, `git diff --check`,
   `make test`, `make test-e2e`, and the uncached full PostgreSQL-backed suite
   against PostgreSQL 19.0. Next: M6 task 6.5.
+
+- **2026-12-22** — M6 task 6.5 complete. Updated README with the final feature
+  overview, detailed configuration (data dir/secret, SMTP, uploads/avatars,
+  trusted proxies, site settings), create-admin behavior, PostgreSQL 19+
+  requirements, reverse-proxy deployment, SQLite/PostgreSQL backup and restore
+  procedures, forward-only upgrade/migration notes, maintenance actions, and
+  security notes. Reconciled `docs/SPEC.md` and `docs/PLAN.md` with final
+  implementation behavior. Verified docs against config, CLI, auth, HTTP,
+  forum/admin, storage, client IP, rate limiter, schema/migrations, Makefile,
+  and CI sources; ran `go vet ./...`, `make test`, `make test-e2e`, and
+  `git diff --check`. Next: M6 task 6.6.

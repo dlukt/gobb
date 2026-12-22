@@ -1,7 +1,7 @@
 # gobb — Classic Forum Software Specification
 
-**Status:** Draft v0.1
-**Last updated:** 2026-12-18
+**Status:** Implemented (v1.0)
+**Last updated:** 2026-12-22
 **Stack:** Go, templ, Datastar, shadcn-templ, sqlc, pgx/v5, modernc SQLite, goose, `github.com/deicod/auth`
 
 ## 1. Vision and Scope
@@ -237,8 +237,9 @@ All moderation endpoints enforce forum permissions server-side.
 
 Admin panel (`/admin`, requires auth role `admin`):
 
-- Categories and forums: create, edit, reorder, nest subforums, delete (only when
-  empty or with explicit soft-archive rule).
+- Categories and forums: create, edit, reorder, nest subforums (two levels),
+  and delete empty categories/forums. Forums also have an archive flag that
+  keeps content readable while rejecting new topics and replies.
 - Groups and permissions: system/custom groups, membership, global permissions,
   per-forum permission matrix.
 - Users: search/list, profile view, role updates (admin), username updates,
@@ -248,8 +249,12 @@ Admin panel (`/admin`, requires auth role `admin`):
 - Site settings: site name/tagline, registration toggle, email verification
   requirement, page sizes, upload limits, edit window, flood control intervals,
   Markdown/image options.
-- Maintenance actions: recount forum/topic/user counters, rebuild search index,
-  clean orphaned uploads.
+- Maintenance actions: recount forum/topic/user counters and last-post
+  pointers, rebuild search index, clean pending orphan uploads older than 24
+  hours; all actions are audited.
+- The public member directory (`GET /members`) and `view_members` enforcement
+  are reserved for a future release; `/members` currently serves an HTTP 501
+  placeholder.
 
 ### 3.11 Seeding and Admin CLI
 
@@ -302,7 +307,7 @@ plain HTML; Datastar requests receive patched fragments.
 | POST | `/forums/{id}/mark-read` | Mark forum read |
 | POST | `/forums/mark-all-read` | Mark all visible forums read |
 | GET | `/search` | Search form/results |
-| GET | `/members` | Member list |
+| GET | `/members` | Reserved placeholder (HTTP 501); member directory deferred |
 | GET | `/u/{id}-{username}` | Public profile |
 | GET | `/attachments/{id}` | Permission-checked attachment |
 | GET | `/avatars/{userID}` | Avatar image |
@@ -325,6 +330,7 @@ plain HTML; Datastar requests receive patched fragments.
 | GET/POST | `/settings/account` | Username/email changes |
 | GET/POST | `/settings/password` | Change password (current + new; signs out all sessions) |
 | GET/POST | `/settings/notifications` | Notification preferences |
+| POST | `/theme` | Persist light/dark/system theme cookie and member setting |
 | POST | `/settings/sessions/revoke-all` | Revoke all sessions |
 | GET | `/notifications` | Notification list |
 | POST | `/notifications/{id}/read`, `/notifications/read-all` | Mark read |
@@ -363,12 +369,15 @@ plain HTML; Datastar requests receive patched fragments.
 - templ layouts/pages render complete HTML; normal forms work without
   JavaScript.
 - Datastar enhances targeted interactions:
-  - Markdown live preview and toolbar helpers.
-  - Inline quote/reply prefill and optimistic submit indicators.
-  - Bookmark/subscription toggles and notification mark-read.
-  - Modal/dialog moderation actions (move, split, merge, ban, report resolve).
-  - New-posts indicator on open topic pages (lightweight polling/SSE).
-  - Live unread/notification badge updates.
+  - Markdown live preview via debounced `/markdown/preview` plus a manual
+    Preview button.
+  - Quote links prefilling the reply form with attributed Markdown.
+  - Bookmark/subscription toggles and notification mark-read/mark-all actions
+    updating fragments over SSE with busy/disabled states; notification actions
+    also patch the unread badges.
+  - Report resolve/dismiss confirmation dialogs with accessible modal focus
+    handling.
+  - Theme preference persistence across guest cookie and member settings.
 - State-changing endpoints detect Datastar requests and respond with SSE patches
   via `internal/datastar`; non-Datastar requests get standard redirects/HTML.
 - Datastar extensions are loaded only on pages that need them; the document
@@ -401,19 +410,24 @@ plain HTML; Datastar requests receive patched fragments.
 ## 6. Architecture
 
 ```
-cmd/server/                 process entrypoint, config, wiring, graceful shutdown
-internal/config/            env parsing and validation
-internal/http/              routes, middleware, HTML handlers, Datastar adapters
+cmd/server/                 process entrypoint, create-admin CLI, config wiring, graceful shutdown
+internal/config/            env parsing and validation, DATA_DIR/secret preparation
+internal/database/          SQLite/PostgreSQL connections and embedded forum migrations
+internal/http/              routes, middleware, HTML handlers, Datastar adapters, security headers
 internal/views/             templ layouts, pages, partials, email templates
-internal/auth/              adapter around deicod/auth: cookies, CSRF, mailer, middleware
-internal/forum/             domain services: boards, topics, posts, moderation, acl, search, pm, notifications
+internal/auth/              adapter around deicod/auth: cookies, CSRF, mailer, middleware, service wiring
+internal/admin/             admin services: bootstrap, board, groups, users, ranks, bans, settings, audit, maintenance
+internal/forum/             domain services: boards, topics, posts, moderation, acl, community, pm, media
 internal/store/             domain interfaces, shared models, transaction contract
 internal/store/postgres/    store implementation over generated pgx sqlc queries
 internal/store/sqlite/      store implementation over generated sqlc SQLite queries
 internal/storage/           local media/avatar storage behind interfaces
 internal/ratelimit/         in-process per-key fixed-window rate limiter
+internal/clientip/          client IP resolution honoring trusted proxies
 internal/markdown/          Markdown render/sanitize + mention pass
 internal/search/            search service and dialect-specific index adapters
+internal/seed/              idempotent system groups, permissions, settings, ranks
+internal/datastar/          Datastar request parsing and HTML/SSE response helpers
 internal/db/postgres/       sqlc-generated pgx/v5 code (do not hand-edit)
 internal/db/sqlite/         sqlc-generated database/sql code (do not hand-edit)
 db/migrations/postgres/     goose SQL migrations
@@ -422,6 +436,7 @@ db/schema/postgres.sql      schema snapshot consumed by sqlc
 db/schema/sqlite.sql        schema snapshot consumed by sqlc
 db/queries/postgres/        sqlc query sources
 db/queries/sqlite/          sqlc query sources
+tests/e2e/                  production binary smoke and workflow tests
 data/                       runtime data: SQLite DB, uploads, avatars, secret (gitignored)
 ```
 
@@ -465,8 +480,8 @@ sqlc does not support one schema/query set for both engines, so:
 - `internal/store/{postgres,sqlite}` implement the same `internal/store`
   interfaces. Handlers/services never see pgx or `*sql.Tx`.
 - A transaction is opened through the dialect store implementation
-  (`WithTx(ctx, func(tx store.Tx) error)`) and passes the native transaction into
-  sqlc's `Queries.WithTx(...)` and, where needed, the auth package's bound
+  (`WithTx(ctx, func(tx store.Store) error)`) and passes the native transaction
+  into sqlc's `Queries.WithTx(...)` and, where needed, the auth package's bound
   transaction API.
 - Keep queries straightforward and put complex orchestration in Go services.
 
@@ -489,15 +504,19 @@ sqlc does not support one schema/query set for both engines, so:
 
 ### 7.4 Migrations and startup
 
-- Initialize the auth service first; deicod/auth runs its own embedded migrations
-  for its tables. Then run forum goose migrations up. Both migration histories
-  coexist in the same database (`goose_db_version` plus auth's tracking).
+- Initialize the auth service first; deicod/auth always applies its own embedded
+  migrations for its tables when opened. Then run forum goose migrations up when
+  `AUTO_MIGRATE=true` (default, for both the server and `create-admin`). Both
+  migration histories coexist in the same database (`goose_db_version` plus
+  auth's tracking).
 - Never modify auth-owned tables in forum migrations; reference them only via
   foreign keys.
 - Forum migrations are embedded and run automatically at startup by default
-  (`AUTO_MIGRATE=true`); a command-line `migrate` mode can run them separately.
-- Downgrade paths should exist for development but production rollbacks are
-  forward fixes/backups.
+  (`AUTO_MIGRATE=true`). There is no separate `migrate` subcommand; with
+  `AUTO_MIGRATE=false`, operators apply `db/migrations/{sqlite,postgres}`
+  externally with goose before starting the binary.
+- Migrations are forward-only; production rollbacks use backups and forward
+  fixes. Back up the database, media, and secret before upgrading.
 - **PostgreSQL 19+** is the baseline and CI/test target (deicod/auth's
   `uuidv7()` default works there). No compatibility shim is planned for older
   PostgreSQL versions.
@@ -508,8 +527,10 @@ sqlc does not support one schema/query set for both engines, so:
 - For v1 reliability, default the SQLite connection pool to a single connection
   (serialized writers, predictable transactions). WAL permits tuning later for
   higher read concurrency; SQLite is not intended for multi-instance deployment.
-- Backups cover the database plus `-wal`/`-shm` files; provide a maintenance note
-  or use SQLite's backup API/checkpoint.
+- Backups cover the database, `uploads/`, `avatars/`, and `app_secret`. Use
+  SQLite's online backup (`.backup`) or stop the server and copy the database
+  together with any `-wal`/`-shm` files; see README deployment notes for both
+  SQLite and PostgreSQL procedures.
 
 ### 7.6 Transactions and auth integration
 
@@ -726,55 +747,84 @@ alongside them in the same database.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ADDR` | `:8080` | Listen address |
-| `BASE_URL` | `http://127.0.0.1:8080` | Canonical origin, used in emails/cookies |
-| `DATABASE_DRIVER` | `sqlite` | `sqlite` or `postgres` |
-| `DATABASE_URL` | `file:./data/gobb.db` | Driver DSN (`postgres://...` for Postgres) |
-| `DATA_DIR` | `./data` | Runtime data root (SQLite default, uploads, avatars, secret) |
-| `APP_SECRET` | auto-generated in `DATA_DIR` | HMAC secret for CSRF signing (32+ bytes) |
-| `AUTO_MIGRATE` | `true` | Apply embedded forum migrations at startup |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_TLS` | unset | Auth/transactional email |
-| `MAX_UPLOAD_BYTES` | `10485760` | Per-file upload cap (also bounded by settings) |
-| `TRUSTED_PROXIES` | unset | CIDRs trusted for client IP headers |
-| `LOG_LEVEL` | `info` | Logging verbosity |
+| `BASE_URL` | `http://127.0.0.1:8080` | Public origin for canonical/email links, CSRF Origin/Referer checks, HSTS, and Secure/`__Host-` cookies |
+| `DATABASE_DRIVER` | `sqlite` | `sqlite` or `postgres` (PostgreSQL 19+) |
+| `DATABASE_URL` | `file:<DATA_DIR>/gobb.db` | Driver DSN; PostgreSQL requires `postgres://` or `postgresql://` |
+| `DATA_DIR` | `./data` | Runtime data root: default SQLite database, `uploads/`, `avatars/`, `app_secret` |
+| `APP_SECRET` | auto-generated in `DATA_DIR` | HMAC secret for CSRF tokens and signed flash cookies (32+ bytes); persisted file mode `0600` when unset |
+| `AUTO_MIGRATE` | `true` | Apply embedded forum migrations on server/create-admin startup; auth migrations always run |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_TLS` | unset / `587` / `false` | Account email settings; empty host selects the development link-logging mailer |
+| `MAX_UPLOAD_BYTES` | `10485760` | Process-wide per-file upload cap; attachments/avatars use `min` with their site settings |
+| `TRUSTED_PROXIES` | unset | Comma-separated IPs/CIDRs trusted for `X-Forwarded-For`/`X-Real-IP` client IP resolution |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error` |
 
 - Validate and fail fast on invalid config at startup (e.g. Postgres DSN
-  missing, bad `BASE_URL`, missing write access to `DATA_DIR`).
-- Ensure `DATA_DIR` permissions are restrictive; `data/` is gitignored.
-- `cmd/server` runs dependency wiring, embedded assets, graceful shutdown, and
+  missing or not a postgres URL, bad `BASE_URL`, `DATA_DIR` not owned/mode
+  `0700`, unwritable `DATA_DIR`, invalid SMTP port/TLS, invalid proxy CIDR, too
+  short `APP_SECRET`).
+- `DATA_DIR` holds the default SQLite database, `uploads/`, `avatars/`, and
+  generated `app_secret`; it is gitignored and must be owner-only.
+- SMTP: `SMTP_TLS=true` uses implicit TLS (for example port 465); `false` uses
+  opportunistic STARTTLS. SMTP auth auto-discovers when both user and password
+  are set; `SMTP_FROM` falls back to `SMTP_USER` and is required for delivery.
+  Only account emails are sent (verification, reset, email change
+  confirmation/alert), with links built from `BASE_URL`. Empty `SMTP_HOST`
+  logs links (including tokens) at info level for development only; SMTP
+  delivery never logs tokens or bodies.
+- Trusted proxies: forwarding headers are honored only when the direct peer is
+  in `TRUSTED_PROXIES`; `X-Forwarded-For` is walked right-to-left skipping
+  trusted hops, with `X-Real-IP` fallback. Untrusted forwarding headers are
+  ignored.
+- `cmd/server` runs dependency wiring, embedded assets, readiness `/healthz`
+  (database ping, 503 on failure), graceful `SIGINT`/`SIGTERM` shutdown, and
   closes auth/database resources on exit.
-- Health endpoint remains `/healthz`; add a database ping-backed readiness check
-  if needed.
 
 ## 10. Security
 
 - **Authentication:** deicod/auth Argon2id, opaque hashed session tokens,
   short-lived verification/reset/change tokens, session revocation on password
   reset and bans.
-- **Cookies:** session and CSRF cookies `HttpOnly`, `SameSite=Lax`, `Path=/`,
-  `Secure` when `BASE_URL` is HTTPS; use `__Host-` prefix where possible.
-  `Strict-Transport-Security` is sent when `BASE_URL` is HTTPS.
-- **CSRF:** signed double-submit cookie plus hidden form token (HMAC with
-  `APP_SECRET`) validated on every non-idempotent request; also validate
-  `Origin`/`Referer` when present.
-- **CSP:** keep the existing strict nonce-based CSP; no inline script/style
-  without nonce. Uploaded media served from the app with `nosniff` and safe
-  content types/dispositions; consider a separate media origin later. Validate
-  all inputs server-side; templates auto-escape by default. Markdown sanitized
-  with strict allowlist; never trust stored `body_html` unless generated by the
-  sanitizer.
+- **Cookies:** session, CSRF, flash, guest-view, and theme cookies are
+  `HttpOnly`, `SameSite=Lax`, `Path=/`, and `Secure` with the `__Host-` prefix
+  when `BASE_URL` is HTTPS. `Strict-Transport-Security: max-age=31536000` is
+  sent when `BASE_URL` is HTTPS.
+- **CSRF:** signed double-submit cookie (HMAC with `APP_SECRET`) plus hidden
+  form token or `X-CSRF-Token` header validated on every non-idempotent
+  request; also validate `Origin`/`Referer` when present. Multipart bodies use
+  the large upload budget only for authenticated write-capable viewers; other
+  unsafe requests are capped at 2 MiB before CSRF form parsing.
+- **CSP and headers:** strict per-request nonce CSP (`default-src 'none';
+  script-src 'self' 'nonce-...'; style-src 'self'; img-src 'self';
+  connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors
+  'none'`), no `unsafe-inline`/`unsafe-eval` and no inline styles, plus
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: same-origin`, and `Permissions-Policy: camera=(),
+  microphone=(), geolocation=()`. Uploaded media is served from the app with
+  `nosniff` and safe content types/dispositions; consider a separate media
+  origin later. Validate all inputs server-side; templates auto-escape by
+  default. Markdown sanitized with strict allowlist; never trust stored
+  `body_html` unless generated by the sanitizer.
+- **Caching:** authenticated HTML and account/admin/search/report pages send
+  `Cache-Control: private, no-store`; guest HTML sends `no-cache` with
+  `Vary: Cookie`; error responses are `no-store`; embedded assets and avatars
+  are `public, max-age=300`.
 - **Authorization:** central permission resolution (viewer + groups + forum);
   applied to page loads, partial/fragment endpoints, attachment downloads,
   search results, PM participants, and admin routes. Never rely on hidden UI.
-- **Rate limiting / abuse:** in-process rate limits for register, login,
-  forgot/reset, search, posting flood control, uploads, and reports. Limits are
-  configurable in site settings; interface allows a shared backend later.
-  Respect trusted proxies for client IP extraction.
+- **Rate limiting / abuse:** in-process fixed-window rate limits for register,
+  login, forgot/reset, verification resend, email change, password change,
+  search, Markdown preview, posting flood control, uploads, PMs, and reports.
+  Limits are configurable in site settings, keyed per user/IP, reset on
+  restart, and are process-local; the interface allows a shared backend later.
+  Respect trusted proxies for client IP extraction and return `Retry-After` on
+  429 responses.
 - **Uploads:** content sniffing + allowlist, size/dimension limits, random
   storage keys, path traversal prevention, re-encode/untrusted image handling,
   permission-checked serving, cleanup of orphans.
-- **Email/logging:** tokens in query strings are never logged; configurable
-  logger redaction; reset links shown only by dev mailer. Set `Referrer-Policy`
-  appropriately (already part of baseline headers).
+- **Email/logging:** with SMTP configured, message bodies and token links are
+  never logged. Without SMTP (development mailer), verification, reset, and
+  email-change links including tokens are logged at info level, so production
+  deployments must configure SMTP. `BASE_URL` builds all email links.
 - **Secrets:** never commit `APP_SECRET`, SMTP credentials, or database
   credentials; environment or protected data directory only.
 - **Audit:** moderation and admin actions recorded with actor, timestamp, target,
@@ -794,13 +844,16 @@ alongside them in the same database.
   handling; role/group sync.
 - **HTTP/handler tests:** routes render, redirects/PRG, error states, hidden/
   forbidden permissions, Datastar patch responses, CSRF rejection.
-- **Browser tests (Chromium):** existing browser test setup for Datastar
-  interactions (preview, quote reply, bookmark toggle, mod dialogs, notifications
-  badge) and accessibility basics.
-- **End-to-end smoke:** production binary with SQLite: register, verify, login,
-  create topic/reply/edit, moderate, search, upload/download, logout; `make test`
-  and `make test-e2e` remain the standard gates. Postgres CI job runs when
-  available.
+- **Browser tests (Chromium):** Datastar interactions (Markdown preview,
+  bookmark/subscription toggles, notification badges, report dialogs, upload
+  and write forms), theme persistence, responsive navigation/overflow, reduced
+  motion, dialog focus handling, accessibility names, and CSP nonce behavior.
+- **End-to-end smoke:** production binary with SQLite covering create-admin,
+  admin settings/board setup, registration/verification through the
+  development mail link, login/logout, topic+attachment upload and guest
+  download, reply/edit, moderation, search, and member settings/profile
+  updates; `make test` and `make test-e2e` remain the standard gates. CI runs
+  SQLite/Chromium/e2e and PostgreSQL 19 jobs (`.github/workflows/ci.yml`).
 - **Regression:** truncated/excerpted content in lists, quote edge cases,
   pagination boundaries, concurrent replies/post numbering, permission-denied
   attachment access.
@@ -824,11 +877,10 @@ alongside them in the same database.
 
 ## 13. Defaults
 
-These defaults are seeded into `site_settings` (or exported as defaults for
-features whose tables arrive in later milestones) and are configurable by
-administrators unless noted. Numeric settings are stored as decimal strings;
-booleans are stored as `true`/`false`. Earlier foundation defaults already
-seeded with the same mechanism include `site.name` (`gobb`), `site.tagline`
+These defaults are seeded into `site_settings` and are configurable by
+administrators at `/admin/settings` unless noted. Numeric settings are stored as
+decimal strings; booleans are stored as `true`/`false`. Site identity and
+access defaults use the same mechanism: `site.name` (`gobb`), `site.tagline`
 (empty), `registration.enabled` (`true`), and `verification.require_email`
 (`true`).
 
@@ -843,8 +895,9 @@ seeded with the same mechanism include `site.name` (`gobb`), `site.tagline`
 
 ### Ranks
 
-Default ranks are seeded/available in ascending post-count order; a user's rank
-is the highest threshold met. Administrators can edit them in M4.
+Default ranks are seeded once in ascending post-count order; a user's rank is
+the highest threshold met. Administrators can edit or delete them at
+`/admin/ranks` without later restarts re-adding the defaults.
 
 | Title | Minimum posts |
 | --- | --- |
@@ -874,7 +927,8 @@ is the highest threshold met. Administrators can edit them in M4.
 | `rate_limit.uploads_per_hour` | `30` | Attachment/avatar uploads per user. |
 
 Limits apply per user when authenticated and per client IP otherwise; trusted
-proxies participate in client IP extraction.
+proxies participate in client IP extraction. Limiter state is in-process and
+resets on restart.
 
 ### Uploads, avatars, profiles
 
@@ -934,6 +988,8 @@ from sanitized Markdown with matched terms highlighted using escaped HTML
 - Email digests, RSS/Atom feeds, webhooks, public read-only API.
 - Passkeys/OAuth/social login additions on top of deicod/auth.
 - S3-compatible storage, CDN/media origin, image proxies/thumbnails.
+- Member directory (`/members`) and enforcement of the reserved
+  `view_members` global permission.
 - Split/merge refinements, topic tags, advanced forum watch modes.
 - Multi-instance rate limiting/shared sessions store and horizontal scaling.
 
