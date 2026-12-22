@@ -137,18 +137,82 @@ func (a *Adapter) Middleware(next http.Handler) http.Handler {
 		}
 		ctx = WithCSRFToken(ctx, token)
 
+		clientIP := clientip.Resolve(r, a.trustedProxies)
+		var viewer *Viewer
+		viewerLoaded := false
+		loadViewer := func() (*Viewer, bool) {
+			if viewerLoaded {
+				return viewer, true
+			}
+			viewerLoaded = true
+			v := &Viewer{}
+			if sessionToken := a.sessions.Token(r); sessionToken != "" {
+				user, session, err := a.sessions.Authenticate(ctx, r)
+				switch {
+				case err == nil:
+					banned := false
+					if a.hooks.IsBanned != nil {
+						banned, err = a.hooks.IsBanned(ctx, user, clientIP)
+						if err != nil {
+							a.logger.Error("ban check failed", "user_id", string(user.ID))
+							http.Error(w, "internal error", http.StatusInternalServerError)
+							return nil, false
+						}
+					}
+					if banned {
+						a.sessions.ClearSession(w)
+						a.logger.Warn("banned session rejected", "user_id", string(user.ID))
+						break
+					}
+					requireVerification := false
+					if a.hooks.RequireEmailVerification != nil {
+						requireVerification, err = a.hooks.RequireEmailVerification(ctx)
+						if err != nil {
+							a.logger.Error("verification policy check failed")
+							http.Error(w, "internal error", http.StatusInternalServerError)
+							return nil, false
+						}
+					}
+					v = &Viewer{
+						User:                     &user,
+						Session:                  &session,
+						ClientIP:                 clientIP,
+						requireEmailVerification: requireVerification,
+					}
+				case errors.Is(err, core.ErrSessionNotFound), errors.Is(err, core.ErrUserNotFound):
+					a.sessions.ClearSession(w)
+				default:
+					a.logger.Error("authenticate session failed")
+					http.Error(w, "internal error", http.StatusInternalServerError)
+					return nil, false
+				}
+			}
+			viewer = v
+			return viewer, true
+		}
+
 		if !isSafeMethod(r.Method) {
 			// Bound form parsing before CSRF middleware reads a form token so an
 			// oversized body cannot be parsed ahead of per-handler form limits.
-			// Multipart uploads use the configured upload budget instead.
-			if r.Body != nil {
-				limit := int64(maxFormBytes)
-				if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
-					limit = a.maxMultipartBytes
-					if limit <= 0 {
-						limit = defaultMaxMultipartBytes
+			// Only authenticated viewers allowed to write get the larger multipart
+			// upload budget; anonymous, banned, and unverified requests stay on the
+			// small form cap so they cannot force large upload parsing before auth.
+			limit := int64(maxFormBytes)
+			if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+				if a.sessions.Token(r) != "" {
+					v, ok := loadViewer()
+					if !ok {
+						return
+					}
+					if v.IsAuthenticated() && v.CanWrite() {
+						limit = a.maxMultipartBytes
+						if limit <= 0 {
+							limit = defaultMaxMultipartBytes
+						}
 					}
 				}
+			}
+			if r.Body != nil {
 				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}
 			if err := a.csrf.validate(r); err != nil {
@@ -157,50 +221,9 @@ func (a *Adapter) Middleware(next http.Handler) http.Handler {
 			}
 		}
 
-		clientIP := clientip.Resolve(r, a.trustedProxies)
-		viewer := &Viewer{}
-		if sessionToken := a.sessions.Token(r); sessionToken != "" {
-			user, session, err := a.sessions.Authenticate(ctx, r)
-			switch {
-			case err == nil:
-				banned := false
-				if a.hooks.IsBanned != nil {
-					banned, err = a.hooks.IsBanned(ctx, user, clientIP)
-					if err != nil {
-						a.logger.Error("ban check failed", "user_id", string(user.ID))
-						http.Error(w, "internal error", http.StatusInternalServerError)
-						return
-					}
-				}
-				if banned {
-					a.sessions.ClearSession(w)
-					a.logger.Warn("banned session rejected", "user_id", string(user.ID))
-					break
-				}
-				requireVerification := false
-				if a.hooks.RequireEmailVerification != nil {
-					requireVerification, err = a.hooks.RequireEmailVerification(ctx)
-					if err != nil {
-						a.logger.Error("verification policy check failed")
-						http.Error(w, "internal error", http.StatusInternalServerError)
-						return
-					}
-				}
-				viewer = &Viewer{
-					User:                     &user,
-					Session:                  &session,
-					ClientIP:                 clientIP,
-					requireEmailVerification: requireVerification,
-				}
-			case errors.Is(err, core.ErrSessionNotFound), errors.Is(err, core.ErrUserNotFound):
-				a.sessions.ClearSession(w)
-			default:
-				a.logger.Error("authenticate session failed")
-				http.Error(w, "internal error", http.StatusInternalServerError)
-				return
-			}
+		if _, ok := loadViewer(); !ok {
+			return
 		}
-
 		ctx = WithViewer(ctx, viewer)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

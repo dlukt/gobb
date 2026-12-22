@@ -254,3 +254,18 @@ func TestRendererInterface(t *testing.T) {
 		t.Fatalf("Renderer.PlainText = %q", got)
 	}
 }
+
+func TestRenderRejectsSchemeRelativeImagesAndBackslashURLs(t *testing.T) {
+	rendered := markdown.Render("![bad](//evil.example/a.png) ![ok](/assets/a.png)")
+	if strings.Contains(rendered, "evil.example") || strings.Contains(rendered, "<img src=\"//") {
+		t.Errorf("scheme-relative image was not removed:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, `<img src="/assets/a.png"`) {
+		t.Errorf("ordinary relative image was removed:\n%s", rendered)
+	}
+
+	stored := markdown.Sanitize(`<p><img src="//evil.example/a.png" alt="bad"><img src="/\evil.example/a.png" alt="bad2"><a href="/\evil.example">link</a></p>`)
+	if strings.Contains(stored, "evil.example") || strings.Contains(stored, "<img") || strings.Contains(stored, `href=`) {
+		t.Errorf("unsafe scheme-relative/backslash URL survived sanitization:\n%s", stored)
+	}
+}

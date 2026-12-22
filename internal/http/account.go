@@ -259,6 +259,17 @@ func (h *handler) registerSubmit(w http.ResponseWriter, r *http.Request) {
 		renderError(http.StatusBadRequest, "Email, username, and password are required.")
 		return
 	}
+	if len(email) <= core.MaxEmailLength {
+		banned, err := h.loginBanned(r.Context(), email, h.clientIP(r), "")
+		if err != nil {
+			h.renderAccountInternalError(w, r, "register_ban_check", err)
+			return
+		}
+		if banned {
+			renderError(http.StatusForbidden, "Registration is unavailable for this account or network.")
+			return
+		}
+	}
 	result, err := svc.Register(r.Context(), core.RegisterCommand{
 		Email:     email,
 		Username:  username,

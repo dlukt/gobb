@@ -1,8 +1,10 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -144,5 +146,83 @@ func TestViewerMiddlewareBansAndInvalidSessions(t *testing.T) {
 	}
 	if !foundClear {
 		t.Fatalf("invalid session cookie was not cleared: %+v", rec.Result().Cookies())
+	}
+}
+
+func TestViewerMiddlewareBoundsMultipartUploadsBeforeAuth(t *testing.T) {
+	cfg, svc, mailer := openTestService(t)
+	verified := registerUser(t, svc, "uploader@example.com", "uploader")
+	verificationToken := mailer.verificationToken("uploader@example.com")
+	if _, err := svc.VerifyEmail(context.Background(), core.VerifyEmailCommand{Token: verificationToken}); err != nil {
+		t.Fatalf("VerifyEmail: %v", err)
+	}
+	unverified := registerUser(t, svc, "unverified@example.com", "unverified")
+
+	adapter, err := NewAdapter(AdapterConfig{
+		Service:           svc,
+		BaseURL:           cfg.BaseURL,
+		AppSecret:         cfg.AppSecret,
+		MaxMultipartBytes: 4 << 20,
+		Hooks: Hooks{
+			RequireEmailVerification: func(context.Context) (bool, error) { return true, nil },
+		},
+		Logger: discardLogger(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handlerCalled := false
+	handler := adapter.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handlerCalled = true
+		if r.Method == http.MethodPost && r.MultipartForm == nil {
+			t.Error("handler did not receive parsed multipart form")
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	getRec := httptest.NewRecorder()
+	handler.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if len(getRec.Result().Cookies()) != 1 {
+		t.Fatalf("GET cookies = %+v", getRec.Result().Cookies())
+	}
+	csrfCookie := getRec.Result().Cookies()[0]
+
+	// Above the small form cap (2 MiB) but below the configured upload budget.
+	padding := strings.Repeat("a", (2<<20)+1024)
+	post := func(sessionToken string) *httptest.ResponseRecorder {
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		_ = writer.WriteField("csrf_token", csrfCookie.Value)
+		_ = writer.WriteField("padding", padding)
+		_ = writer.Close()
+		req := httptest.NewRequest(http.MethodPost, "/upload", &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		req.AddCookie(csrfCookie)
+		if sessionToken != "" {
+			req.AddCookie(&http.Cookie{Name: adapter.SessionCookieName(), Value: sessionToken})
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	for name, token := range map[string]string{
+		"anonymous":  "",
+		"unverified": unverified.Token,
+	} {
+		handlerCalled = false
+		rec := post(token)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("%s oversized multipart status = %d, want 403", name, rec.Code)
+		}
+		if handlerCalled {
+			t.Fatalf("%s oversized multipart reached handler", name)
+		}
+	}
+
+	handlerCalled = false
+	rec := post(verified.Token)
+	if rec.Code != http.StatusOK || !handlerCalled {
+		t.Fatalf("verified upload status=%d called=%t, want 200", rec.Code, handlerCalled)
 	}
 }

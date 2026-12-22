@@ -103,7 +103,11 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	root = h.withRecovery(root)
 	// Security headers and the per-request CSP nonce wrap the auth middleware
 	// so nonce/context propagation remains intact for all pages.
-	return withSecurityHeaders(root), nil
+	root = withSecurityHeaders(root)
+	if strings.EqualFold(h.base.Scheme, "https") {
+		root = withHSTS(root)
+	}
+	return root, nil
 }
 
 func newHandler(cfg Config) (*handler, error) {
@@ -394,9 +398,14 @@ func (h *handler) renderComponent(w http.ResponseWriter, r *http.Request, status
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if w.Header().Get("Cache-Control") == "" {
-		if status >= http.StatusBadRequest {
+		switch {
+		case status >= http.StatusBadRequest:
 			w.Header().Set("Cache-Control", "no-store")
-		} else {
+		case appauth.ViewerFromContext(r.Context()).IsAuthenticated():
+			// Authenticated pages embed per-viewer state (CSRF token, identity,
+			// notification counts), so keep them out of shared caches.
+			w.Header().Set("Cache-Control", accountPageCacheControl)
+		default:
 			w.Header().Set("Cache-Control", "no-cache")
 		}
 	}
@@ -488,6 +497,13 @@ func staticHandler(files fs.FS) http.Handler {
 		}
 		w.Header().Set("Cache-Control", "public, max-age=300")
 		served.ServeHTTP(w, r)
+	})
+}
+
+func withHSTS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		next.ServeHTTP(w, r)
 	})
 }
 

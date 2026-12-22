@@ -44,12 +44,14 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3, M4, M5
 - **Current milestone:** M6 — Hardening and release readiness
-- **Next task:** 6.2 — Security review and hardening
+- **Next task:** 6.3 — UI, responsive, and accessibility polish
 - **Blocked:** none
-- **Working tree at last update:** M6 task 6.1 complete: added the in-process
-  fixed-window rate limiter, installed it as the handler default and explicit
-  production wiring, and verified limit/proxy behavior with unit, HTTP, and
-  production-server tests. Ready for task 6.2.
+- **Working tree at last update:** M6 task 6.2 complete: completed the security
+  review and hardening pass, bounded anonymous multipart parsing before auth,
+  blocked banned email/IP registration, added HTTPS HSTS and `__Host-` guest
+  cookies, hardened authenticated cache headers, Markdown URL validation, and
+  canonical redirect query sanitization, with regression tests. Ready for task
+  6.3.
 
 ## Acceptance/verification commands (reference)
 
@@ -919,12 +921,27 @@ docs, final verification.
   > `make test-e2e`, `go vet ./...`, `git diff --check`, and full PostgreSQL
   > test suite.
 
-- [ ] **6.2 Security review and hardening**
+- [x] **6.2 Security review and hardening**
   - Review CSP/nonce usage, cookie flags, CSRF coverage on every POST, authorization
     on all fragment/attachment/admin endpoints, upload serving headers, token
     logging redaction, ban enforcement, open redirect/header injection risks.
   - Add/fix regression tests for findings.
   - Verify: security test suite passes; no known high-risk findings.
+  > Note: Reviewed CSP/nonce usage, cookie flags, CSRF coverage, fragment/
+  > attachment/admin authorization, upload headers, token logging, bans, and
+  > redirect/header handling; no high-risk findings remained. Hardened the
+  > medium finding that unauthenticated multipart bodies were parsed with the
+  > full upload budget before auth by scoping the large multipart cap to
+  > authenticated write-capable viewers; blocked active email/IP bans at
+  > registration; added `Strict-Transport-Security` when `BASE_URL` is HTTPS;
+  > marked authenticated HTML `private, no-store`; switched the HTTPS guest
+  > view cookie to the `__Host-` prefix; rejected scheme-relative/backslash/
+  > control-char URLs in Markdown; and dropped unsafe control characters from
+  > canonical redirect queries. Added regression tests for each fix plus
+  > filename header-injection sanitization; existing token/error and
+  > authorization suites remain green. Verified with `make test`,
+  > `make test-e2e`, `go vet ./...`, `git diff --check`, and full
+  > PostgreSQL-backed tests.
 
 - [ ] **6.3 UI, responsive, and accessibility polish**
   - Complete responsive mobile nav/topic cards, light/dark persistence, keyboard/
@@ -1425,3 +1442,14 @@ known, what changed, verification run, next step.
   `cmd/server` test covering forwarded-IP buckets and 429/Retry-After. Verified
   with `make test`, `make test-e2e`, `go vet ./...`, `git diff --check`, and the
   full PostgreSQL-backed suite. Next: M6 task 6.2.
+
+- **2026-12-22** — M6 task 6.2 complete. Completed the security review/hardening
+  pass with no remaining high-risk findings. Bounded multipart CSRF parsing so
+  anonymous/banned/unverified requests use the small form cap while only
+  authenticated write-capable viewers receive the upload budget; blocked active
+  email/IP bans during registration; added HTTPS HSTS, private/no-store cache
+  headers for authenticated HTML, `__Host-` guest view cookies on HTTPS,
+  stricter Markdown URL validation, and canonical redirect query control-char
+  sanitization. Added security regression tests. Verified with `make test`,
+  `make test-e2e`, `go vet ./...`, `git diff --check`, and PostgreSQL-backed
+  tests. Next: M6 task 6.3.

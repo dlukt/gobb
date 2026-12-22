@@ -569,8 +569,8 @@ func TestAdminBanHTTPFlow(t *testing.T) {
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("ip-banned login status = %d, want 403 body = %s", rec.Code, rec.Body.String())
 		}
-		// Registration isn't blocked, but a session created from a not-yet-banned
-		// IP is rejected once that IP is banned.
+		// A session created from a not-yet-banned IP is rejected once that IP is
+		// banned.
 		sessionIP := "203.0.113.60"
 		sessionClient := newAccountClient(fx)
 		sessionClient.remoteAddr = sessionIP + ":40000"

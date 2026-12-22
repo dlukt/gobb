@@ -684,8 +684,9 @@ alongside them in the same database.
 - `bans`: `id`, `user_id` nullable FK, `email` nullable, `ip` nullable,
   `reason` text, `expires_at` nullable, `created_by` FK, `revoked_at`,
   `revoked_by` nullable, `created_at`. At least one identifier required.
-  Active ban blocks login/session use and posting; applying a user ban revokes
-  sessions via the auth management API. IP bans honor trusted-proxy config.
+  Active ban blocks login/registration/session use and posting; applying a user
+  ban revokes sessions via the auth management API. IP bans honor trusted-proxy
+  config.
 - `audit_log`: `id`, `actor_user_id` FK, `action` text, `target_type` text,
   `target_id` nullable text, `forum_id` nullable, `metadata` JSON/text,
   `created_at`. Covers moderation and admin actions.
@@ -751,6 +752,7 @@ alongside them in the same database.
   reset and bans.
 - **Cookies:** session and CSRF cookies `HttpOnly`, `SameSite=Lax`, `Path=/`,
   `Secure` when `BASE_URL` is HTTPS; use `__Host-` prefix where possible.
+  `Strict-Transport-Security` is sent when `BASE_URL` is HTTPS.
 - **CSRF:** signed double-submit cookie plus hidden form token (HMAC with
   `APP_SECRET`) validated on every non-idempotent request; also validate
   `Origin`/`Referer` when present.

@@ -332,6 +332,10 @@ func processLink(node *xhtml.Node) {
 	if !ok {
 		return
 	}
+	if unsafeURLString(href) {
+		removeAttribute(node, "href")
+		return
+	}
 	u, err := url.Parse(href)
 	if err != nil || !allowedLinkScheme(u) {
 		removeAttribute(node, "href")
@@ -363,12 +367,17 @@ func validImage(node *xhtml.Node) bool {
 	if !ok || strings.TrimSpace(src) == "" {
 		return false
 	}
+	if unsafeURLString(src) {
+		return false
+	}
 	u, err := url.Parse(src)
-	if err != nil {
+	if err != nil || u.User != nil {
 		return false
 	}
 	if u.Scheme == "" {
-		return true
+		// Allow ordinary relative paths, not scheme-relative hosts or
+		// backslash-normalized external URLs.
+		return u.Host == "" && !strings.HasPrefix(strings.TrimSpace(src), "//")
 	}
 	switch strings.ToLower(u.Scheme) {
 	case "http", "https":
@@ -376,6 +385,17 @@ func validImage(node *xhtml.Node) bool {
 	default:
 		return false
 	}
+}
+
+func unsafeURLString(raw string) bool {
+	if strings.ContainsAny(raw, "\\\r\n\t\x00") {
+		return true
+	}
+	lower := strings.ToLower(raw)
+	return strings.Contains(lower, "%5c") ||
+		strings.Contains(lower, "%0d") ||
+		strings.Contains(lower, "%0a") ||
+		strings.Contains(lower, "%00")
 }
 
 const (

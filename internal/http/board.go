@@ -387,10 +387,21 @@ func parsePageNumber(raw string) int64 {
 }
 
 func redirectCanonical(w http.ResponseWriter, r *http.Request, canonical string) {
-	if r.URL.RawQuery != "" {
+	if r.URL.RawQuery != "" && safeRedirectQuery(r.URL.RawQuery) {
 		canonical += "?" + r.URL.RawQuery
 	}
 	http.Redirect(w, r, canonical, http.StatusMovedPermanently)
+}
+
+// safeRedirectQuery rejects ASCII control characters so an invalid or
+// hand-crafted request target cannot inject headers through Location.
+func safeRedirectQuery(raw string) bool {
+	for i := 0; i < len(raw); i++ {
+		if raw[i] < 0x20 || raw[i] == 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 func paginationData(base string, page, totalPages int64) partials.PaginationData {

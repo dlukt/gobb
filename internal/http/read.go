@@ -122,11 +122,19 @@ func topicReadMark(result forum.TopicViewPage) time.Time {
 	return mark.UTC()
 }
 
+func (h *handler) guestViewCookieName() string {
+	if h != nil && h.base != nil && strings.EqualFold(h.base.Scheme, "https") {
+		return "__Host-" + guestViewCookieName
+	}
+	return guestViewCookieName
+}
+
 func (h *handler) topicViewKey(w http.ResponseWriter, r *http.Request, viewer *appauth.Viewer) string {
 	if viewer.IsAuthenticated() {
 		return "user:" + string(viewer.User.ID)
 	}
-	if cookie, err := r.Cookie(guestViewCookieName); err == nil && validGuestViewID(cookie.Value) {
+	name := h.guestViewCookieName()
+	if cookie, err := r.Cookie(name); err == nil && validGuestViewID(cookie.Value) {
 		return "guest:" + cookie.Value
 	}
 	id := make([]byte, guestViewIDBytes)
@@ -134,7 +142,7 @@ func (h *handler) topicViewKey(w http.ResponseWriter, r *http.Request, viewer *a
 		value := hex.EncodeToString(id)
 		secure := h.base != nil && strings.EqualFold(h.base.Scheme, "https")
 		http.SetCookie(w, &http.Cookie{
-			Name:     guestViewCookieName,
+			Name:     name,
 			Value:    value,
 			Path:     "/",
 			HttpOnly: true,
