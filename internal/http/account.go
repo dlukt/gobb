@@ -292,6 +292,12 @@ func (h *handler) registerSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	h.auth.SetSession(w, result)
 	h.ensureAccountDefaults(r.Context(), string(result.User.ID))
+	if theme, ok := h.cookieTheme(r); ok && theme != "system" {
+		if err := h.updateUserTheme(r.Context(), string(result.User.ID), theme); err != nil {
+			h.logger.Warn("apply guest theme failed", "user_id", string(result.User.ID), "error", err)
+		}
+	}
+	h.syncThemeCookieFromStore(w, r, string(result.User.ID))
 	h.redirectWithFlash(w, r, "/", "success", fmt.Sprintf("Welcome, %s! Check your email to verify your account.", result.User.Username))
 }
 
@@ -360,6 +366,7 @@ func (h *handler) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	h.auth.SetSession(w, result)
 	h.ensureAccountDefaults(r.Context(), string(result.User.ID))
+	h.syncThemeCookieFromStore(w, r, string(result.User.ID))
 	location := next
 	if location == "" {
 		location = "/"

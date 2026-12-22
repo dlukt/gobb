@@ -44,14 +44,15 @@ cleanly if a session is lost. Keep it current as you go.
 
 - **Completed milestones:** M0, M1, M2, M3, M4, M5
 - **Current milestone:** M6 — Hardening and release readiness
-- **Next task:** 6.3 — UI, responsive, and accessibility polish
+- **Next task:** 6.4 — End-to-end and CI coverage
 - **Blocked:** none
-- **Working tree at last update:** M6 task 6.2 complete: completed the security
-  review and hardening pass, bounded anonymous multipart parsing before auth,
-  blocked banned email/IP registration, added HTTPS HSTS and `__Host-` guest
-  cookies, hardened authenticated cache headers, Markdown URL validation, and
-  canonical redirect query sanitization, with regression tests. Ready for task
-  6.3.
+- **Working tree at last update:** M6 task 6.3 complete: added persistent
+  guest/user theme preference with a header theme toggle and theme cookie,
+  fixed global box sizing to remove mobile horizontal overflow, added a sticky
+  mobile bottom nav with notification badges and a mobile header menu,
+  responsive forum topic cards, loading/busy indicators for Datastar actions,
+  reduced-motion CSS, dialog `aria-modal`, and accessible error/focus polish
+  with Chromium regression coverage. Ready for task 6.4.
 
 ## Acceptance/verification commands (reference)
 
@@ -943,10 +944,22 @@ docs, final verification.
   > `make test-e2e`, `go vet ./...`, `git diff --check`, and full
   > PostgreSQL-backed tests.
 
-- [ ] **6.3 UI, responsive, and accessibility polish**
+- [x] **6.3 UI, responsive, and accessibility polish**
   - Complete responsive mobile nav/topic cards, light/dark persistence, keyboard/
     focus/dialog accessibility, error/empty/loading states, reduced motion.
   - Verify: browser tests; manual/automated accessibility checks where available.
+  > Note: Added a secure-prefixed theme preference cookie synced with user
+  > settings, login/registration, profile updates, and a header cycle toggle;
+  > made guest/user theme selection persistent across reloads. Fixed missing
+  > global `box-sizing: border-box` that caused mobile horizontal overflow,
+  > added a fixed mobile bottom nav with unread notification badges plus a
+  > mobile header menu, and rendered topic lists as cards below `md`. Added
+  > reduced-motion overrides for all transitions/animations, dialog
+  > `aria-modal="true"`, `role="alert"` field errors, and Datastar loading/
+  > disabled/`aria-busy` states for previews, bookmark/subscription toggles,
+  > notification actions, and report dialogs. Added HTTP and Chromium tests for
+  > theme persistence, responsive layout/overflow, reduced motion, accessible
+  > form-control names, and dialog Tab trap/Escape/focus-return behavior.
 
 - [ ] **6.4 End-to-end and CI coverage**
   - Extend production binary e2e smoke (SQLite): create-admin, register/verify,
@@ -1453,3 +1466,16 @@ known, what changed, verification run, next step.
   sanitization. Added security regression tests. Verified with `make test`,
   `make test-e2e`, `go vet ./...`, `git diff --check`, and PostgreSQL-backed
   tests. Next: M6 task 6.3.
+
+- **2026-12-22** — M6 task 6.3 complete. Added persistent theme selection
+  (guest `gobb_theme`/`__Host-gobb_theme` cookie, authenticated user-setting
+  sync, header cycle toggle), fixed global box sizing for mobile overflow,
+  added fixed mobile bottom navigation with unread badges and a mobile menu,
+  responsive topic cards, loading/busy states for Datastar preview/toggle/
+  notification/report actions, reduced-motion CSS overrides, dialog
+  `aria-modal`, and `role="alert"` field errors. Added HTTP and Chromium
+  regression tests covering theme persistence, responsive navigation/cards,
+  horizontal overflow, reduced motion, accessible control names, and dialog
+  Tab/Escape/focus-return behavior. Verified with `make fmt`, `make generate`,
+  `make css`, `go vet ./...`, `git diff --check`, `make test`, `make test-e2e`,
+  and uncached full PostgreSQL-backed tests. Next: M6 task 6.4.

@@ -10,13 +10,17 @@ import (
 )
 
 templ ForumSubscribeAction(data ForumSubscribeData) {
-	<div id="forum-subscribe" class="space-y-1">
+	<div id="forum-subscribe" class="space-y-1" data-signals="{forumSubscribePending: false}">
 		if data.Notice != "" {
 			<p role="status" aria-live="polite" class="text-xs text-muted-foreground">{ data.Notice }</p>
 		}
-		<form method="post" action={ templ.SafeURL(data.Action) } data-on:submit={ "@post('" + data.Action + "', {contentType: 'form', retry: 'never'})" }>
+		<p role="status" aria-live="polite" hidden data-attr:hidden={ "!$forumSubscribePending" } class="text-xs text-muted-foreground">Saving…</p>
+		<form method="post" action={ templ.SafeURL(data.Action) } data-indicator="forumSubscribePending" data-on:submit={ "@post('" + data.Action + "', {contentType: 'form', retry: 'never'})" }>
 			@partials.CSRFInput()
-			@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+			@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{
+				"data-attr:disabled":  "$forumSubscribePending",
+				"data-attr:aria-busy": "$forumSubscribePending ? 'true' : 'false'",
+			}}) {
 				if data.Subscribed {
 					Unsubscribe
 				} else {
@@ -76,7 +80,7 @@ templ Forum(data ForumData) {
 			} else {
 				@card.Card() {
 					@card.Content(card.ContentProps{Class: "p-0"}) {
-						<div class="overflow-x-auto">
+						<div class="hidden overflow-x-auto md:block">
 							<table class="w-full text-left text-sm">
 								<thead class="border-b border-border bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
 									<tr>
@@ -144,6 +148,75 @@ templ Forum(data ForumData) {
 								</tbody>
 							</table>
 						</div>
+						<ul data-slot="topic-cards" class="divide-y divide-border md:hidden">
+							for _, topic := range data.Topics {
+								<li class="space-y-2 px-4 py-3 text-sm">
+									<div class="flex flex-wrap items-center gap-1.5">
+										if topic.Unread {
+											<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">Unread</span>
+										}
+										if topic.IsDeleted {
+											<span class="rounded-md border border-destructive/40 px-1.5 py-0.5 text-xs font-medium text-destructive">Deleted</span>
+										}
+										if topic.IsPinned {
+											<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">Pinned</span>
+										}
+										if topic.IsLocked {
+											<span class="rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-muted-foreground">Locked</span>
+										}
+									</div>
+									<div class="flex flex-wrap items-start justify-between gap-2">
+										<a href={ templ.SafeURL(topic.Href) } class="font-medium hover:underline">{ topic.Title }</a>
+										if topic.RestoreAction != "" {
+											<form method="post" action={ templ.SafeURL(topic.RestoreAction) } class="inline">
+												@partials.CSRFInput()
+												@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"aria-label": "Restore topic " + topic.Title}}) {
+													Restore
+												}
+											</form>
+										}
+									</div>
+									<dl class="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-muted-foreground">
+										<div class="flex items-center justify-between gap-2">
+											<dt>Author</dt>
+											<dd class="min-w-0 truncate text-foreground">
+												if topic.AuthorHref != "" {
+													<a href={ templ.SafeURL(topic.AuthorHref) } class="hover:underline">{ topic.AuthorName }</a>
+												} else {
+													{ topic.AuthorName }
+												}
+											</dd>
+										</div>
+										<div class="flex items-center justify-between gap-2">
+											<dt>Replies</dt>
+											<dd class="tabular-nums text-foreground">{ strconv.FormatInt(topic.Replies, 10) }</dd>
+										</div>
+										<div class="flex items-center justify-between gap-2">
+											<dt>Views</dt>
+											<dd class="tabular-nums text-foreground">{ strconv.FormatInt(topic.Views, 10) }</dd>
+										</div>
+										<div class="flex items-center justify-between gap-2">
+											<dt>Last post</dt>
+											<dd class="min-w-0 text-right text-foreground">
+												if topic.LastPosterName != "" {
+													if topic.LastPosterHref != "" {
+														<a href={ templ.SafeURL(topic.LastPosterHref) } class="hover:underline">{ topic.LastPosterName }</a>
+													} else {
+														<span>{ topic.LastPosterName }</span>
+													}
+												}
+												if topic.LastPostTime != "" {
+													<span class="block text-muted-foreground">{ topic.LastPostTime }</span>
+												}
+												if topic.LastPosterName == "" && topic.LastPostTime == "" {
+													<span class="text-muted-foreground">—</span>
+												}
+											</dd>
+										</div>
+									</dl>
+								</li>
+							}
+						</ul>
 					}
 				}
 				@partials.Pagination(data.Pagination)

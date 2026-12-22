@@ -33,7 +33,7 @@ templ Search(data SearchData) {
 								class="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
 							/>
 							if data.QueryError != "" {
-								<p id="search-q-error" class="text-sm text-destructive">{ data.QueryError }</p>
+								<p id="search-q-error" role="alert" class="text-sm text-destructive">{ data.QueryError }</p>
 							}
 						</div>
 						<div class="space-y-1.5">
@@ -56,7 +56,7 @@ templ Search(data SearchData) {
 								}
 							</select>
 							if data.ForumError != "" {
-								<p id="search-forum-error" class="text-sm text-destructive">{ data.ForumError }</p>
+								<p id="search-forum-error" role="alert" class="text-sm text-destructive">{ data.ForumError }</p>
 							}
 						</div>
 						<div class="space-y-1.5">

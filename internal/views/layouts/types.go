@@ -40,6 +40,7 @@ type Page struct {
 	SiteName            string
 	Tagline             string
 	ActivePath          string
+	CurrentPath         string
 	Theme               string
 	Viewer              Viewer
 	UnreadNotifications int64
@@ -56,6 +57,41 @@ func (p Page) HTMLClass() string {
 	default:
 		return ""
 	}
+}
+
+// ThemeLabel returns a human-readable label for the selected theme.
+func (p Page) ThemeLabel() string {
+	switch p.Theme {
+	case "dark":
+		return "Dark"
+	case "light":
+		return "Light"
+	default:
+		return "System"
+	}
+}
+
+// NextTheme returns the next preference in the system -> light -> dark cycle.
+func (p Page) NextTheme() string {
+	switch p.Theme {
+	case "light":
+		return "dark"
+	case "dark":
+		return "system"
+	default:
+		return "light"
+	}
+}
+
+// ThemeNext returns the path to return to after changing the theme.
+func (p Page) ThemeNext() string {
+	if p.CurrentPath != "" {
+		return p.CurrentPath
+	}
+	if p.ActivePath != "" {
+		return p.ActivePath
+	}
+	return "/"
 }
 
 // SettingsActive reports whether ActivePath points into the settings area.
@@ -118,4 +154,14 @@ func NavLinkClass(active bool) string {
 		return utils.CN(navLinkBase, "bg-muted text-foreground")
 	}
 	return utils.CN(navLinkBase, "text-muted-foreground")
+}
+
+const mobileNavLinkBase = "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md px-1 py-1.5 text-center text-[0.68rem] font-medium transition-colors"
+
+// MobileNavLinkClass returns the active or inactive bottom navigation classes.
+func MobileNavLinkClass(active bool) string {
+	if active {
+		return utils.CN(mobileNavLinkBase, "bg-muted text-foreground")
+	}
+	return utils.CN(mobileNavLinkBase, "text-muted-foreground hover:text-foreground")
 }

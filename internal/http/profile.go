@@ -31,6 +31,7 @@ const (
 )
 
 func (h *handler) registerProfileRoutes() {
+	h.mux.HandleFunc("POST /theme", h.themeSubmit)
 	h.mux.HandleFunc("GET /u/{idUsername}", h.publicProfile)
 	h.mux.HandleFunc("GET /settings/profile", h.settingsProfile)
 	h.mux.HandleFunc("POST /settings/profile", h.settingsProfile)
@@ -556,6 +557,7 @@ func (h *handler) settingsProfile(w http.ResponseWriter, r *http.Request) {
 		h.renderAccountInternalError(w, r, "profile_settings", err)
 		return
 	}
+	h.setThemeCookie(w, theme)
 	h.redirectWithFlash(w, r, "/settings/profile", "success", "Your profile has been updated.")
 }
 

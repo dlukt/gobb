@@ -320,7 +320,9 @@ func (h *handler) patchNotifications(w http.ResponseWriter, r *http.Request, vie
 	}
 	if err := datastar.WriteSSE(w, r, []datastar.Element{
 		{ID: "notifications-panel", Component: pages.NotificationPanel(panel)},
-		{ID: "notification-badge", Component: layouts.NotificationBadge(panel.UnreadCount)},
+		{ID: "notification-badge", Component: layouts.NotificationBadgeWithID("notification-badge", panel.UnreadCount)},
+		{ID: "notification-badge-mobile", Component: layouts.NotificationBadgeWithID("notification-badge-mobile", panel.UnreadCount)},
+		{ID: "notification-badge-menu", Component: layouts.NotificationBadgeWithID("notification-badge-menu", panel.UnreadCount)},
 	}, map[string]any{}); err != nil {
 		h.logger.Error("notifications patch failed", "error", err)
 	}

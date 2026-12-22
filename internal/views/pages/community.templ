@@ -10,17 +10,26 @@ import (
 )
 
 templ NotificationPanel(data NotificationsPanelData) {
-	<div id="notifications-panel" class="space-y-4">
+	<div id="notifications-panel" class="space-y-4" data-signals="{notificationPending: false}">
 		if data.Notice != "" {
 			<p role="status" aria-live="polite" class="rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">{ data.Notice }</p>
 		}
+		<p role="status" aria-live="polite" hidden data-attr:hidden={ "!$notificationPending" } class="rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">Updating notifications…</p>
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<p class="text-sm text-muted-foreground">{ countLabel(data.Total, "notification") } · { strconv.FormatInt(data.UnreadCount, 10) } unread</p>
 			if data.UnreadCount > 0 {
-				<form method="post" action={ templ.SafeURL(data.MarkAllAction) } data-on:submit={ "@post('" + data.MarkAllAction + "', {contentType: 'form', retry: 'never'})" }>
+				<form method="post" action={ templ.SafeURL(data.MarkAllAction) } data-indicator="notificationPending" data-on:submit={ "@post('" + data.MarkAllAction + "', {contentType: 'form', retry: 'never'})" }>
 					@partials.CSRFInput()
 					<input type="hidden" name="return_page" value={ strconv.FormatInt(data.ReturnPage, 10) }/>
-					@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+					@button.Button(button.Props{
+						Type:    button.TypeSubmit,
+						Variant: button.VariantOutline,
+						Size:    button.SizeSm,
+						Attributes: templ.Attributes{
+							"data-attr:disabled":  "$notificationPending",
+							"data-attr:aria-busy": "$notificationPending ? 'true' : 'false'",
+						},
+					}) {
 						Mark all read
 					}
 				</form>
@@ -54,14 +63,18 @@ templ NotificationPanel(data NotificationsPanelData) {
 									}
 								</div>
 								if row.Unread {
-									<form method="post" action={ templ.SafeURL(row.ReadAction) } data-on:submit={ "@post('" + row.ReadAction + "', {contentType: 'form', retry: 'never'})" }>
+									<form method="post" action={ templ.SafeURL(row.ReadAction) } data-indicator="notificationPending" data-on:submit={ "@post('" + row.ReadAction + "', {contentType: 'form', retry: 'never'})" }>
 										@partials.CSRFInput()
 										<input type="hidden" name="return_page" value={ strconv.FormatInt(data.ReturnPage, 10) }/>
 										@button.Button(button.Props{
-											Type:       button.TypeSubmit,
-											Variant:    button.VariantOutline,
-											Size:       button.SizeSm,
-											Attributes: templ.Attributes{"aria-label": "Mark notification " + strconv.FormatInt(row.ID, 10) + " read"},
+											Type:    button.TypeSubmit,
+											Variant: button.VariantOutline,
+											Size:    button.SizeSm,
+											Attributes: templ.Attributes{
+												"aria-label":          "Mark notification " + strconv.FormatInt(row.ID, 10) + " read",
+												"data-attr:disabled":  "$notificationPending",
+												"data-attr:aria-busy": "$notificationPending ? 'true' : 'false'",
+											},
 										}) {
 											Mark read
 										}

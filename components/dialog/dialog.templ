@@ -192,6 +192,9 @@ templ Content(props ...ContentProps) {
 		<div
 			id={ s.id }
 			role="dialog"
+			if p.Modal == nil || *p.Modal {
+				aria-modal="true"
+			}
 			tabindex="-1"
 			data-base-ui-focusable
 			data-slot="dialog-content"

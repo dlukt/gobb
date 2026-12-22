@@ -21,7 +21,7 @@ templ NewTopic(data NewTopicData) {
 		<div class="mt-6">
 			@card.Card() {
 				@card.Content(card.ContentProps{Class: "space-y-4"}) {
-					<form id="new-topic-form" method="post" action={ templ.SafeURL(data.Action) } enctype="multipart/form-data" class="space-y-4" novalidate>
+					<form id="new-topic-form" method="post" action={ templ.SafeURL(data.Action) } enctype="multipart/form-data" class="space-y-4" novalidate data-signals="{previewPending: false}">
 						@partials.CSRFInput()
 						<div class="space-y-1.5">
 							@label.Label(label.Props{For: "topic-title"}) {
@@ -36,7 +36,7 @@ templ NewTopic(data NewTopicData) {
 								Attributes: inputAttributes("", inputDescribedBy("", "title-error", data.TitleError != ""), data.TitleError != ""),
 							})
 							if data.TitleError != "" {
-								<p id="title-error" class="text-sm text-destructive">{ data.TitleError }</p>
+								<p id="title-error" role="alert" class="text-sm text-destructive">{ data.TitleError }</p>
 							}
 						</div>
 						<div class="space-y-1.5">
@@ -50,12 +50,13 @@ templ NewTopic(data NewTopicData) {
 								required
 								aria-invalid?={ data.BodyError != "" }
 								aria-describedby={ inputDescribedBy("topic-body-hint", "body-error", data.BodyError != "") }
+								data-indicator="previewPending"
 								data-on:input__debounce.300ms="@post('/markdown/preview', {contentType: 'form', retry: 'never'})"
 								class="min-h-40 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
 							>{ data.Body }</textarea>
 							<p id="topic-body-hint" class="text-xs text-muted-foreground">Markdown supported. Press Preview to check the rendered output.</p>
 							if data.BodyError != "" {
-								<p id="body-error" class="text-sm text-destructive">{ data.BodyError }</p>
+								<p id="body-error" role="alert" class="text-sm text-destructive">{ data.BodyError }</p>
 							}
 						</div>
 						if data.CanAttach {
@@ -66,15 +67,20 @@ templ NewTopic(data NewTopicData) {
 								<input id="topic-attachments" type="file" name="attachments" multiple accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,text/plain,application/zip" class="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-2.5 file:py-1.5 file:text-sm file:font-medium file:text-foreground"/>
 								<p class="text-xs text-muted-foreground">Up to { strconv.FormatInt(data.MaxAttachments, 10) } files per post. JPEG, PNG, GIF, WebP, PDF, plain text, or ZIP.</p>
 								if data.AttachmentError != "" {
-									<p id="attachments-error" class="text-sm text-destructive">{ data.AttachmentError }</p>
+									<p id="attachments-error" role="alert" class="text-sm text-destructive">{ data.AttachmentError }</p>
 								}
 							</div>
 						}
 						<div class="flex flex-wrap items-center gap-2">
 							@button.Button(button.Props{
-								Type:       button.TypeButton,
-								Variant:    button.VariantOutline,
-								Attributes: templ.Attributes{"data-on:click": "@post('/markdown/preview', {contentType: 'form', retry: 'never'})"},
+								Type:    button.TypeButton,
+								Variant: button.VariantOutline,
+								Attributes: templ.Attributes{
+									"data-on:click":       "@post('/markdown/preview', {contentType: 'form', retry: 'never'})",
+									"data-indicator":      "previewPending",
+									"data-attr:disabled":  "$previewPending",
+									"data-attr:aria-busy": "$previewPending ? 'true' : 'false'",
+								},
 							}) {
 								Preview
 							}
@@ -83,7 +89,10 @@ templ NewTopic(data NewTopicData) {
 							}
 						</div>
 						<div class="space-y-1.5">
-							<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+							<div class="flex items-center gap-2">
+								<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+								<span role="status" aria-live="polite" hidden data-attr:hidden={ "!$previewPending" } class="text-xs text-muted-foreground">Updating preview…</span>
+							</div>
 							@partials.MarkdownPreview("")
 						</div>
 					</form>

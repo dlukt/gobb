@@ -79,7 +79,7 @@ templ NewMessage(data NewMessageData) {
 		<div class="mt-6">
 			@card.Card() {
 				@card.Content(card.ContentProps{Class: "space-y-4"}) {
-					<form id="new-message-form" method="post" action={ templ.SafeURL(data.Action) } class="space-y-4" novalidate>
+					<form id="new-message-form" method="post" action={ templ.SafeURL(data.Action) } class="space-y-4" novalidate data-signals="{previewPending: false}">
 						@partials.CSRFInput()
 						<div class="space-y-1.5">
 							@label.Label(label.Props{For: "message-recipients"}) {
@@ -95,7 +95,7 @@ templ NewMessage(data NewMessageData) {
 							})
 							<p id="message-recipients-hint" class="text-xs text-muted-foreground">Separate multiple usernames with commas.</p>
 							if data.RecipientsError != "" {
-								<p id="recipients-error" class="text-sm text-destructive">{ data.RecipientsError }</p>
+								<p id="recipients-error" role="alert" class="text-sm text-destructive">{ data.RecipientsError }</p>
 							}
 						</div>
 						<div class="space-y-1.5">
@@ -111,7 +111,7 @@ templ NewMessage(data NewMessageData) {
 								Attributes: inputAttributes("", inputDescribedBy("", "subject-error", data.SubjectError != ""), data.SubjectError != ""),
 							})
 							if data.SubjectError != "" {
-								<p id="subject-error" class="text-sm text-destructive">{ data.SubjectError }</p>
+								<p id="subject-error" role="alert" class="text-sm text-destructive">{ data.SubjectError }</p>
 							}
 						</div>
 						<div class="space-y-1.5">
@@ -125,19 +125,25 @@ templ NewMessage(data NewMessageData) {
 								required
 								aria-invalid?={ data.BodyError != "" }
 								aria-describedby={ inputDescribedBy("message-body-hint", "body-error", data.BodyError != "") }
+								data-indicator="previewPending"
 								data-on:input__debounce.300ms="@post('/markdown/preview', {contentType: 'form', retry: 'never'})"
 								class="min-h-40 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
 							>{ data.Body }</textarea>
 							<p id="message-body-hint" class="text-xs text-muted-foreground">Markdown supported. Private messages are visible only to their participants.</p>
 							if data.BodyError != "" {
-								<p id="body-error" class="text-sm text-destructive">{ data.BodyError }</p>
+								<p id="body-error" role="alert" class="text-sm text-destructive">{ data.BodyError }</p>
 							}
 						</div>
 						<div class="flex flex-wrap items-center gap-2">
 							@button.Button(button.Props{
-								Type:       button.TypeButton,
-								Variant:    button.VariantOutline,
-								Attributes: templ.Attributes{"data-on:click": "@post('/markdown/preview', {contentType: 'form', retry: 'never'})"},
+								Type:    button.TypeButton,
+								Variant: button.VariantOutline,
+								Attributes: templ.Attributes{
+									"data-on:click":       "@post('/markdown/preview', {contentType: 'form', retry: 'never'})",
+									"data-indicator":      "previewPending",
+									"data-attr:disabled":  "$previewPending",
+									"data-attr:aria-busy": "$previewPending ? 'true' : 'false'",
+								},
 							}) {
 								Preview
 							}
@@ -146,7 +152,10 @@ templ NewMessage(data NewMessageData) {
 							}
 						</div>
 						<div class="space-y-1.5">
-							<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+							<div class="flex items-center gap-2">
+								<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+								<span role="status" aria-live="polite" hidden data-attr:hidden={ "!$previewPending" } class="text-xs text-muted-foreground">Updating preview…</span>
+							</div>
 							@partials.MarkdownPreview("")
 						</div>
 					</form>
@@ -212,7 +221,7 @@ templ MessageConversation(data MessageConversationData) {
 					@card.Card() {
 						@card.Content(card.ContentProps{Class: "space-y-4"}) {
 							@formError("reply-error", data.ReplyError)
-							<form id="message-reply-form" method="post" action={ templ.SafeURL(data.ReplyAction) } class="space-y-4" novalidate>
+							<form id="message-reply-form" method="post" action={ templ.SafeURL(data.ReplyAction) } class="space-y-4" novalidate data-signals="{previewPending: false}">
 								@partials.CSRFInput()
 								<div class="space-y-1.5">
 									@label.Label(label.Props{For: "reply-body"}) {
@@ -225,6 +234,7 @@ templ MessageConversation(data MessageConversationData) {
 										required
 										aria-invalid?={ data.ReplyError != "" }
 										aria-describedby={ inputDescribedBy("reply-body-hint", "reply-error", data.ReplyError != "") }
+										data-indicator="previewPending"
 										data-on:input__debounce.300ms="@post('/markdown/preview', {contentType: 'form', retry: 'never'})"
 										class="min-h-40 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
 									>{ data.ReplyBody }</textarea>
@@ -232,9 +242,14 @@ templ MessageConversation(data MessageConversationData) {
 								</div>
 								<div class="flex flex-wrap items-center gap-2">
 									@button.Button(button.Props{
-										Type:       button.TypeButton,
-										Variant:    button.VariantOutline,
-										Attributes: templ.Attributes{"data-on:click": "@post('/markdown/preview', {contentType: 'form', retry: 'never'})"},
+										Type:    button.TypeButton,
+										Variant: button.VariantOutline,
+										Attributes: templ.Attributes{
+											"data-on:click":       "@post('/markdown/preview', {contentType: 'form', retry: 'never'})",
+											"data-indicator":      "previewPending",
+											"data-attr:disabled":  "$previewPending",
+											"data-attr:aria-busy": "$previewPending ? 'true' : 'false'",
+										},
 									}) {
 										Preview
 									}
@@ -243,7 +258,10 @@ templ MessageConversation(data MessageConversationData) {
 									}
 								</div>
 								<div class="space-y-1.5">
-									<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+									<div class="flex items-center gap-2">
+										<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+										<span role="status" aria-live="polite" hidden data-attr:hidden={ "!$previewPending" } class="text-xs text-muted-foreground">Updating preview…</span>
+									</div>
 									@partials.MarkdownPreview("")
 								</div>
 							</form>

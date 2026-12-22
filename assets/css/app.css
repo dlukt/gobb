@@ -1,5 +1,19 @@
 /* Page defaults and token overrides for the bundled components. */
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
 html {
   background: var(--background);
   color: var(--foreground);
@@ -170,4 +184,29 @@ main > h1 {
   color: var(--primary);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* Keep fixed mobile navigation from covering the end of the page. */
+@media (max-width: 1023px) {
+  body {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Honor the operating system's reduced-motion preference for every component
+   and interactive transition, not only the shared motion tokens. */
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    transition-delay: 0ms !important;
+  }
 }

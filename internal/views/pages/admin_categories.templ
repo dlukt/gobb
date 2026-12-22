@@ -28,7 +28,7 @@ templ adminInputField(id string, name string, labelText string, value string, hi
 			<p id={ id + "-hint" } class="text-xs text-muted-foreground">{ hint }</p>
 		}
 		if errorMessage != "" {
-			<p id={ id + "-error" } class="text-sm text-destructive">{ errorMessage }</p>
+			<p id={ id + "-error" } role="alert" class="text-sm text-destructive">{ errorMessage }</p>
 		}
 	</div>
 }
@@ -52,7 +52,7 @@ templ adminTextAreaField(id string, name string, labelText string, value string,
 			<p id={ id + "-hint" } class="text-xs text-muted-foreground">{ hint }</p>
 		}
 		if errorMessage != "" {
-			<p id={ id + "-error" } class="text-sm text-destructive">{ errorMessage }</p>
+			<p id={ id + "-error" } role="alert" class="text-sm text-destructive">{ errorMessage }</p>
 		}
 	</div>
 }
@@ -87,7 +87,7 @@ templ adminSelectField(id string, name string, labelText string, value string, o
 			}
 		</select>
 		if errorMessage != "" {
-			<p id={ id + "-error" } class="text-sm text-destructive">{ errorMessage }</p>
+			<p id={ id + "-error" } role="alert" class="text-sm text-destructive">{ errorMessage }</p>
 		}
 	</div>
 }

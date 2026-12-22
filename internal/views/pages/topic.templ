@@ -11,14 +11,18 @@ import (
 )
 
 templ TopicActions(data TopicActionsData) {
-	<div id="topic-actions" class="mt-3 space-y-2">
+	<div id="topic-actions" class="mt-3 space-y-2" data-signals="{bookmarkPending: false, subscribePending: false}">
 		if data.Notice != "" {
 			<p role="status" aria-live="polite" class="text-sm text-muted-foreground">{ data.Notice }</p>
 		}
+		<p role="status" aria-live="polite" hidden data-attr:hidden={ "!($bookmarkPending || $subscribePending)" } class="text-sm text-muted-foreground">Saving…</p>
 		<div class="flex flex-wrap items-center gap-2">
-			<form method="post" action={ templ.SafeURL(data.BookmarkAction) } data-on:submit={ "@post('" + data.BookmarkAction + "', {contentType: 'form', retry: 'never'})" }>
+			<form method="post" action={ templ.SafeURL(data.BookmarkAction) } data-indicator="bookmarkPending" data-on:submit={ "@post('" + data.BookmarkAction + "', {contentType: 'form', retry: 'never'})" }>
 				@partials.CSRFInput()
-				@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+				@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{
+					"data-attr:disabled":  "$bookmarkPending",
+					"data-attr:aria-busy": "$bookmarkPending ? 'true' : 'false'",
+				}}) {
 					if data.Bookmarked {
 						Remove bookmark
 					} else {
@@ -26,9 +30,12 @@ templ TopicActions(data TopicActionsData) {
 					}
 				}
 			</form>
-			<form method="post" action={ templ.SafeURL(data.SubscribeAction) } data-on:submit={ "@post('" + data.SubscribeAction + "', {contentType: 'form', retry: 'never'})" }>
+			<form method="post" action={ templ.SafeURL(data.SubscribeAction) } data-indicator="subscribePending" data-on:submit={ "@post('" + data.SubscribeAction + "', {contentType: 'form', retry: 'never'})" }>
 				@partials.CSRFInput()
-				@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+				@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{
+					"data-attr:disabled":  "$subscribePending",
+					"data-attr:aria-busy": "$subscribePending ? 'true' : 'false'",
+				}}) {
 					if data.Subscribed {
 						Unsubscribe
 					} else {
@@ -346,7 +353,7 @@ templ Topic(data TopicData) {
 					@card.Card() {
 						@card.Content(card.ContentProps{Class: "space-y-4"}) {
 							@formError("reply-error", data.ReplyError)
-							<form id="reply-form" method="post" action={ templ.SafeURL(data.ReplyAction) } enctype="multipart/form-data" class="space-y-4" novalidate>
+							<form id="reply-form" method="post" action={ templ.SafeURL(data.ReplyAction) } enctype="multipart/form-data" class="space-y-4" novalidate data-signals="{previewPending: false}">
 								@partials.CSRFInput()
 								if data.ReplyToPostID > 0 {
 									<input type="hidden" name="reply_to_post_id" value={ strconv.FormatInt(data.ReplyToPostID, 10) }/>
@@ -362,6 +369,7 @@ templ Topic(data TopicData) {
 										required
 										aria-invalid?={ data.ReplyError != "" }
 										aria-describedby={ inputDescribedBy("reply-body-hint", "reply-error", data.ReplyError != "") }
+										data-indicator="previewPending"
 										data-on:input__debounce.300ms="@post('/markdown/preview', {contentType: 'form', retry: 'never'})"
 										class="min-h-40 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
 									>{ data.ReplyBody }</textarea>
@@ -378,9 +386,14 @@ templ Topic(data TopicData) {
 								}
 								<div class="flex flex-wrap items-center gap-2">
 									@button.Button(button.Props{
-										Type:       button.TypeButton,
-										Variant:    button.VariantOutline,
-										Attributes: templ.Attributes{"data-on:click": "@post('/markdown/preview', {contentType: 'form', retry: 'never'})"},
+										Type:    button.TypeButton,
+										Variant: button.VariantOutline,
+										Attributes: templ.Attributes{
+											"data-on:click":       "@post('/markdown/preview', {contentType: 'form', retry: 'never'})",
+											"data-indicator":      "previewPending",
+											"data-attr:disabled":  "$previewPending",
+											"data-attr:aria-busy": "$previewPending ? 'true' : 'false'",
+										},
 									}) {
 										Preview
 									}
@@ -389,7 +402,10 @@ templ Topic(data TopicData) {
 									}
 								</div>
 								<div class="space-y-1.5">
-									<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+									<div class="flex items-center gap-2">
+										<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Preview</p>
+										<span role="status" aria-live="polite" hidden data-attr:hidden={ "!$previewPending" } class="text-xs text-muted-foreground">Updating preview…</span>
+									</div>
 									@partials.MarkdownPreview("")
 								</div>
 							</form>

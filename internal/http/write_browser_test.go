@@ -253,6 +253,30 @@ document.addEventListener("securitypolicyviolation", e =>
 		document.querySelector('#reply-form button[type="button"]').click();
 	})()`)
 	wait(`document.getElementById("markdown-preview")?.innerHTML.includes("<em>Button preview</em>")`)
+
+	// A slow preview request exposes the pending status and busy/disabled
+	// button state, then clears both once the patch arrives.
+	call("Network.emulateNetworkConditions", map[string]any{
+		"offline": false, "latency": 400,
+		"downloadThroughput": -1, "uploadThroughput": -1,
+	})
+	run(`(() => {
+		const t = document.getElementById("reply-body");
+		t.value = "Delayed preview";
+		t.dispatchEvent(new Event("input", {bubbles: true}));
+	})()`)
+	wait(`[...document.querySelectorAll('#reply-form [role="status"]')].some(el => el.textContent.includes("Updating preview") && !el.hidden) &&
+		document.querySelector('#reply-form button[type="button"]')?.getAttribute("aria-busy") === "true" &&
+		document.querySelector('#reply-form button[type="button"]')?.hasAttribute("disabled")`)
+	wait(`document.getElementById("markdown-preview")?.innerHTML.includes("Delayed preview") &&
+		[...document.querySelectorAll('#reply-form [role="status"]')].every(el => !el.textContent.includes("Updating preview") || el.hidden) &&
+		document.querySelector('#reply-form button[type="button"]')?.getAttribute("aria-busy") === "false" &&
+		!document.querySelector('#reply-form button[type="button"]')?.hasAttribute("disabled")`)
+	call("Network.emulateNetworkConditions", map[string]any{
+		"offline": false, "latency": 0,
+		"downloadThroughput": -1, "uploadThroughput": -1,
+	})
+
 	var cspAfter []string
 	if err := browser.evalInto(ctx, session, `window.__writeCSP || []`, &cspAfter); err != nil {
 		t.Fatal(err)

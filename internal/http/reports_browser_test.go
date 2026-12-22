@@ -174,7 +174,23 @@ document.addEventListener("securitypolicyviolation", e => {
 		})()`
 	}
 
-	// Open the resolve dialog, verify ARIA/focus wiring, then cancel it.
+	// Open the resolve dialog, verify ARIA/focus wiring, trap Tab, and close
+	// with Escape returning focus to the trigger.
+	run(`document.querySelector(` + strconv.Quote(firstResolveTrigger) + `).click()`)
+	wait(dialogOpen(firstResolveDialog))
+	wait(`document.getElementById(` + strconv.Quote(firstResolveDialog) + `)?.getAttribute("aria-modal") === "true"`)
+	for i := 0; i < 4; i++ {
+		if err := pressKey(runCtx, browser, session, "Tab", "Tab", 9, ""); err != nil {
+			t.Fatal(err)
+		}
+		wait(dialogOpen(firstResolveDialog))
+	}
+	if err := pressKey(runCtx, browser, session, "Escape", "Escape", 27, ""); err != nil {
+		t.Fatal(err)
+	}
+	wait(dialogClosed(firstResolveDialog) + ` && document.activeElement === document.querySelector(` + strconv.Quote(firstResolveTrigger) + `)`)
+
+	// Reopen and verify the explicit close button also unmounts the dialog.
 	run(`document.querySelector(` + strconv.Quote(firstResolveTrigger) + `).click()`)
 	wait(dialogOpen(firstResolveDialog))
 	run(`document.querySelector('#` + firstResolveDialog + ` [data-templ-dialog-close="` + firstResolveDialog + `"]').click()`)

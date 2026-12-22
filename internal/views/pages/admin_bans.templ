@@ -27,7 +27,7 @@ templ AdminBans(data AdminBansData) {
 							@adminTextAreaField("ban-reason", "reason", "Reason", data.Values.Reason, "Optional reason shown in the ban list.", 2, data.Errors.Reason)
 							@adminDateTimeField("ban-expires", "expires_at", "Expires at (UTC, optional)", data.Values.ExpiresAt, "Leave blank for a permanent ban.", data.Errors.ExpiresAt)
 							if data.Errors.Target != "" {
-								<p id="ban-target-error" class="text-sm text-destructive">{ data.Errors.Target }</p>
+								<p id="ban-target-error" role="alert" class="text-sm text-destructive">{ data.Errors.Target }</p>
 							}
 							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantDestructive}) {
 								Create ban

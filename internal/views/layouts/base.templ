@@ -6,14 +6,19 @@ import (
 	"github.com/dlukt/gobb/components"
 	"github.com/dlukt/gobb/components/alert"
 	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/components/icon"
 	"github.com/dlukt/gobb/internal/views/partials"
 )
 
 templ NotificationBadge(count int64) {
+	@NotificationBadgeWithID("notification-badge", count)
+}
+
+templ NotificationBadgeWithID(id string, count int64) {
 	if count > 0 {
-		<span id="notification-badge" class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground" aria-label={ strconv.FormatInt(count, 10) + " unread notifications" }>{ strconv.FormatInt(count, 10) }</span>
+		<span id={ id } class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground" aria-label={ strconv.FormatInt(count, 10) + " unread notifications" }>{ strconv.FormatInt(count, 10) }</span>
 	} else {
-		<span id="notification-badge" hidden aria-label="No unread notifications"></span>
+		<span id={ id } hidden aria-label="No unread notifications"></span>
 	}
 }
 
@@ -23,6 +28,137 @@ templ navLink(href string, label string, active bool) {
 	} else {
 		<a href={ templ.SafeURL(href) } class={ NavLinkClass(false) }>{ label }</a>
 	}
+}
+
+templ mobileNavLink(href string, label string, active bool) {
+	if active {
+		<a href={ templ.SafeURL(href) } class={ MobileNavLinkClass(true) } aria-current="page">{ label }</a>
+	} else {
+		<a href={ templ.SafeURL(href) } class={ MobileNavLinkClass(false) }>{ label }</a>
+	}
+}
+
+templ themeToggle(data Page) {
+	<form method="post" action="/theme" class="inline-flex">
+		@partials.CSRFInput()
+		<input type="hidden" name="theme" value={ data.NextTheme() }/>
+		<input type="hidden" name="return_path" value={ data.ThemeNext() }/>
+		@button.Button(button.Props{
+			Type:    button.TypeSubmit,
+			Variant: button.VariantGhost,
+			Size:    button.SizeIconSm,
+			Attributes: templ.Attributes{
+				"aria-label": "Theme: " + data.ThemeLabel() + ". Switch to " + data.NextTheme() + " theme.",
+				"title":      "Theme: " + data.ThemeLabel(),
+			},
+		}) {
+			if data.Theme == "dark" {
+				@icon.Moon(icon.Props{Attributes: templ.Attributes{"aria-hidden": "true"}})
+			} else if data.Theme == "light" {
+				@icon.Sun(icon.Props{Attributes: templ.Attributes{"aria-hidden": "true"}})
+			} else {
+				@icon.Monitor(icon.Props{Attributes: templ.Attributes{"aria-hidden": "true"}})
+			}
+		}
+	</form>
+}
+
+templ desktopNavigation(data Page) {
+	<nav aria-label="Primary" class="hidden items-center gap-1 lg:flex">
+		@navLink("/", "Forums", data.ActivePath == "/")
+		@navLink("/search", "Search", data.ActivePath == "/search")
+		@navLink("/members", "Members", data.ActivePath == "/members")
+		if data.Viewer.Authenticated {
+			if data.ActivePath == "/notifications" {
+				<a href="/notifications" class={ NavLinkClass(true) } aria-current="page">Notifications @NotificationBadge(data.UnreadNotifications)</a>
+			} else {
+				<a href="/notifications" class={ NavLinkClass(false) }>Notifications @NotificationBadge(data.UnreadNotifications)</a>
+			}
+			@navLink("/messages", "Messages", data.MessagesActive())
+			if data.Viewer.Admin {
+				@navLink("/admin", "Admin", data.AdminActive())
+			}
+			@navLink(data.Viewer.ProfileHref(), data.Viewer.Username, data.ActivePath == data.Viewer.ProfileHref())
+			@navLink("/settings/profile", "Settings", data.SettingsActive())
+			<form method="post" action="/logout" class="inline-flex">
+				@partials.CSRFInput()
+				@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantGhost, Size: button.SizeSm}) {
+					Log out
+				}
+			</form>
+		} else {
+			@button.Button(button.Props{Href: "/login", Variant: button.VariantGhost, Size: button.SizeSm}) {
+				Log in
+			}
+			@button.Button(button.Props{Href: "/register", Size: button.SizeSm}) {
+				Register
+			}
+		}
+	</nav>
+}
+
+templ mobileMenuNavigation(data Page) {
+	<nav aria-label="Mobile menu" class="flex flex-col gap-0.5">
+		@navLink("/", "Forums", data.ActivePath == "/")
+		@navLink("/search", "Search", data.ActivePath == "/search")
+		@navLink("/members", "Members", data.ActivePath == "/members")
+		if data.Viewer.Authenticated {
+			if data.ActivePath == "/notifications" {
+				<a href="/notifications" class={ NavLinkClass(true) } aria-current="page">Notifications<span class="sr-only">,</span> @NotificationBadgeWithID("notification-badge-menu", data.UnreadNotifications)</a>
+			} else {
+				<a href="/notifications" class={ NavLinkClass(false) }>Notifications<span class="sr-only">,</span> @NotificationBadgeWithID("notification-badge-menu", data.UnreadNotifications)</a>
+			}
+			@navLink("/messages", "Messages", data.MessagesActive())
+			if data.Viewer.Admin {
+				@navLink("/admin", "Admin", data.AdminActive())
+			}
+			@navLink(data.Viewer.ProfileHref(), data.Viewer.Username, data.ActivePath == data.Viewer.ProfileHref())
+			@navLink("/settings/profile", "Settings", data.SettingsActive())
+			<form method="post" action="/logout" class="mt-1 border-t border-border pt-1">
+				@partials.CSRFInput()
+				@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantGhost, Size: button.SizeSm, Class: "w-full justify-start"}) {
+					Log out
+				}
+			</form>
+		} else {
+			<div class="mt-1 flex flex-col gap-2 border-t border-border pt-2">
+				@button.Button(button.Props{Href: "/login", Variant: button.VariantOutline, Size: button.SizeSm, Class: "w-full"}) {
+					Log in
+				}
+				@button.Button(button.Props{Href: "/register", Size: button.SizeSm, Class: "w-full"}) {
+					Register
+				}
+			</div>
+		}
+	</nav>
+}
+
+templ mobileBottomNavigation(data Page) {
+	<nav id="mobile-nav" aria-label="Mobile navigation" class="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+		<div class="flex items-stretch justify-around gap-1">
+			@mobileNavLink("/", "Forums", data.ActivePath == "/")
+			@mobileNavLink("/search", "Search", data.ActivePath == "/search")
+			if data.Viewer.Authenticated {
+				if data.ActivePath == "/notifications" {
+					<a href="/notifications" class={ MobileNavLinkClass(true) } aria-current="page">
+						<span>Notifications</span>
+						@NotificationBadgeWithID("notification-badge-mobile", data.UnreadNotifications)
+					</a>
+				} else {
+					<a href="/notifications" class={ MobileNavLinkClass(false) }>
+						<span>Notifications</span>
+						@NotificationBadgeWithID("notification-badge-mobile", data.UnreadNotifications)
+					</a>
+				}
+				@mobileNavLink("/messages", "Messages", data.MessagesActive())
+				@mobileNavLink(data.Viewer.ProfileHref(), "Profile", data.ActivePath == data.Viewer.ProfileHref())
+			} else {
+				@mobileNavLink("/members", "Members", data.ActivePath == "/members")
+				@mobileNavLink("/login", "Log in", data.ActivePath == "/login")
+				@mobileNavLink("/register", "Register", data.ActivePath == "/register")
+			}
+		</div>
+	</nav>
 }
 
 templ Base(data Page) {
@@ -43,44 +179,26 @@ templ Base(data Page) {
 		<body class="flex min-h-screen flex-col bg-background text-foreground antialiased">
 			<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground">Skip to content</a>
 			<header class="border-b border-border bg-card/80">
-				<div class="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
+				<div class="relative mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
 					<div class="mr-auto min-w-0">
 						<a href="/" class="block truncate text-lg font-semibold tracking-tight text-foreground hover:underline">{ data.SiteName }</a>
 						if data.Tagline != "" {
 							<p class="truncate text-xs text-muted-foreground">{ data.Tagline }</p>
 						}
 					</div>
-					<nav aria-label="Primary" class="flex flex-wrap items-center gap-1">
-						@navLink("/", "Forums", data.ActivePath == "/")
-						@navLink("/search", "Search", data.ActivePath == "/search")
-						@navLink("/members", "Members", data.ActivePath == "/members")
-						if data.Viewer.Authenticated {
-							if data.ActivePath == "/notifications" {
-								<a href="/notifications" class={ NavLinkClass(true) } aria-current="page">Notifications @NotificationBadge(data.UnreadNotifications)</a>
-							} else {
-								<a href="/notifications" class={ NavLinkClass(false) }>Notifications @NotificationBadge(data.UnreadNotifications)</a>
-							}
-							@navLink("/messages", "Messages", data.MessagesActive())
-							if data.Viewer.Admin {
-								@navLink("/admin", "Admin", data.AdminActive())
-							}
-							@navLink(data.Viewer.ProfileHref(), data.Viewer.Username, data.ActivePath == data.Viewer.ProfileHref())
-							@navLink("/settings/profile", "Settings", data.SettingsActive())
-							<form method="post" action="/logout" class="inline-flex">
-								@partials.CSRFInput()
-								@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantGhost, Size: button.SizeSm}) {
-									Log out
-								}
-							</form>
-						} else {
-							@button.Button(button.Props{Href: "/login", Variant: button.VariantGhost, Size: button.SizeSm}) {
-								Log in
-							}
-							@button.Button(button.Props{Href: "/register", Size: button.SizeSm}) {
-								Register
-							}
-						}
-					</nav>
+					<div class="flex shrink-0 items-center gap-1">
+						@themeToggle(data)
+						@desktopNavigation(data)
+						<details class="relative lg:hidden" data-on:keydown__document="evt.key === 'Escape' && (el.open = false)" data-on:click__document="!el.contains(evt.target) && (el.open = false)">
+							<summary class="inline-flex size-9 cursor-pointer list-none items-center justify-center rounded-lg border border-transparent hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" aria-label="Navigation menu">
+								@icon.Menu(icon.Props{Attributes: templ.Attributes{"aria-hidden": "true"}})
+								<span class="sr-only">Menu</span>
+							</summary>
+							<div class="absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-lg">
+								@mobileMenuNavigation(data)
+							</div>
+						</details>
+					</div>
 				</div>
 			</header>
 			if data.Flash != nil {
@@ -127,6 +245,7 @@ templ Base(data Page) {
 					<span>Powered by gobb</span>
 				</div>
 			</footer>
+			@mobileBottomNavigation(data)
 			<script type="module" nonce={ templ.GetNonce(ctx) } src="/assets/js/datastar.js"></script>
 			@components.Scripts()
 		</body>

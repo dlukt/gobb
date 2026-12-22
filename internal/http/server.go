@@ -314,20 +314,15 @@ func (h *handler) basePage(w http.ResponseWriter, r *http.Request, section, desc
 	if description == "" {
 		description = tagline
 	}
-	theme := "system"
 	var unread int64
 	viewer := appauth.ViewerFromContext(r.Context())
-	if h.store != nil && viewer.IsAuthenticated() {
-		settings, err := h.store.GetUserSettings(r.Context(), string(viewer.User.ID))
-		switch {
-		case err == nil:
-			switch settings.Theme {
-			case "system", "light", "dark":
-				theme = settings.Theme
-			}
-		case errors.Is(err, store.ErrNotFound):
-		default:
-			return layouts.Page{}, err
+	theme, err := h.resolvePageTheme(r, viewer)
+	if err != nil {
+		return layouts.Page{}, err
+	}
+	if viewer.IsAuthenticated() {
+		if cookieTheme, ok := h.cookieTheme(r); !ok || cookieTheme != theme {
+			h.setThemeCookie(w, theme)
 		}
 	}
 	if h.forums != nil && viewer.IsAuthenticated() {
@@ -344,6 +339,7 @@ func (h *handler) basePage(w http.ResponseWriter, r *http.Request, section, desc
 		SiteName:            siteName,
 		Tagline:             tagline,
 		ActivePath:          r.URL.Path,
+		CurrentPath:         r.URL.RequestURI(),
 		Theme:               theme,
 		Viewer:              viewerForLayout(r),
 		UnreadNotifications: unread,
@@ -362,6 +358,8 @@ func (h *handler) fallbackPage(r *http.Request, section, description string) lay
 		Canonical:   h.canonical(r.URL.Path),
 		SiteName:    defaultSiteName,
 		ActivePath:  r.URL.Path,
+		CurrentPath: r.URL.RequestURI(),
+		Theme:       h.requestTheme(r),
 		Viewer:      viewerForLayout(r),
 	}
 }
@@ -407,6 +405,9 @@ func (h *handler) renderComponent(w http.ResponseWriter, r *http.Request, status
 			w.Header().Set("Cache-Control", accountPageCacheControl)
 		default:
 			w.Header().Set("Cache-Control", "no-cache")
+			// Guest HTML embeds the theme preference from the cookie, so shared
+			// caches must key the response by cookie.
+			w.Header().Add("Vary", "Cookie")
 		}
 	}
 	w.WriteHeader(status)
