@@ -42,18 +42,15 @@ cleanly if a session is lost. Keep it current as you go.
 
 ## Current position
 
-- **Completed milestones:** M0, M1, M2, M3, M4, M5
-- **Current milestone:** M6 — Hardening and release readiness
-- **Next task:** 6.6 — Release verification
+- **Completed milestones:** M0, M1, M2, M3, M4, M5, M6
+- **Current milestone:** none — all milestones complete
+- **Next task:** none — v1.0 release-ready
 - **Blocked:** none
-- **Working tree at last update:** M6 task 6.5 complete: documented
-  configuration, create-admin, SQLite/PostgreSQL 19+ requirements, backups,
-  SMTP, uploads/avatars, trusted proxies, reverse-proxy deployment, upgrades,
-  maintenance, and security notes in README; reconciled SPEC with final
-  implementation (migration behavior, routes/placeholder `/members`,
-  transaction signature, Datastar interactions, configuration, security,
-  testing, defaults, and future work) and updated PLAN progress. Ready for task
-  6.6.
+- **Working tree at last update:** M6 task 6.6 complete: all release gates
+  passed (`make fmt`, `make generate`, `make sqlc`, `make css`, `make test`,
+  uncached full suite with Chromium, `make test-e2e`, and uncached full
+  PostgreSQL 19.0 suite with Chromium); M6 and all plan tasks are checked and
+  release-readiness notes are recorded in the progress log.
 
 ## Acceptance/verification commands (reference)
 
@@ -902,7 +899,7 @@ docs, final verification.
 
 **Milestone checkbox:**
 
-- [ ] M6 complete — all tasks checked and exit criteria verified
+- [x] M6 complete — all tasks checked and exit criteria verified
 
 ### Tasks
 
@@ -1001,11 +998,27 @@ docs, final verification.
   > `go vet ./...`, `make test`, `make test-e2e`, and `git diff --check`. Next:
   > M6 task 6.6.
 
-- [ ] **6.6 Release verification**
+- [x] **6.6 Release verification**
   - Run every gate: `make fmt`, `make generate`, `make sqlc`, `make css`,
     `make test`, `make test-e2e`, Postgres store/CI tests, browser tests with
     Chromium.
   - Update progress log, check M6 complete, and record release-readiness notes.
+  > Note: Ran all gates: `make fmt`, `make generate`, `make sqlc`, and `make css`
+  > (Tailwind CSS v4.3.5 locally; generated CSS unchanged from the committed
+  > v4.3.4 output); `go vet ./...` and `git diff --check`; `make test` followed by
+  > an uncached `CHROME=/usr/bin/chromium go test -count=1 ./...`; `make test-e2e`
+  > (production binary workflow/smoke); and an uncached full suite against a
+  > disposable `postgres:19` container (PostgreSQL 19.0,
+  > `TEST_POSTGRES_URL=... CHROME=/usr/bin/chromium go test -count=1 ./...`). All
+  > packages and browser tests passed on SQLite and PostgreSQL. Release-readiness
+  > notes: SQLite + PostgreSQL 19.0 + Chromium + e2e matrix is green and matches
+  > `.github/workflows/ci.yml`; security/rate-limit/accessibility work is
+  > complete (6.1–6.3) with no known high-risk findings; documentation matches
+  > binary behavior; known documented limitations are the reserved `/members`
+  > placeholder, development mailer logging tokens when SMTP is unconfigured
+  > (production must configure SMTP), process-local rate limits, and no
+  > standalone migrate CLI (forward-only migrations run at startup or via
+  > external goose). M6 complete; v1.0 is release-ready.
 
 ### Exit criteria
 
@@ -1528,3 +1541,18 @@ known, what changed, verification run, next step.
   forum/admin, storage, client IP, rate limiter, schema/migrations, Makefile,
   and CI sources; ran `go vet ./...`, `make test`, `make test-e2e`, and
   `git diff --check`. Next: M6 task 6.6.
+
+- **2026-12-22** — M6 task 6.6 complete; M6 and all milestones complete.
+  Ran release gates: `make fmt`, `make generate`, `make sqlc`, `make css`
+  (Tailwind v4.3.5 locally; no CSS diff), `go vet ./...`, `git diff --check`,
+  `make test`, uncached `CHROME=/usr/bin/chromium go test -count=1 ./...`,
+  `make test-e2e`, and an uncached full suite against a disposable `postgres:19`
+  container (PostgreSQL 19.0) with `TEST_POSTGRES_URL` and Chromium. All
+  packages, Chromium browser tests, and production-binary workflow/smoke tests
+  passed on SQLite and PostgreSQL. Release-readiness notes: CI matrix
+  (`.github/workflows/ci.yml`) matches the verified local matrix; security,
+  rate-limit, and accessibility tasks 6.1–6.3 are complete with no known
+  high-risk findings; docs match binary behavior. Documented limitations:
+  reserved `/members` placeholder, development email link logging when SMTP is
+  unconfigured, in-process rate limits, and no separate migrate CLI. v1.0 is
+  release-ready.
