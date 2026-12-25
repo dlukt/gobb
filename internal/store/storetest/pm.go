@@ -81,9 +81,9 @@ func RunPrivateMessages(t *testing.T, factory PMFactory) {
 			if err != nil || got.ID != conversation.ID {
 				t.Fatalf("GetPMConversationForParticipant(%s) = %+v, %v", userID, got, err)
 			}
-			conversations, err := s.ListPMConversationsForParticipant(ctx, userID)
-			if err != nil || len(conversations) != 1 || conversations[0].ID != conversation.ID {
-				t.Fatalf("ListPMConversationsForParticipant(%s) = %+v, %v", userID, conversations, err)
+			conversations, err := s.ListPMMailbox(ctx, userID, false, 20, 0)
+			if err != nil || conversations.Total != 1 || len(conversations.Conversations) != 1 || conversations.Conversations[0].ID != conversation.ID {
+				t.Fatalf("ListPMMailbox(%s) = %+v, %v", userID, conversations, err)
 			}
 			participants, err := s.ListPMParticipants(ctx, conversation.ID)
 			if err != nil || len(participants) != 2 {
@@ -94,7 +94,7 @@ func RunPrivateMessages(t *testing.T, factory PMFactory) {
 		if _, err := s.GetPMConversationForParticipant(ctx, conversation.ID, missingUserID); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("nonparticipant conversation = %v, want ErrNotFound", err)
 		}
-		if got, err := s.ListPMConversationsForParticipant(ctx, missingUserID); err != nil || len(got) != 0 {
+		if got, err := s.ListPMMailbox(ctx, missingUserID, false, 20, 0); err != nil || got.Total != 0 {
 			t.Fatalf("nonparticipant conversations = %+v, %v", got, err)
 		}
 		if got, err := s.ListPMParticipants(ctx, 999999); err != nil || len(got) != 0 {
@@ -102,7 +102,7 @@ func RunPrivateMessages(t *testing.T, factory PMFactory) {
 		}
 
 		newReadAt := base.Add(5 * time.Minute)
-		if err := s.MarkPMParticipantRead(ctx, conversation.ID, user2, newReadAt); err != nil {
+		if err := s.MarkPMParticipantRead(ctx, conversation.ID, user2, newReadAt, nil); err != nil {
 			t.Fatal(err)
 		}
 		marked, err := s.GetPMParticipant(ctx, conversation.ID, user2)
@@ -110,14 +110,14 @@ func RunPrivateMessages(t *testing.T, factory PMFactory) {
 			t.Fatalf("MarkPMParticipantRead = %+v, %v", marked, err)
 		}
 		// A stale/older read mark must not move last_read_at backwards.
-		if err := s.MarkPMParticipantRead(ctx, conversation.ID, user2, base.Add(2*time.Minute)); err != nil {
+		if err := s.MarkPMParticipantRead(ctx, conversation.ID, user2, base.Add(2*time.Minute), nil); err != nil {
 			t.Fatal(err)
 		}
 		marked, err = s.GetPMParticipant(ctx, conversation.ID, user2)
 		if err != nil || marked.LastReadAt == nil || !marked.LastReadAt.Equal(newReadAt) {
 			t.Fatalf("older MarkPMParticipantRead moved read mark backwards: %+v, %v", marked, err)
 		}
-		if err := s.MarkPMParticipantRead(ctx, conversation.ID, missingUserID, newReadAt); !errors.Is(err, store.ErrNotFound) {
+		if err := s.MarkPMParticipantRead(ctx, conversation.ID, missingUserID, newReadAt, nil); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("nonparticipant MarkPMParticipantRead = %v, want ErrNotFound", err)
 		}
 		if _, err := s.GetPMParticipant(ctx, conversation.ID, missingUserID); !errors.Is(err, store.ErrNotFound) {
@@ -163,11 +163,11 @@ func RunPrivateMessages(t *testing.T, factory PMFactory) {
 			first.DeletedAt != nil || !first.CreatedAt.Equal(base) {
 			t.Fatalf("CreatePMMessage = %+v", first)
 		}
-		messages, err := s.ListPMMessagesForParticipant(ctx, conversation.ID, user2)
-		if err != nil || len(messages) != 1 || messages[0].ID != first.ID {
+		messages, total, err := s.ListPMMessagesForParticipant(ctx, conversation.ID, user2, 1, 0)
+		if err != nil || total != 1 || len(messages) != 1 || messages[0].ID != first.ID {
 			t.Fatalf("ListPMMessagesForParticipant = %+v, %v", messages, err)
 		}
-		if got, err := s.ListPMMessagesForParticipant(ctx, conversation.ID, missingUserID); err != nil || len(got) != 0 {
+		if got, total, err := s.ListPMMessagesForParticipant(ctx, conversation.ID, missingUserID, 1, 0); err != nil || total != 0 || len(got) != 0 {
 			t.Fatalf("nonparticipant messages = %+v, %v", got, err)
 		}
 		if got, err := s.GetPMMessageForParticipant(ctx, first.ID, user2); err != nil || got.ID != first.ID {
@@ -175,12 +175,6 @@ func RunPrivateMessages(t *testing.T, factory PMFactory) {
 		}
 		if _, err := s.GetPMMessageForParticipant(ctx, first.ID, missingUserID); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("nonparticipant GetPMMessageForParticipant = %v, want ErrNotFound", err)
-		}
-		if got, err := s.GetLastPMMessageForParticipant(ctx, conversation.ID, user2); err != nil || got.ID != first.ID {
-			t.Fatalf("GetLastPMMessageForParticipant = %+v, %v", got, err)
-		}
-		if _, err := s.GetLastPMMessageForParticipant(ctx, conversation.ID, missingUserID); !errors.Is(err, store.ErrNotFound) {
-			t.Fatalf("nonparticipant GetLastPMMessageForParticipant = %v, want ErrNotFound", err)
 		}
 
 		unread, err := s.CountUnreadPMMessages(ctx, conversation.ID, user2)
@@ -196,7 +190,8 @@ func RunPrivateMessages(t *testing.T, factory PMFactory) {
 			t.Fatalf("nonparticipant unread = %d, %v, want 0", unread, err)
 		}
 
-		if err := s.MarkPMParticipantRead(ctx, conversation.ID, user2, base.Add(time.Minute)); err != nil {
+		// A legacy timestamp-only marker includes messages at that timestamp.
+		if err := s.MarkPMParticipantRead(ctx, conversation.ID, user2, base, nil); err != nil {
 			t.Fatal(err)
 		}
 		unread, err = s.CountUnreadPMMessages(ctx, conversation.ID, user2)
@@ -237,16 +232,16 @@ func RunPrivateMessages(t *testing.T, factory PMFactory) {
 			t.Fatalf("user2 unread after own reply = %d, %v, want 1", unread, err)
 		}
 
-		sent1, err := s.ListPMSentConversationsForParticipant(ctx, user1)
-		if err != nil || len(sent1) != 1 || sent1[0].ID != conversation.ID {
+		sent1, err := s.ListPMMailbox(ctx, user1, true, 20, 0)
+		if err != nil || sent1.Total != 1 || len(sent1.Conversations) != 1 || sent1.Conversations[0].ID != conversation.ID {
 			t.Fatalf("user1 sent conversations = %+v, %v", sent1, err)
 		}
-		sent2, err := s.ListPMSentConversationsForParticipant(ctx, user2)
-		if err != nil || len(sent2) != 1 || sent2[0].ID != conversation.ID {
+		sent2, err := s.ListPMMailbox(ctx, user2, true, 20, 0)
+		if err != nil || sent2.Total != 1 || len(sent2.Conversations) != 1 || sent2.Conversations[0].ID != conversation.ID {
 			t.Fatalf("user2 sent conversations = %+v, %v", sent2, err)
 		}
-		sentMissing, err := s.ListPMSentConversationsForParticipant(ctx, missingUserID)
-		if err != nil || len(sentMissing) != 0 {
+		sentMissing, err := s.ListPMMailbox(ctx, missingUserID, true, 20, 0)
+		if err != nil || sentMissing.Total != 0 {
 			t.Fatalf("nonparticipant sent conversations = %+v, %v", sentMissing, err)
 		}
 
@@ -266,7 +261,7 @@ func RunPrivateMessages(t *testing.T, factory PMFactory) {
 			t.Fatalf("GetPMMessageForParticipant after delete = %+v, %v", got, err)
 		}
 
-		if err := s.MarkPMParticipantRead(ctx, conversation.ID, user2, base.Add(4*time.Minute+30*time.Second)); err != nil {
+		if err := s.MarkPMParticipantRead(ctx, conversation.ID, user2, base.Add(4*time.Minute+30*time.Second), nil); err != nil {
 			t.Fatal(err)
 		}
 		fourth, err := s.CreatePMMessage(ctx, store.PMMessage{

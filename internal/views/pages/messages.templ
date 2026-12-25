@@ -69,6 +69,7 @@ templ MessagesInbox(data MessagesInboxData) {
 				}
 			}
 		</section>
+		@partials.Pagination(data.Pagination)
 	}
 }
 
@@ -214,6 +215,7 @@ templ MessageConversation(data MessageConversationData) {
 				}
 			}
 		</section>
+		@partials.Pagination(data.Pagination)
 		if data.CanReply {
 			<section aria-labelledby="message-reply-heading" class="mt-8">
 				<h2 id="message-reply-heading" class="text-xl font-semibold tracking-tight">Reply</h2>
