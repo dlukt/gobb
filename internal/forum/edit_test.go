@@ -355,7 +355,13 @@ func TestDeletePostRecomputesCountersAndTopicState(t *testing.T) {
 		assertForumStats(t, fx.Store, board.ID, 1, 3, t3.Topic.ID, aliceReply.Post.ID, aliceID)
 		assertProfileStats(t, fx.Store, aliceID, alicePosts+2, aliceTopics+1)
 		assertProfileStats(t, fx.Store, bobID, bobPosts+1, bobTopics)
-		deleted, err = svc.DeletePost(ctx, alice, t3.Post.ID)
+		if _, err := svc.DeletePost(ctx, alice, t3.Post.ID); !errors.Is(err, forum.ErrTopicHasOtherAuthors) {
+			t.Fatalf("author DeletePost t3 first: got %v, want ErrTopicHasOtherAuthors", err)
+		}
+		assertForumStats(t, fx.Store, board.ID, 1, 3, t3.Topic.ID, aliceReply.Post.ID, aliceID)
+		assertProfileStats(t, fx.Store, aliceID, alicePosts+2, aliceTopics+1)
+		assertProfileStats(t, fx.Store, bobID, bobPosts+1, bobTopics)
+		deleted, err = svc.DeletePost(ctx, fx.Users["admin"].Viewer(), t3.Post.ID)
 		if err != nil {
 			t.Fatalf("DeletePost t3 first: %v", err)
 		}
@@ -733,6 +739,7 @@ func TestEditAndDeleteTopicRace(t *testing.T) {
 		board := addWriteForum(t, fx, "Race Tests", "race-tests", false)
 		alice := fx.Users["alice"].Viewer()
 		bob := fx.Users["bob"].Viewer()
+		admin := fx.Users["admin"].Viewer()
 
 		for i := 0; i < 5; i++ {
 			created, err := svc.CreateTopic(ctx, alice, board.ID, fmt.Sprintf("Race topic %d", i), "First")
@@ -755,7 +762,7 @@ func TestEditAndDeleteTopicRace(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				_, deleteErr = svc.DeletePost(ctx, alice, created.Post.ID)
+				_, deleteErr = svc.DeletePost(ctx, admin, created.Post.ID)
 			}()
 			close(start)
 			wg.Wait()
@@ -782,6 +789,43 @@ func TestEditAndDeleteTopicRace(t *testing.T) {
 	})
 }
 
+func TestAuthorTopicDeleteAndOtherMemberReplyRace(t *testing.T) {
+	runWriteDBTests(t, func(t *testing.T, fx *testboard.Fixture) {
+		ctx := context.Background()
+		svc := forum.NewService(fx.Store)
+		board := addWriteForum(t, fx, "Reply Race", "reply-race", false)
+		alice := fx.Users["alice"].Viewer()
+		bob := fx.Users["bob"].Viewer()
+
+		for i := 0; i < 5; i++ {
+			created, err := svc.CreateTopic(ctx, alice, board.ID, fmt.Sprintf("Reply race %d", i), "First")
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := make(chan struct{})
+			deleteDone := make(chan error, 1)
+			go func() {
+				<-start
+				_, err := svc.DeletePost(ctx, alice, created.Post.ID)
+				deleteDone <- err
+			}()
+			close(start)
+			reply, replyErr := svc.CreateReply(ctx, bob, created.Topic.ID, "Reply", nil)
+			deleteErr := <-deleteDone
+			if replyErr == nil {
+				if !errors.Is(deleteErr, forum.ErrTopicHasOtherAuthors) {
+					t.Fatalf("iteration %d: reply succeeded, delete error = %v", i, deleteErr)
+				}
+				if _, err := svc.GetPost(ctx, bob, reply.Post.ID); err != nil {
+					t.Fatalf("iteration %d: reply is no longer visible: %v", i, err)
+				}
+			} else if !errors.Is(replyErr, store.ErrNotFound) || deleteErr != nil {
+				t.Fatalf("iteration %d: reply error = %v, delete error = %v", i, replyErr, deleteErr)
+			}
+		}
+	})
+}
+
 func TestConcurrentMultiAuthorTopicDeletes(t *testing.T) {
 	runWriteDBTests(t, func(t *testing.T, fx *testboard.Fixture) {
 		ctx := context.Background()
@@ -790,6 +834,7 @@ func TestConcurrentMultiAuthorTopicDeletes(t *testing.T) {
 		boardB := addWriteForum(t, fx, "Cross B", "cross-b", false)
 		alice := fx.Users["alice"].Viewer()
 		bob := fx.Users["bob"].Viewer()
+		admin := fx.Users["admin"].Viewer()
 		aliceID := fx.Users["alice"].ID
 		bobID := fx.Users["bob"].ID
 
@@ -812,12 +857,12 @@ func TestConcurrentMultiAuthorTopicDeletes(t *testing.T) {
 		errs := make(chan error, 2)
 		go func() {
 			<-start
-			_, err := svc.DeletePost(ctx, alice, topicA.Post.ID)
+			_, err := svc.DeletePost(ctx, admin, topicA.Post.ID)
 			errs <- err
 		}()
 		go func() {
 			<-start
-			_, err := svc.DeletePost(ctx, bob, topicB.Post.ID)
+			_, err := svc.DeletePost(ctx, admin, topicB.Post.ID)
 			errs <- err
 		}()
 		close(start)

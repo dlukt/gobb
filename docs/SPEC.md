@@ -82,6 +82,11 @@ strong defaults, and a single embedded binary.
 - Soft-delete and restore posts/topics. Deleted content is hidden from regular
   users and excluded from counters/search; moderators see deleted placeholders
   and can restore.
+- Members can delete their own replies and confirm topic deletion from their
+  first post while every visible post in the topic is theirs. Only a moderator
+  can delete a topic with visible replies from other members. The confirmation
+  explains that deletion hides the entire discussion, including replies, until
+  a moderator restores it.
 - Pinned and locked states with clear indicators; locked topics reject replies.
 - Markdown (GitHub-flavored) authored server-side, rendered to sanitized HTML.
 - Topic titles are single-line and bounded to 200 characters; post Markdown bodies

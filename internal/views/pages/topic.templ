@@ -47,6 +47,21 @@ templ TopicActions(data TopicActionsData) {
 	</div>
 }
 
+templ topicDeleteConfirmation(action string, class string) {
+	<details id="delete-topic-panel" class={ class }>
+		<summary class="cursor-pointer text-sm font-medium text-destructive hover:underline">Delete topic</summary>
+		<form id="delete-topic-form" method="post" action={ templ.SafeURL(action) } class="mt-2 space-y-2">
+			@partials.CSRFInput()
+			<p id="delete-topic-description" class="text-sm text-muted-foreground">Deleting this topic hides the entire discussion, including any replies. A moderator can restore it.</p>
+			@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantDestructive, Size: button.SizeSm, Attributes: templ.Attributes{
+				"aria-describedby": "delete-topic-description",
+			}}) {
+				Confirm deletion
+			}
+		</form>
+	</details>
+}
+
 templ Topic(data TopicData) {
 	@layouts.Base(data.Page) {
 		<h1>{ data.TopicTitle }</h1>
@@ -119,13 +134,8 @@ templ Topic(data TopicData) {
 								}
 							}
 						</form>
-						<form id="mod-delete-form" method="post" action={ templ.SafeURL(data.DeleteAction) }>
-							@partials.CSRFInput()
-							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantDestructive, Size: button.SizeSm}) {
-								Delete topic
-							}
-						</form>
 					</div>
+					@topicDeleteConfirmation(data.DeleteAction, "mt-3")
 					<details id="mod-move-panel" class="mt-3">
 						<summary class="cursor-pointer text-sm font-medium">Move topic</summary>
 						<form id="mod-move-form" method="post" action={ templ.SafeURL(data.MoveAction) } class="mt-2 flex flex-wrap items-end gap-2">
@@ -269,7 +279,11 @@ templ Topic(data TopicData) {
 												if post.EditHref != "" {
 													<a href={ templ.SafeURL(post.EditHref) } class="hover:text-foreground hover:underline" aria-label={ editLabel(post.PostNumber) }>Edit</a>
 												}
-												if post.DeleteAction != "" {
+												if post.TopicDeleteBlocked {
+													<p class="basis-full">{ TopicDeleteRestriction }</p>
+												} else if post.DeleteAction != "" && post.PostNumber == 1 {
+													@topicDeleteConfirmation(post.DeleteAction, "basis-full")
+												} else if post.DeleteAction != "" {
 													<form method="post" action={ templ.SafeURL(post.DeleteAction) } class="inline">
 														@partials.CSRFInput()
 														<button type="submit" class="hover:text-foreground hover:underline" aria-label={ deleteLabel(post.PostNumber) }>Delete</button>
