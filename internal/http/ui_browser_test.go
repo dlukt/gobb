@@ -113,6 +113,19 @@ func TestResponsiveThemeAndMotionBrowser(t *testing.T) {
 		})
 	}
 
+	assertNoMembersLinks := func(view string) {
+		t.Helper()
+		var menus []string
+		if err := browser.evalInto(runCtx, session, `[...document.querySelectorAll("nav a[href]")]
+			.filter(link => link.pathname === "/members")
+			.map(link => link.closest("nav").getAttribute("aria-label"))`, &menus); err != nil {
+			t.Fatal(err)
+		}
+		if len(menus) != 0 {
+			t.Fatalf("%s navigation contains Members links in %v", view, menus)
+		}
+	}
+
 	call("Page.enable", map[string]any{})
 	call("Network.enable", map[string]any{})
 	call("Page.addScriptToEvaluateOnNewDocument", map[string]any{
@@ -127,6 +140,19 @@ document.addEventListener("securitypolicyviolation", e => {
   } catch (_) {}
 });`,
 	})
+	emulateWidth(1280, false)
+	call("Page.navigate", map[string]any{"url": srv.URL + "/"})
+	wait(`document.readyState === "complete" &&
+		document.querySelector('nav[aria-label="Primary"] a[href="/login"]')?.getClientRects().length > 0`)
+	assertNoMembersLinks("guest desktop")
+
+	emulateWidth(390, false)
+	wait(`document.querySelector('#mobile-nav a[href="/login"]')?.getClientRects().length > 0`)
+	run(`document.querySelector("header details summary").click()`)
+	wait(`document.querySelector("header details")?.open &&
+		document.querySelector('nav[aria-label="Mobile menu"] a[href="/login"]')?.getClientRects().length > 0`)
+	assertNoMembersLinks("guest mobile")
+
 	if err := browser.callSession(runCtx, session, "Network.setCookie", map[string]any{
 		"name":     adapter.SessionCookieName(),
 		"value":    sessionToken,
@@ -203,6 +229,7 @@ document.addEventListener("securitypolicyviolation", e => {
 		t.Fatal(err)
 	}
 	wait(`document.querySelector("header details")?.open && document.querySelector('nav[aria-label="Mobile menu"]')?.textContent.includes("Settings") && document.querySelector('nav[aria-label="Mobile menu"]')?.textContent.includes("Log out")`)
+	assertNoMembersLinks("signed-in mobile")
 	if err := pressKey(runCtx, browser, session, "Escape", "Escape", 27, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -229,6 +256,7 @@ document.addEventListener("securitypolicyviolation", e => {
 		getComputedStyle(document.querySelector("table").closest("div")).display !== "none" &&
 		getComputedStyle(document.querySelector('[data-slot="topic-cards"]')).display === "none" &&
 		getComputedStyle(document.getElementById("mobile-nav")).display === "none"`)
+	assertNoMembersLinks("signed-in desktop")
 
 	// The theme toggle persists through complete reloads for signed-in users.
 	run(`document.querySelector('form[action="/theme"] button[type="submit"]').click()`)

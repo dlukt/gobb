@@ -67,7 +67,6 @@ templ desktopNavigation(data Page) {
 	<nav aria-label="Primary" class="hidden items-center gap-1 lg:flex">
 		@navLink("/", "Forums", data.ActivePath == "/")
 		@navLink("/search", "Search", data.ActivePath == "/search")
-		@navLink("/members", "Members", data.ActivePath == "/members")
 		if data.Viewer.Authenticated {
 			if data.ActivePath == "/notifications" {
 				<a href="/notifications" class={ NavLinkClass(true) } aria-current="page">Notifications @NotificationBadge(data.UnreadNotifications)</a>
@@ -101,7 +100,6 @@ templ mobileMenuNavigation(data Page) {
 	<nav aria-label="Mobile menu" class="flex flex-col gap-0.5">
 		@navLink("/", "Forums", data.ActivePath == "/")
 		@navLink("/search", "Search", data.ActivePath == "/search")
-		@navLink("/members", "Members", data.ActivePath == "/members")
 		if data.Viewer.Authenticated {
 			if data.ActivePath == "/notifications" {
 				<a href="/notifications" class={ NavLinkClass(true) } aria-current="page">Notifications<span class="sr-only">,</span> @NotificationBadgeWithID("notification-badge-menu", data.UnreadNotifications)</a>
@@ -153,7 +151,6 @@ templ mobileBottomNavigation(data Page) {
 				@mobileNavLink("/messages", "Messages", data.MessagesActive())
 				@mobileNavLink(data.Viewer.ProfileHref(), "Profile", data.ActivePath == data.Viewer.ProfileHref())
 			} else {
-				@mobileNavLink("/members", "Members", data.ActivePath == "/members")
 				@mobileNavLink("/login", "Log in", data.ActivePath == "/login")
 				@mobileNavLink("/register", "Register", data.ActivePath == "/register")
 			}

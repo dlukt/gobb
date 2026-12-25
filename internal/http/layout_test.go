@@ -72,7 +72,6 @@ func TestHomeEmptyBoardShell(t *testing.T) {
 		"No forums yet",
 		"board is empty",
 		`href="/search"`,
-		`href="/members"`,
 		`href="/login"`,
 		`href="/register"`,
 		`href="#main"`,
@@ -81,7 +80,7 @@ func TestHomeEmptyBoardShell(t *testing.T) {
 			t.Errorf("home missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{`href="/admin"`, `href="/notifications"`, `action="/logout"`} {
+	for _, unwanted := range []string{`href="/members"`, `href="/admin"`, `href="/notifications"`, `action="/logout"`} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("guest home unexpectedly contains %q", unwanted)
 		}
@@ -148,7 +147,7 @@ func TestAuthenticatedNavigation(t *testing.T) {
 			t.Errorf("authenticated nav missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{`href="/login"`, `href="/register"`} {
+	for _, unwanted := range []string{`href="/members"`, `href="/login"`, `href="/register"`} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("authenticated nav unexpectedly contains %q", unwanted)
 		}
