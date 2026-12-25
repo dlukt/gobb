@@ -550,6 +550,14 @@ RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_lo
           merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
           last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
 
+-- name: RenameTopic :one
+UPDATE topics
+SET title = ?, slug = ?, updated_at = ?
+WHERE id = ?
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at;
+
 -- name: MarkTopicMerged :one
 UPDATE topics
 SET merged_into_topic_id = ?,

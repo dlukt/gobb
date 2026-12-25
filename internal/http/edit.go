@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/a-h/templ"
 	appauth "github.com/dlukt/gobb/internal/auth"
@@ -14,6 +15,18 @@ import (
 	"github.com/dlukt/gobb/internal/views/pages"
 	"github.com/dlukt/gobb/internal/views/partials"
 )
+
+type postEditForm struct {
+	Title           string
+	OriginalTitle   string
+	Body            string
+	Reason          string
+	TitleError      string
+	BodyError       string
+	ReasonError     string
+	AttachmentError string
+	RemovedIDs      []int64
+}
 
 func (h *handler) editPostForm(w http.ResponseWriter, r *http.Request) {
 	postID, ok := parsePositiveInt(r.PathValue("id"))
@@ -30,7 +43,9 @@ func (h *handler) editPostForm(w http.ResponseWriter, r *http.Request) {
 		h.renderEditPostError(w, r, "load_edit_post", err)
 		return
 	}
-	h.renderEditPostForm(w, r, http.StatusOK, viewer, view, view.Post.BodyMD, "", "", "", "", nil)
+	h.renderEditPostForm(w, r, http.StatusOK, viewer, view, postEditForm{
+		Title: view.Topic.Title, OriginalTitle: view.Topic.Title, Body: view.Post.BodyMD,
+	})
 }
 
 func (h *handler) editPostSubmit(w http.ResponseWriter, r *http.Request) {
@@ -52,23 +67,45 @@ func (h *handler) editPostSubmit(w http.ResponseWriter, r *http.Request) {
 	if !h.parseUploadForm(w, r) {
 		return
 	}
-	bodyRaw := postBodyFormValue(r)
-	reasonRaw := r.PostFormValue("edit_reason")
-	_, bodyErr := forum.ValidatePostBody(bodyRaw)
-	_, reasonErr := forum.ValidateEditReason(reasonRaw)
+	form := postEditForm{
+		Title: view.Topic.Title, OriginalTitle: view.Topic.Title,
+		Body: postBodyFormValue(r), Reason: r.PostFormValue("edit_reason"),
+	}
+	input := forum.PostEditInput{Body: form.Body, Reason: form.Reason}
+	if r.PostForm.Has("title") {
+		if !view.CanRenameTopic {
+			h.renderEditPostError(w, r, "rename_topic", forum.ErrForbidden)
+			return
+		}
+		form.Title = r.PostFormValue("title")
+		if r.PostForm.Has("original_title") {
+			form.OriginalTitle = r.PostFormValue("original_title")
+		}
+		// A body-only edit submitted from an older form should preserve a concurrent rename.
+		if !r.PostForm.Has("original_title") || strings.TrimSpace(form.Title) != form.OriginalTitle {
+			input.TopicTitle = &form.Title
+			_, err := forum.ValidateTopicTitle(form.Title)
+			form.TitleError = errorMessage(err)
+		}
+	}
+	_, bodyErr := forum.ValidatePostBody(form.Body)
+	_, reasonErr := forum.ValidateEditReason(form.Reason)
+	form.BodyError = errorMessage(bodyErr)
+	form.ReasonError = errorMessage(reasonErr)
 	removedIDs, validRemovals := selectedAttachmentRemovals(r.PostForm["remove_attachments"], view.Attachments)
-	renderInvalid := func(bodyError, reasonError, attachmentError string) {
+	form.RemovedIDs = removedIDs
+	input.RemovedAttachmentIDs = removedIDs
+	renderInvalid := func() {
 		if full, err := h.forums.GetEditablePost(r.Context(), viewer, postID); err == nil {
 			view = full
 		}
-		h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, bodyRaw, reasonRaw, bodyError, reasonError, attachmentError, removedIDs)
+		h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, form)
 	}
 	if !validRemovals {
-		renderInvalid(errorMessage(bodyErr), errorMessage(reasonErr), "One or more selected attachments are no longer available on this post.")
-		return
+		form.AttachmentError = "One or more selected attachments are no longer available on this post."
 	}
-	if bodyErr != nil || reasonErr != nil {
-		renderInvalid(errorMessage(bodyErr), errorMessage(reasonErr), "")
+	if !validRemovals || form.TitleError != "" || bodyErr != nil || reasonErr != nil {
+		renderInvalid()
 		return
 	}
 	files := attachmentFiles(r)
@@ -79,7 +116,8 @@ func (h *handler) editPostSubmit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if int64(len(view.Attachments)-len(removedIDs))+int64(len(files)) > maxAttachments {
-			renderInvalid("", "", fmt.Sprintf("You can attach at most %d files to a post.", maxAttachments))
+			form.AttachmentError = fmt.Sprintf("You can attach at most %d files to a post.", maxAttachments)
+			renderInvalid()
 			return
 		}
 		allowed, err := h.forums.Authorizer().Can(r.Context(), viewer, view.Forum.ID, forum.PermissionAttach)
@@ -98,28 +136,31 @@ func (h *handler) editPostSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	if uploadErr != nil {
 		if errors.Is(uploadErr, forum.ErrValidation) {
-			renderInvalid("", "", errorMessage(uploadErr))
+			form.AttachmentError = errorMessage(uploadErr)
+			renderInvalid()
 			return
 		}
 		h.renderEditPostError(w, r, "edit_post", uploadErr)
 		return
 	}
-	result, err := h.forums.EditPostWithAttachments(r.Context(), viewer, postID, bodyRaw, reasonRaw, attachmentIDs, removedIDs)
+	input.AttachmentIDs = attachmentIDs
+	result, err := h.forums.EditPostWithInput(r.Context(), viewer, postID, input)
 	if err != nil {
 		if discardErr := h.forums.DiscardPendingAttachments(r.Context(), viewer, attachmentIDs); discardErr != nil {
 			h.logger.Warn("discard failed post edit uploads", "post_id", postID, "error", discardErr)
 		}
 		if errors.Is(err, forum.ErrValidation) {
-			bodyError, reasonError, attachmentError := "", "", ""
 			switch validationField(err) {
+			case "title":
+				form.TitleError = errorMessage(err)
 			case "edit_reason":
-				reasonError = errorMessage(err)
+				form.ReasonError = errorMessage(err)
 			case "attachments":
-				attachmentError = errorMessage(err)
+				form.AttachmentError = errorMessage(err)
 			default:
-				bodyError = errorMessage(err)
+				form.BodyError = errorMessage(err)
 			}
-			renderInvalid(bodyError, reasonError, attachmentError)
+			renderInvalid()
 			return
 		}
 		h.renderEditPostError(w, r, "edit_post", err)
@@ -189,7 +230,7 @@ func (h *handler) deletePost(w http.ResponseWriter, r *http.Request) {
 	h.redirectWithFlash(w, r, topicHref(result.Topic), "success", "Post deleted.")
 }
 
-func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, status int, viewer *appauth.Viewer, view forum.PostEditView, body, reason, bodyError, reasonError, attachmentError string, removedIDs []int64) {
+func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, status int, viewer *appauth.Viewer, view forum.PostEditView, form postEditForm) {
 	category, err := h.forums.GetCategory(r.Context(), viewer, view.Forum.CategoryID)
 	if err != nil {
 		h.renderLookupError(w, r, err)
@@ -254,8 +295,8 @@ func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, sta
 		partials.Breadcrumb{Label: view.Topic.Title, Href: topicHref(view.Topic)},
 		partials.Breadcrumb{Label: "Edit post"},
 	)
-	selectedRemovals := make(map[int64]bool, len(removedIDs))
-	for _, id := range removedIDs {
+	selectedRemovals := make(map[int64]bool, len(form.RemovedIDs))
+	for _, id := range form.RemovedIDs {
 		selectedRemovals[id] = true
 	}
 	w.Header().Set("Cache-Control", accountPageCacheControl)
@@ -268,15 +309,19 @@ func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, sta
 			TopicHref:       topicHref(view.Topic),
 			PostNumber:      view.Post.PostNumber,
 			Action:          action,
-			Body:            body,
-			EditReason:      reason,
-			BodyError:       bodyError,
-			ReasonError:     reasonError,
+			CanRenameTopic:  view.CanRenameTopic,
+			Title:           form.Title,
+			OriginalTitle:   form.OriginalTitle,
+			TitleError:      form.TitleError,
+			Body:            form.Body,
+			EditReason:      form.Reason,
+			BodyError:       form.BodyError,
+			ReasonError:     form.ReasonError,
 			Attachments:     attachmentCards(view.Attachments),
 			RemoveSelected:  selectedRemovals,
 			CanAttach:       canAttach && viewer.IsAuthenticated() && viewer.CanWrite(),
 			MaxAttachments:  maxAttachments,
-			AttachmentError: attachmentError,
+			AttachmentError: form.AttachmentError,
 			Revisions:       revisions,
 			ShowRevisions:   view.CanModerate,
 		})

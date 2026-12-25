@@ -314,6 +314,22 @@ func (q *Queries) UpdatePostSearchForumByTopic(ctx context.Context, arg UpdatePo
 	return err
 }
 
+const updatePostSearchTitleByTopic = `-- name: UpdatePostSearchTitleByTopic :exec
+UPDATE post_search
+SET title = $1
+WHERE topic_id = $2::bigint
+`
+
+type UpdatePostSearchTitleByTopicParams struct {
+	Title   string
+	TopicID int64
+}
+
+func (q *Queries) UpdatePostSearchTitleByTopic(ctx context.Context, arg UpdatePostSearchTitleByTopicParams) error {
+	_, err := q.db.Exec(ctx, updatePostSearchTitleByTopic, arg.Title, arg.TopicID)
+	return err
+}
+
 const upsertPostSearch = `-- name: UpsertPostSearch :exec
 INSERT INTO post_search (post_id, topic_id, forum_id, title, body)
 VALUES ($1, $2, $3, $4, $5)

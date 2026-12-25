@@ -31,6 +31,10 @@ type EditPostData struct {
 	TopicHref       string
 	PostNumber      int64
 	Action          string
+	CanRenameTopic  bool
+	Title           string
+	OriginalTitle   string
+	TitleError      string
 	Body            string
 	EditReason      string
 	BodyError       string

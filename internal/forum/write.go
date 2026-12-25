@@ -510,17 +510,17 @@ func (s *Service) CreateReply(ctx context.Context, viewer *auth.Viewer, topicID 
 }
 
 func uniqueTopicSlug(ctx context.Context, tx store.Store, forumID int64, title string) (string, error) {
-	return uniqueSlugForForum(ctx, tx, forumID, slugifyTopicTitle(title))
+	return uniqueSlugForForum(ctx, tx, forumID, slugifyTopicTitle(title), 0)
 }
 
-func uniqueSlugForForum(ctx context.Context, tx store.Store, forumID int64, base string) (string, error) {
+func uniqueSlugForForum(ctx context.Context, tx store.Store, forumID int64, base string, exceptTopicID int64) (string, error) {
 	if base == "" {
 		base = "topic"
 	}
 	candidate := base
 	for suffix := 2; suffix <= 1000; suffix++ {
-		_, err := tx.GetTopicBySlug(ctx, forumID, candidate)
-		if errors.Is(err, store.ErrNotFound) {
+		topic, err := tx.GetTopicBySlug(ctx, forumID, candidate)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && topic.ID == exceptTopicID) {
 			return candidate, nil
 		}
 		if err != nil {
@@ -542,8 +542,8 @@ func uniqueSlugForForum(ctx context.Context, tx store.Store, forumID int64, base
 			prefix = strings.TrimRight(prefix[:maxTopicSlugLength-len(suffixText)], "-")
 		}
 		candidate = prefix + suffixText
-		_, err := tx.GetTopicBySlug(ctx, forumID, candidate)
-		if errors.Is(err, store.ErrNotFound) {
+		topic, err := tx.GetTopicBySlug(ctx, forumID, candidate)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && topic.ID == exceptTopicID) {
 			return candidate, nil
 		}
 		if err != nil {

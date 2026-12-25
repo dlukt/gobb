@@ -697,6 +697,8 @@ type Store interface {
 	// UpdatePostSearchForumByTopic updates the denormalized forum ID of every
 	// indexed post in a topic after a topic move.
 	UpdatePostSearchForumByTopic(ctx context.Context, topicID, forumID int64) error
+	// UpdatePostSearchTitleByTopic refreshes the indexed title for all posts in a topic.
+	UpdatePostSearchTitleByTopic(ctx context.Context, topicID int64, title string) error
 	// ListPostSearchSources returns all non-deleted posts with their current
 	// topic title and Markdown body for rebuilding the search index.
 	ListPostSearchSources(ctx context.Context) ([]PostSearchSource, error)
@@ -820,6 +822,7 @@ type Store interface {
 	// MoveTopic relocates a topic to another forum with a possibly new slug
 	// and records the origin forum.
 	MoveTopic(ctx context.Context, topicID, forumID int64, slug string, movedFromForumID int64, updatedAt time.Time) (Topic, error)
+	RenameTopic(ctx context.Context, topicID int64, title, slug string, updatedAt time.Time) (Topic, error)
 	// UpdateTopicNextPostNumber replaces a topic's next post number.
 	UpdateTopicNextPostNumber(ctx context.Context, topicID, nextPostNumber int64, updatedAt time.Time) (Topic, error)
 	// MarkTopicMerged marks a topic as a redirect to another topic and clears
