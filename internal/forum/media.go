@@ -29,16 +29,14 @@ import (
 )
 
 const (
-	defaultAttachmentMaxBytes  = int64(10 << 20)
-	defaultAttachmentsPerPost  = int64(5)
-	defaultAvatarMaxBytes      = int64(2 << 20)
-	defaultAvatarMaxDimension  = int64(256)
-	maxSourceImageDimension    = 8192
-	maxDecodedImagePixels      = int64(64_000_000)
-	maxAnimatedGIFPixels       = int64(100_000_000)
-	maxAnimatedGIFFrames       = 500
-	pendingAttachmentMaxAge    = 24 * time.Hour
-	pendingAttachmentBatchSize = 100
+	defaultAttachmentMaxBytes = int64(10 << 20)
+	defaultAttachmentsPerPost = int64(5)
+	defaultAvatarMaxBytes     = int64(2 << 20)
+	defaultAvatarMaxDimension = int64(256)
+	maxSourceImageDimension   = 8192
+	maxDecodedImagePixels     = int64(64_000_000)
+	maxAnimatedGIFPixels      = int64(100_000_000)
+	maxAnimatedGIFFrames      = 500
 
 	settingMaxAttachmentBytes    = "uploads.max_attachment_bytes"
 	settingMaxAttachmentsPerPost = "uploads.max_attachments_per_post"
@@ -430,11 +428,8 @@ func (s *Service) UploadAttachment(ctx context.Context, viewer *auth.Viewer, fil
 	if err != nil {
 		return store.Attachment{}, err
 	}
-	if err := s.media.Put(ctx, storage.BucketUploads, key, processed.data); err != nil {
-		return store.Attachment{}, err
-	}
 	sum := sha256.Sum256(processed.data)
-	attachment, err := s.store.CreateAttachment(ctx, store.Attachment{
+	pending := store.Attachment{
 		UploaderUserID: string(effective.User.ID),
 		OriginalName:   cleanOriginalName(filename),
 		StorageKey:     key,
@@ -443,11 +438,35 @@ func (s *Service) UploadAttachment(ctx context.Context, viewer *auth.Viewer, fil
 		Width:          processed.width,
 		Height:         processed.height,
 		ChecksumSHA256: hex.EncodeToString(sum[:]),
-		CreatedAt:      time.Now().UTC(),
+	}
+	var attachment store.Attachment
+	var writeErr error
+	err = s.store.WithTx(ctx, func(tx store.Store) error {
+		if err := tx.LockAttachmentStorageKey(ctx, key); err != nil {
+			return err
+		}
+		var err error
+		attachment, err = tx.CreateAttachment(ctx, pending)
+		if err != nil {
+			return err
+		}
+		writeErr = s.media.Put(ctx, storage.BucketUploads, key, processed.data)
+		if writeErr == nil {
+			return nil
+		}
+		// Put may have written the final file before reporting an error.
+		// Keep its key in a removal record so cleanup can retry.
+		attachment, err = tx.MarkPendingAttachmentRemoved(ctx, attachment.ID, pending.UploaderUserID, time.Now().UTC())
+		return err
 	})
 	if err != nil {
-		_ = s.media.Delete(ctx, storage.BucketUploads, key)
-		return store.Attachment{}, err
+		// An uncertain commit could have saved the pending row. Cleanup can
+		// determine whether an unreferenced final file is safe to remove.
+		return store.Attachment{}, errors.Join(writeErr, err)
+	}
+	if writeErr != nil {
+		_, cleanupErr := cleanupRemovedAttachment(ctx, s.store, s.media, attachment)
+		return store.Attachment{}, errors.Join(writeErr, cleanupErr)
 	}
 	return attachment, nil
 }
@@ -524,37 +543,23 @@ func (s *Service) DiscardPendingAttachments(ctx context.Context, viewer *auth.Vi
 		return nil
 	}
 	uploaderID := string(viewer.User.ID)
-	seen := make(map[int64]struct{}, len(ids))
+	var cleanupErr error
 	for _, id := range ids {
 		if id <= 0 {
 			continue
 		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		attachment, err := s.store.GetAttachmentByID(ctx, id)
+		removed, err := s.store.MarkPendingAttachmentRemoved(ctx, id, uploaderID, time.Now().UTC())
 		if errors.Is(err, store.ErrNotFound) {
 			continue
 		}
 		if err != nil {
-			return err
-		}
-		if attachment.UploaderUserID != uploaderID || attachment.PostID != nil || attachment.DeletedAt != nil {
+			cleanupErr = errors.Join(cleanupErr, err)
 			continue
 		}
-		deleted, err := s.store.DeletePendingAttachment(ctx, id)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if err := s.media.Delete(ctx, storage.BucketUploads, deleted.StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
-			return err
-		}
+		_, err = cleanupRemovedAttachment(ctx, s.store, s.media, removed)
+		cleanupErr = errors.Join(cleanupErr, err)
 	}
-	return nil
+	return cleanupErr
 }
 
 // OpenAttachment opens an authorized attachment's stored bytes.
@@ -663,51 +668,4 @@ func bindAttachmentsToPost(ctx context.Context, tx store.Store, uploaderID strin
 		}
 	}
 	return nil
-}
-
-// CleanupOrphanUploads removes pending attachment rows and files older than
-// 24 hours. Rows bound concurrently are skipped.
-func (s *Service) CleanupOrphanUploads(ctx context.Context, now time.Time) (int64, error) {
-	if err := s.requireMedia(); err != nil {
-		return 0, err
-	}
-	return CleanupOrphanUploads(ctx, s.store, s.media, now)
-}
-
-// CleanupOrphanUploads removes expired pending uploads using the provided
-// store and media backend.
-func CleanupOrphanUploads(ctx context.Context, st store.Store, media storage.Store, now time.Time) (int64, error) {
-	if st == nil || media == nil {
-		return 0, ErrMediaUnavailable
-	}
-	if now.IsZero() {
-		now = time.Now().UTC()
-	}
-	cutoff := now.UTC().Add(-pendingAttachmentMaxAge)
-	var removed int64
-	for {
-		rows, err := st.ListPendingAttachmentsBefore(ctx, cutoff, pendingAttachmentBatchSize)
-		if err != nil {
-			return removed, err
-		}
-		if len(rows) == 0 {
-			return removed, nil
-		}
-		for _, row := range rows {
-			deleted, err := st.DeletePendingAttachment(ctx, row.ID)
-			if errors.Is(err, store.ErrNotFound) {
-				continue
-			}
-			if err != nil {
-				return removed, err
-			}
-			if err := media.Delete(ctx, storage.BucketUploads, deleted.StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
-				return removed, err
-			}
-			removed++
-		}
-		if len(rows) < pendingAttachmentBatchSize {
-			return removed, nil
-		}
-	}
 }

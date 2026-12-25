@@ -221,7 +221,7 @@ func AdminMaintenance(data AdminMaintenanceData) templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<p class=\"text-sm text-muted-foreground\">Delete pending attachment uploads older than 24 hours and their stored files. Bound attachments are left unchanged. This records an audit entry.</p><form id=\"maintenance-cleanup-uploads-form\" method=\"post\" action=\"/admin/maintenance/uploads/cleanup\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<p class=\"text-sm text-muted-foreground\">Delete expired pending uploads and untracked attachment files older than 24 hours. Retry previous attachment removals.</p><form id=\"maintenance-cleanup-uploads-form\" method=\"post\" action=\"/admin/maintenance/uploads/cleanup\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

@@ -104,15 +104,31 @@ func (s *Store) ListPendingAttachmentsBefore(ctx context.Context, createdBefore 
 	return attachments, nil
 }
 
-func (s *Store) DeletePendingAttachment(ctx context.Context, id int64) (store.Attachment, error) {
-	row, err := s.q.DeletePendingAttachment(ctx, id)
+func (s *Store) MarkPendingAttachmentRemoved(ctx context.Context, id int64, uploaderUserID string, removedAt time.Time) (store.Attachment, error) {
+	uploaderID, err := uuid.Parse(uploaderUserID)
+	if err != nil {
+		return store.Attachment{}, store.ErrNotFound
+	}
+	row, err := s.q.MarkPendingAttachmentRemoved(ctx, dbgen.MarkPendingAttachmentRemovedParams{
+		RemovedAt:      removedAt.UTC(),
+		ID:             id,
+		UploaderUserID: uploaderID,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.Attachment{}, store.ErrNotFound
 	}
 	if err != nil {
 		return store.Attachment{}, err
 	}
-	return store.Attachment{ID: row.ID, StorageKey: row.StorageKey}, nil
+	return convertAttachment(row), nil
+}
+
+func (s *Store) LockAttachmentStorageKey(ctx context.Context, key string) error {
+	return s.q.LockAttachmentStorageKey(ctx, key)
+}
+
+func (s *Store) AttachmentStorageKeyExists(ctx context.Context, key string) (bool, error) {
+	return s.q.AttachmentStorageKeyExists(ctx, key)
 }
 
 func (s *Store) MarkPublishedAttachmentRemoved(ctx context.Context, postID, id int64, removedAt time.Time) (store.Attachment, error) {

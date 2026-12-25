@@ -111,16 +111,21 @@ func runAttachments(t *testing.T, factory Factory) {
 		if rows, err := s.ListPendingAttachmentsBefore(ctx, createdAt.Add(-time.Hour), 10); err != nil || len(rows) != 0 {
 			t.Fatalf("ListPendingAttachmentsBefore earlier = %+v, %v", rows, err)
 		}
-		deleted, err := s.DeletePendingAttachment(ctx, pending.ID)
-		if err != nil || deleted.StorageKey != pending.StorageKey {
-			t.Fatalf("DeletePendingAttachment = %+v, %v", deleted, err)
+		removed, err := s.MarkPendingAttachmentRemoved(ctx, pending.ID, uploaderID, before)
+		if err != nil || removed.StorageKey != pending.StorageKey || removed.DeletedAt == nil {
+			t.Fatalf("MarkPendingAttachmentRemoved = %+v, %v", removed, err)
 		}
-		if _, err := s.DeletePendingAttachment(ctx, pending.ID); !errors.Is(err, store.ErrNotFound) {
-			t.Fatalf("second DeletePendingAttachment error = %v, want ErrNotFound", err)
+		if _, err := s.MarkPendingAttachmentRemoved(ctx, pending.ID, uploaderID, before); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("second MarkPendingAttachmentRemoved error = %v, want ErrNotFound", err)
 		}
-		// A bound attachment must not be deleted by pending cleanup.
-		if _, err := s.DeletePendingAttachment(ctx, att.ID); !errors.Is(err, store.ErrNotFound) {
-			t.Fatalf("DeletePendingAttachment bound error = %v, want ErrNotFound", err)
+		if _, err := s.MarkPendingAttachmentRemoved(ctx, att.ID, uploaderID, before); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("MarkPendingAttachmentRemoved bound error = %v, want ErrNotFound", err)
+		}
+		if found, err := s.AttachmentStorageKeyExists(ctx, pending.StorageKey); err != nil || !found {
+			t.Fatalf("removed attachment storage key exists = %v, %v", found, err)
+		}
+		if purged, err := s.PurgeRemovedAttachment(ctx, pending.ID); err != nil || !purged {
+			t.Fatalf("purge removed pending attachment = %v, %v", purged, err)
 		}
 
 		// Avatar key update preserves other profile fields.

@@ -13,6 +13,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const attachmentStorageKeyExists = `-- name: AttachmentStorageKeyExists :one
+SELECT EXISTS(SELECT 1 FROM attachments WHERE storage_key = $1)
+`
+
+func (q *Queries) AttachmentStorageKeyExists(ctx context.Context, storageKey string) (bool, error) {
+	row := q.db.QueryRow(ctx, attachmentStorageKeyExists, storageKey)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const bindAttachmentToPost = `-- name: BindAttachmentToPost :one
 UPDATE attachments
 SET post_id = $1::bigint
@@ -116,24 +127,6 @@ func (q *Queries) CreateAttachment(ctx context.Context, arg CreateAttachmentPara
 		&i.CreatedAt,
 		&i.DeletedAt,
 	)
-	return i, err
-}
-
-const deletePendingAttachment = `-- name: DeletePendingAttachment :one
-DELETE FROM attachments
-WHERE id = $1::bigint AND post_id IS NULL AND deleted_at IS NULL
-RETURNING id, storage_key
-`
-
-type DeletePendingAttachmentRow struct {
-	ID         int64
-	StorageKey string
-}
-
-func (q *Queries) DeletePendingAttachment(ctx context.Context, id int64) (DeletePendingAttachmentRow, error) {
-	row := q.db.QueryRow(ctx, deletePendingAttachment, id)
-	var i DeletePendingAttachmentRow
-	err := row.Scan(&i.ID, &i.StorageKey)
 	return i, err
 }
 
@@ -299,6 +292,50 @@ func (q *Queries) ListRemovedAttachments(ctx context.Context, arg ListRemovedAtt
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAttachmentStorageKey = `-- name: LockAttachmentStorageKey :exec
+SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':gobb.attachments:' || $1::text, 0))
+`
+
+func (q *Queries) LockAttachmentStorageKey(ctx context.Context, storageKey string) error {
+	_, err := q.db.Exec(ctx, lockAttachmentStorageKey, storageKey)
+	return err
+}
+
+const markPendingAttachmentRemoved = `-- name: MarkPendingAttachmentRemoved :one
+UPDATE attachments
+SET deleted_at = $1::timestamptz
+WHERE id = $2::bigint AND uploader_user_id = $3::uuid
+  AND post_id IS NULL AND deleted_at IS NULL
+RETURNING id, uploader_user_id, post_id, original_name, storage_key, mime_type,
+          size_bytes, width, height, checksum_sha256, created_at, deleted_at
+`
+
+type MarkPendingAttachmentRemovedParams struct {
+	RemovedAt      time.Time
+	ID             int64
+	UploaderUserID uuid.UUID
+}
+
+func (q *Queries) MarkPendingAttachmentRemoved(ctx context.Context, arg MarkPendingAttachmentRemovedParams) (Attachment, error) {
+	row := q.db.QueryRow(ctx, markPendingAttachmentRemoved, arg.RemovedAt, arg.ID, arg.UploaderUserID)
+	var i Attachment
+	err := row.Scan(
+		&i.ID,
+		&i.UploaderUserID,
+		&i.PostID,
+		&i.OriginalName,
+		&i.StorageKey,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.Width,
+		&i.Height,
+		&i.ChecksumSha256,
+		&i.CreatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
 }
 
 const markPublishedAttachmentRemoved = `-- name: MarkPublishedAttachmentRemoved :one

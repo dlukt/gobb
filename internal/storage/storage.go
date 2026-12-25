@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/gofrs/flock"
 )
 
 const (
@@ -25,6 +27,7 @@ const (
 	keyBytes   = 16
 	keyHexLen  = keyBytes * 2
 	tempPrefix = ".tmp-"
+	writeLock  = ".write.lock"
 )
 
 // ErrNotFound indicates a stored object does not exist.
@@ -43,6 +46,8 @@ type Store interface {
 	Put(ctx context.Context, bucket, key string, data []byte) error
 	Open(ctx context.Context, bucket, key string) (Object, error)
 	Delete(ctx context.Context, bucket, key string) error
+	// ListUploadsBefore returns final attachment keys older than cutoff.
+	ListUploadsBefore(ctx context.Context, cutoff time.Time) ([]string, error)
 }
 
 // NewKey returns a random opaque storage key.
@@ -110,6 +115,11 @@ func (l *Local) Put(ctx context.Context, bucket, key string, data []byte) error 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("prepare %s storage directory: %w", bucket, err)
 	}
+	lock := bucketWriteLock(dir)
+	if _, err := lock.TryRLockContext(ctx, 10*time.Millisecond); err != nil {
+		return fmt.Errorf("lock %s storage directory: %w", bucket, err)
+	}
+	defer lock.Close()
 	tmp, err := os.CreateTemp(dir, tempPrefix+"*")
 	if err != nil {
 		return fmt.Errorf("create temporary upload: %w", err)
@@ -202,7 +212,43 @@ func (l *Local) Delete(ctx context.Context, bucket, key string) error {
 	return err
 }
 
+// ListUploadsBefore lists old regular files with valid final attachment keys.
+func (l *Local) ListUploadsBefore(ctx context.Context, cutoff time.Time) ([]string, error) {
+	dir, err := l.bucketDir(BucketUploads)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if validateKey(entry.Name()) != nil || !entry.Type().IsRegular() {
+			continue
+		}
+		info, err := entry.Info()
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if info.Mode().IsRegular() && info.ModTime().Before(cutoff) {
+			keys = append(keys, entry.Name())
+		}
+	}
+	return keys, nil
+}
+
 // CleanupTemp removes unfinished temporary files left by crashed writes.
+// A bucket with an active writer is skipped until a later cleanup.
 func (l *Local) CleanupTemp(ctx context.Context) (int, error) {
 	if l == nil {
 		return 0, errors.New("storage is not configured")
@@ -216,22 +262,45 @@ func (l *Local) CleanupTemp(ctx context.Context) (int, error) {
 		if err != nil {
 			return removed, err
 		}
-		entries, err := os.ReadDir(dir)
-		if errors.Is(err, os.ErrNotExist) {
+		count, err := cleanupBucketTemp(dir)
+		removed += count
+		if err != nil {
+			return removed, fmt.Errorf("clean temporary files in %s: %w", bucket, err)
+		}
+	}
+	return removed, nil
+}
+
+func bucketWriteLock(dir string) *flock.Flock {
+	return flock.New(filepath.Join(dir, writeLock), flock.SetPermissions(0o600))
+}
+
+func cleanupBucketTemp(dir string) (int, error) {
+	lock := bucketWriteLock(dir)
+	acquired, err := lock.TryLock()
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil || !acquired {
+		return 0, err
+	}
+	defer lock.Close()
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), tempPrefix) {
 			continue
 		}
-		if err != nil {
-			return removed, fmt.Errorf("read %s storage directory: %w", bucket, err)
+		if err := os.Remove(filepath.Join(dir, entry.Name())); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return removed, err
 		}
-		for _, entry := range entries {
-			if entry.IsDir() || !strings.HasPrefix(entry.Name(), tempPrefix) {
-				continue
-			}
-			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return removed, fmt.Errorf("remove temporary upload: %w", err)
-			}
-			removed++
-		}
+		removed++
 	}
 	return removed, nil
 }
