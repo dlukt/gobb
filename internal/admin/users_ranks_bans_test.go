@@ -423,6 +423,9 @@ func testBanAdmin(t *testing.T, h *testdb.Harness) {
 	}
 
 	// Revoking deactivates the ban and records an audit entry.
+	if _, err := bans.RevokeBan(ctx, fx.member, userBan.ID); !errors.Is(err, admin.ErrForbidden) {
+		t.Fatalf("member RevokeBan error = %v, want ErrForbidden", err)
+	}
 	revoked, err := bans.RevokeBan(ctx, fx.admin, userBan.ID)
 	if err != nil {
 		t.Fatalf("RevokeBan: %v", err)

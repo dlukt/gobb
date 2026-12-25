@@ -218,6 +218,12 @@ templ ModerationReports(data ModerationReportsData) {
 		<h1>Report queue</h1>
 		@partials.Breadcrumbs(data.Breadcrumbs)
 		<div class="mt-6">
+			if !data.Page.Viewer.Admin {
+				<p class="mb-4 text-sm text-muted-foreground">
+					Only board administrators can create or revoke site-wide account, email, and IP bans.
+					To request a ban or revocation, send the report number, a link to the reported post, and your reason to a board administrator by private message or through your board’s staff contact method.
+				</p>
+			}
 			@ReportQueueContent(data.Queue)
 		</div>
 	}

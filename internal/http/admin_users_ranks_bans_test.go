@@ -662,6 +662,74 @@ func TestAdminBanHTTPFlow(t *testing.T) {
 	})
 }
 
+func TestSiteWideBansRequireAdministrator(t *testing.T) {
+	runAccountDBTests(t, func(t *testing.T, fx *accountFixture) {
+		ctx := context.Background()
+		wf := newWriteFixture(t, fx)
+		grantHTTPModerator(t, wf, "bob", wf.board.Forums["general"])
+		moderator := loginAccountClient(t, fx, "bob@example.com", testboard.TestPassword)
+		administrator := loginAccountClient(t, fx, "admin@example.com", testboard.TestPassword)
+		administratorID := wf.board.Users["admin"].ID
+
+		if rec := moderator.get("/mod/reports"); rec.Code != http.StatusOK {
+			t.Fatalf("forum moderator GET /mod/reports status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		if rec := moderator.get("/admin/bans"); rec.Code != http.StatusForbidden {
+			t.Fatalf("forum moderator GET /admin/bans status = %d, want 403", rec.Code)
+		}
+		if rec := moderator.postForm("/admin/users/"+wf.aliceID+"/ban", url.Values{"reason": {"Spam"}}); rec.Code != http.StatusForbidden {
+			t.Fatalf("forum moderator profile ban status = %d, body = %s", rec.Code, rec.Body.String())
+		} else {
+			mustContainAll(t, rec.Body.String(), "Administrator access required")
+		}
+
+		for i, tc := range []struct {
+			field string
+			value string
+		}{
+			{field: "user", value: wf.aliceID},
+			{field: "email", value: "spam@example.com"},
+			{field: "ip", value: "203.0.113.11"},
+		} {
+			t.Run(tc.field, func(t *testing.T) {
+				form := url.Values{tc.field: {tc.value}}
+				if rec := moderator.postForm("/admin/bans", form); rec.Code != http.StatusForbidden {
+					t.Fatalf("forum moderator create ban status = %d, body = %s", rec.Code, rec.Body.String())
+				} else {
+					mustContainAll(t, rec.Body.String(), "Administrator access required")
+				}
+				if bans, err := fx.store.ListBans(ctx); err != nil || len(bans) != i {
+					t.Fatalf("bans after denied creation = %+v, %v; want %d", bans, err, i)
+				}
+				if rec := administrator.postForm("/admin/bans", form); rec.Code != http.StatusSeeOther {
+					t.Fatalf("administrator create ban status = %d, body = %s", rec.Code, rec.Body.String())
+				}
+				bans, err := fx.store.ListBans(ctx)
+				if err != nil || len(bans) != i+1 || bans[0].CreatedBy != administratorID || bans[0].RevokedAt != nil {
+					t.Fatalf("bans after administrator creation = %+v, %v", bans, err)
+				}
+
+				banID := bans[0].ID
+				revokePath := "/admin/bans/" + strconv.FormatInt(banID, 10) + "/revoke"
+				if rec := moderator.postForm(revokePath, nil); rec.Code != http.StatusForbidden {
+					t.Fatalf("forum moderator revoke ban status = %d, body = %s", rec.Code, rec.Body.String())
+				} else {
+					mustContainAll(t, rec.Body.String(), "Administrator access required")
+				}
+				if ban, err := fx.store.GetBanByID(ctx, banID); err != nil || ban.RevokedAt != nil {
+					t.Fatalf("ban after denied revocation = %+v, %v", ban, err)
+				}
+				if rec := administrator.postForm(revokePath, nil); rec.Code != http.StatusSeeOther {
+					t.Fatalf("administrator revoke ban status = %d, body = %s", rec.Code, rec.Body.String())
+				}
+				if ban, err := fx.store.GetBanByID(ctx, banID); err != nil || ban.RevokedAt == nil || ban.RevokedBy == nil || *ban.RevokedBy != administratorID {
+					t.Fatalf("ban after administrator revocation = %+v, %v", ban, err)
+				}
+			})
+		}
+	})
+}
+
 func newTrustedProxyClient(t *testing.T, fx *accountFixture, trusted []netip.Prefix) *accountClient {
 	t.Helper()
 	secret := []byte("0123456789abcdef0123456789abcdef")

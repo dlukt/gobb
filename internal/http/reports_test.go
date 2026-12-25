@@ -203,6 +203,8 @@ func TestReportQueueHTTPAndPermissions(t *testing.T) {
 		assertDocumentNonce(t, queue)
 		mustContainAll(t, queue.Body.String(),
 			"Report queue",
+			"Only board administrators can create or revoke site-wide account, email, and IP bans.",
+			"send the report number, a link to the reported post, and your reason to a board administrator by private message",
 			`aria-current="page"`,
 			"Report #"+strconv.FormatInt(generalReport.ID, 10),
 			"Visible report details",
@@ -303,6 +305,7 @@ func TestReportQueueHTTPAndPermissions(t *testing.T) {
 			"Report #"+strconv.FormatInt(otherReport.ID, 10),
 			`action="/admin/reports/`+strconv.FormatInt(otherReport.ID, 10)+`/resolve"`,
 		)
+		mustContainNone(t, adminPage.Body.String(), "To request a ban or revocation")
 		adminResolvePath := "/admin/reports/" + strconv.FormatInt(otherReport.ID, 10) + "/resolve"
 		if rec := admin.postFormWithoutToken(adminResolvePath, url.Values{"action": {"resolve"}}); rec.Code != http.StatusForbidden {
 			t.Fatalf("admin resolve without CSRF status = %d, want 403", rec.Code)

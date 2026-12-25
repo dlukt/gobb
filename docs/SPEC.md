@@ -110,12 +110,16 @@ Forum moderators (and admins) can:
 - Merge one topic into another (posts appended and renumbered; source topic kept
   as a redirect to the target).
 - Review and resolve/dismiss reported content.
-- Ban/unban users by account and/or email address (optional IP ban), revoking
-  active sessions immediately.
-- Perform all moderation actions in the audit log (actor, action, target,
-  metadata, timestamp).
 
-All moderation endpoints enforce forum permissions server-side.
+Forum moderation endpoints enforce forum permissions server-side. The audit log
+records the actor, action, target, metadata, and timestamp.
+
+Only board administrators (auth role `admin`) can create or revoke site-wide
+account, email, and IP bans. To request a ban or revocation, moderators should
+contact a board administrator privately with the report number, a link to the
+reported post, and the reason for the request. Use a private message where
+available or the board's staff contact method. Administrators review the report
+and manage bans under **Administration → Bans**.
 
 ### 3.4 Authentication and Accounts
 
@@ -371,9 +375,9 @@ plain HTML; Datastar requests receive patched fragments.
   global permission, and per-forum permission matrix POST actions; membership
   changes in the Administrators group synchronize the auth `admin` role via
   auth transactions. User management exposes search/detail pages plus
-  username, role, session-revocation, group-assignment, and ban POST actions;
-  rank management exposes CRUD forms; ban management exposes create and revoke
-  actions with user, email, or IP identifiers and optional expiry.
+  username, role, session-revocation, group-assignment, and ban POST actions.
+  Rank management exposes CRUD forms. Ban management exposes administrator-only
+  create and revoke actions with user, email, or IP identifiers and optional expiry.
 - Admin panel access requires auth role `admin`; all admin actions are
   permission-checked server-side and audited.
 
@@ -720,9 +724,9 @@ alongside them in the same database.
 - `bans`: `id`, `user_id` nullable FK, `email` nullable, `ip` nullable,
   `reason` text, `expires_at` nullable, `created_by` FK, `revoked_at`,
   `revoked_by` nullable, `created_at`. At least one identifier required.
-  Active ban blocks login/registration/session use and posting; applying a user
-  ban revokes sessions via the auth management API. IP bans honor trusted-proxy
-  config.
+  Active bans block login, registration, session use, and posting. Applying an
+  account ban or a ban on an account's email address revokes that account's
+  sessions via the auth management API. IP bans honor trusted-proxy config.
 - `audit_log`: `id`, `actor_user_id` FK, `action` text, `target_type` text,
   `target_id` nullable text, `forum_id` nullable, `metadata` JSON/text,
   `created_at`. Covers moderation and admin actions.
