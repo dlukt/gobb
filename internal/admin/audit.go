@@ -72,6 +72,19 @@ func requireAdminState(ctx context.Context, st store.Store, viewer *auth.Viewer)
 	return nil
 }
 
+// requireUsableAdministrator checks the pending changes while the transaction
+// holds the ban gate. A validation error rolls back the entire change.
+func requireUsableAdministrator(ctx context.Context, tx store.Store, field string) error {
+	usable, err := tx.HasUsableAdministrator(ctx, time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("check for usable administrator: %w", err)
+	}
+	if !usable {
+		return &ValidationError{Field: field, Message: "This change would leave the board without a usable administrator. Promote another account or lift an existing administrator ban first."}
+	}
+	return nil
+}
+
 // RecordAudit validates an administrator viewer, revalidates the admin role
 // from the store, and writes one audit entry. Pass the transaction-bound store
 // when calling inside a mutation transaction so role validation, the audit

@@ -393,6 +393,51 @@ func TestRankTitlesUseConfiguredRanks(t *testing.T) {
 	})
 }
 
+func TestLastUsableAdministratorHTTP(t *testing.T) {
+	runAccountDBTests(t, func(t *testing.T, fx *accountFixture) {
+		ctx := t.Context()
+		client, adminID := loginHTTPAdmin(t, fx)
+		group, err := fx.store.GetGroupBySlug(ctx, admin.AdministratorsGroupSlug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := fx.store.EnsureUserGroup(ctx, adminID, group.ID); err != nil {
+			t.Fatal(err)
+		}
+		groupID := strconv.FormatInt(group.ID, 10)
+		userPath := "/admin/users/" + adminID
+		for _, tc := range []struct {
+			name   string
+			path   string
+			values url.Values
+		}{
+			{name: "role", path: userPath + "/role", values: url.Values{"role": {"user"}}},
+			{name: "user group removal", path: userPath + "/groups/" + groupID + "/remove"},
+			{name: "group member removal", path: "/admin/groups/" + groupID + "/members/" + adminID + "/remove"},
+			{name: "ban from user detail", path: userPath + "/ban"},
+			{name: "user ban", path: "/admin/bans", values: url.Values{"user": {adminID}}},
+			{name: "email ban", path: "/admin/bans", values: url.Values{"email": {"HTTP-ADMIN@example.com"}}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec := client.postForm(tc.path, tc.values)
+				if rec.Code != http.StatusBadRequest {
+					t.Fatalf("POST %s status = %d, want 400", tc.path, rec.Code)
+				}
+				mustContainAll(t, rec.Body.String(), "This change would leave the board without a usable administrator.")
+				if rec := client.get("/admin"); rec.Code != http.StatusOK {
+					t.Fatalf("GET /admin status = %d after rejected change, want 200", rec.Code)
+				}
+			})
+		}
+		if member, err := fx.store.HasUserGroup(ctx, adminID, group.ID); err != nil || !member {
+			t.Fatalf("administrator group membership = %v, %v, want retained", member, err)
+		}
+		if bans, err := fx.store.ListBans(ctx); err != nil || len(bans) != 0 {
+			t.Fatalf("bans = %v, %v, want none", bans, err)
+		}
+	})
+}
+
 func TestAdminBanHTTPFlow(t *testing.T) {
 	runAccountDBTests(t, func(t *testing.T, fx *accountFixture) {
 		ctx := context.Background()

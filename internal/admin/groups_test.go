@@ -610,7 +610,10 @@ func testGroupMembershipAndRoleSync(t *testing.T, h *testdb.Harness) {
 		t.Fatalf("custom group add metadata = %#v", metadata)
 	}
 
-	// A member removal self-demotion records the audit and commits atomically.
+	// Self-demotion records the audit and commits when another admin remains.
+	if _, err := h.Auth.UpdateRole(ctx, core.ID(fx.second.ID), core.RoleAdmin); err != nil {
+		t.Fatalf("promote backup admin: %v", err)
+	}
 	if _, err := fx.svc.AddMember(ctx, fx.admin, admins.ID, fx.adminID); err != nil {
 		t.Fatalf("add admin self membership: %v", err)
 	}

@@ -229,6 +229,10 @@ func (s *Store) LockBanGate(ctx context.Context) error {
 	return s.q.LockBanGate(ctx)
 }
 
+func (s *Store) HasUsableAdministrator(ctx context.Context, now time.Time) (bool, error) {
+	return s.q.HasUsableAdministrator(ctx, pgtype.Timestamptz{Time: now.UTC(), Valid: true})
+}
+
 func (s *Store) LockSettingsGate(ctx context.Context) error {
 	return s.q.LockSettingsGate(ctx)
 }

@@ -211,6 +211,11 @@ func (s *BanService) CreateBan(ctx context.Context, viewer *appauth.Viewer, in B
 		}); err != nil {
 			return err
 		}
+		if created.UserID != nil || created.Email != nil {
+			if err := requireUsableAdministrator(ctx, tx, "target"); err != nil {
+				return err
+			}
+		}
 		targets := make([]string, 0, 2)
 		seen := make(map[string]bool, 2)
 		if targetUser != nil {
