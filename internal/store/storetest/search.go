@@ -3,6 +3,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -269,5 +270,101 @@ func RunSearch(t *testing.T, factory SearchFactory) {
 	})
 	if total != 0 || len(results) != 0 {
 		t.Fatalf("after ClearPostSearch = %+v total=%d", results, total)
+	}
+
+	syntaxTopic := createTopic("Search syntax", "search-syntax", public, author1, t0)
+	bodies := []string{
+		"penguins",
+		"penguins and puffins",
+		"seals",
+		"coral reef",
+		"coral deep reef",
+		"tidal pool",
+		"tidal shallow pool",
+		"tidal pool near nesting gulls",
+		"coral reef near nesting gulls",
+		"coral reef near nesting wild gulls",
+		"otters kelp",
+		"otters reeds",
+		"heron reeds",
+		"heron kelp",
+		"whales surf",
+		"whales waves",
+		"otters kelp plastic",
+		"heron reeds noise",
+		`canary's \perch`,
+	}
+	syntaxPosts := make(map[string]int64, len(bodies))
+	for i, body := range bodies {
+		post := createPost(syntaxTopic, public, author1, int64(i+1), body, t0, nil)
+		upsert(post, syntaxTopic.Title, body)
+		syntaxPosts[body] = post.ID
+	}
+	for _, tc := range []struct {
+		name  string
+		query string
+		want  []string
+	}{
+		{
+			name:  "global exclusion",
+			query: `penguins OR seals -puffins`,
+			want:  []string{"penguins", "seals"},
+		},
+		{
+			name:  "quoted phrases",
+			query: `"coral reef" OR "tidal pool"`,
+			want:  []string{"coral reef", "tidal pool", "tidal pool near nesting gulls", "coral reef near nesting gulls", "coral reef near nesting wild gulls"},
+		},
+		{
+			name:  "excluded phrase",
+			query: `"coral reef" OR "tidal pool" -"nesting gulls"`,
+			want:  []string{"coral reef", "tidal pool", "coral reef near nesting wild gulls"},
+		},
+		{
+			name:  "AND before OR",
+			query: `otters kelp OR heron AND reeds or whales surf`,
+			want:  []string{"otters kelp", "heron reeds", "whales surf", "otters kelp plastic", "heron reeds noise"},
+		},
+		{
+			name:  "multiple global exclusions",
+			query: `otters kelp OR heron reeds OR whales surf -plastic -noise`,
+			want:  []string{"otters kelp", "heron reeds", "whales surf"},
+		},
+		{
+			name:  "quoted punctuation",
+			query: `"canary's \perch"`,
+			want:  []string{`canary's \perch`},
+		},
+		{
+			name:  "no positive terms",
+			query: `-penguins OR -seals`,
+		},
+		{
+			name:  "positive stop word",
+			query: `the -puffins`,
+		},
+		{
+			name:  "searchable branch with a stop word",
+			query: `the OR seals -puffins`,
+			want:  []string{"seals"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := make(map[int64]bool, len(tc.want))
+			for _, body := range tc.want {
+				want[syntaxPosts[body]] = true
+			}
+			for _, sort := range []string{"relevance", "recent"} {
+				results, total, err := s.SearchPosts(ctx, store.PostSearchFilter{
+					Query: tc.query, ForumIDs: []int64{public.ID}, Sort: sort, Limit: int64(len(bodies)),
+				})
+				if err != nil {
+					t.Fatalf("%s search for %q: %v", sort, tc.query, err)
+				}
+				if got := ids(results); total != int64(len(want)) || len(results) != len(want) || !maps.Equal(got, want) {
+					t.Errorf("%s search for %q returned total %d, IDs %v, want %v", sort, tc.query, total, got, want)
+				}
+			}
+		})
 	}
 }

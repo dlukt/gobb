@@ -27,7 +27,9 @@ SELECT COUNT(*)
 FROM post_search s
 JOIN posts p ON p.id = s.post_id
 JOIN topics t ON t.id = p.topic_id
-WHERE s.tsv @@ websearch_to_tsquery('english', $1::text)
+CROSS JOIN (SELECT to_tsquery('english', $1::text) AS expression) query
+WHERE querytree(query.expression) NOT IN ('', 'T')
+  AND s.tsv @@ query.expression
   AND p.deleted_at IS NULL
   AND t.deleted_at IS NULL
   AND t.merged_into_topic_id IS NULL
@@ -41,6 +43,7 @@ type CountSearchPostsParams struct {
 	AuthorUserID pgtype.UUID
 }
 
+// querytree is empty or 'T' when no indexable positive operand remains.
 func (q *Queries) CountSearchPosts(ctx context.Context, arg CountSearchPostsParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countSearchPosts, arg.Query, arg.ForumIds, arg.AuthorUserID)
 	var count int64
@@ -115,13 +118,15 @@ SELECT p.id AS post_id, p.topic_id, p.forum_id, p.author_user_id, p.post_number,
        t.title AS topic_title, t.slug AS topic_slug,
        f.title AS forum_title, f.slug AS forum_slug,
        c.id AS category_id, c.title AS category_title, c.slug AS category_slug,
-       ts_rank_cd(s.tsv, websearch_to_tsquery('english', $1::text)) AS search_rank
+       ts_rank_cd(s.tsv, query.expression) AS search_rank
 FROM post_search s
 JOIN posts p ON p.id = s.post_id
 JOIN topics t ON t.id = p.topic_id
 JOIN forums f ON f.id = p.forum_id
 JOIN categories c ON c.id = f.category_id
-WHERE s.tsv @@ websearch_to_tsquery('english', $1::text)
+CROSS JOIN (SELECT to_tsquery('english', $1::text) AS expression) query
+WHERE querytree(query.expression) NOT IN ('', 'T')
+  AND s.tsv @@ query.expression
   AND p.deleted_at IS NULL
   AND t.deleted_at IS NULL
   AND t.merged_into_topic_id IS NULL
@@ -157,6 +162,7 @@ type SearchPostsRecentRow struct {
 	SearchRank    float32
 }
 
+// querytree is empty or 'T' when no indexable positive operand remains.
 func (q *Queries) SearchPostsRecent(ctx context.Context, arg SearchPostsRecentParams) ([]SearchPostsRecentRow, error) {
 	rows, err := q.db.Query(ctx, searchPostsRecent,
 		arg.Query,
@@ -205,13 +211,15 @@ SELECT p.id AS post_id, p.topic_id, p.forum_id, p.author_user_id, p.post_number,
        t.title AS topic_title, t.slug AS topic_slug,
        f.title AS forum_title, f.slug AS forum_slug,
        c.id AS category_id, c.title AS category_title, c.slug AS category_slug,
-       ts_rank_cd(s.tsv, websearch_to_tsquery('english', $1::text)) AS search_rank
+       ts_rank_cd(s.tsv, query.expression) AS search_rank
 FROM post_search s
 JOIN posts p ON p.id = s.post_id
 JOIN topics t ON t.id = p.topic_id
 JOIN forums f ON f.id = p.forum_id
 JOIN categories c ON c.id = f.category_id
-WHERE s.tsv @@ websearch_to_tsquery('english', $1::text)
+CROSS JOIN (SELECT to_tsquery('english', $1::text) AS expression) query
+WHERE querytree(query.expression) NOT IN ('', 'T')
+  AND s.tsv @@ query.expression
   AND p.deleted_at IS NULL
   AND t.deleted_at IS NULL
   AND t.merged_into_topic_id IS NULL
@@ -247,6 +255,7 @@ type SearchPostsRelevanceRow struct {
 	SearchRank    float32
 }
 
+// querytree is empty or 'T' when no indexable positive operand remains.
 func (q *Queries) SearchPostsRelevance(ctx context.Context, arg SearchPostsRelevanceParams) ([]SearchPostsRelevanceRow, error) {
 	rows, err := q.db.Query(ctx, searchPostsRelevance,
 		arg.Query,

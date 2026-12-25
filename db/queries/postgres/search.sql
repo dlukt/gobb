@@ -35,13 +35,16 @@ SELECT p.id AS post_id, p.topic_id, p.forum_id, p.author_user_id, p.post_number,
        t.title AS topic_title, t.slug AS topic_slug,
        f.title AS forum_title, f.slug AS forum_slug,
        c.id AS category_id, c.title AS category_title, c.slug AS category_slug,
-       ts_rank_cd(s.tsv, websearch_to_tsquery('english', sqlc.arg(query)::text)) AS search_rank
+       ts_rank_cd(s.tsv, query.expression) AS search_rank
 FROM post_search s
 JOIN posts p ON p.id = s.post_id
 JOIN topics t ON t.id = p.topic_id
 JOIN forums f ON f.id = p.forum_id
 JOIN categories c ON c.id = f.category_id
-WHERE s.tsv @@ websearch_to_tsquery('english', sqlc.arg(query)::text)
+CROSS JOIN (SELECT to_tsquery('english', sqlc.arg(query)::text) AS expression) query
+-- querytree is empty or 'T' when no indexable positive operand remains.
+WHERE querytree(query.expression) NOT IN ('', 'T')
+  AND s.tsv @@ query.expression
   AND p.deleted_at IS NULL
   AND t.deleted_at IS NULL
   AND t.merged_into_topic_id IS NULL
@@ -56,13 +59,16 @@ SELECT p.id AS post_id, p.topic_id, p.forum_id, p.author_user_id, p.post_number,
        t.title AS topic_title, t.slug AS topic_slug,
        f.title AS forum_title, f.slug AS forum_slug,
        c.id AS category_id, c.title AS category_title, c.slug AS category_slug,
-       ts_rank_cd(s.tsv, websearch_to_tsquery('english', sqlc.arg(query)::text)) AS search_rank
+       ts_rank_cd(s.tsv, query.expression) AS search_rank
 FROM post_search s
 JOIN posts p ON p.id = s.post_id
 JOIN topics t ON t.id = p.topic_id
 JOIN forums f ON f.id = p.forum_id
 JOIN categories c ON c.id = f.category_id
-WHERE s.tsv @@ websearch_to_tsquery('english', sqlc.arg(query)::text)
+CROSS JOIN (SELECT to_tsquery('english', sqlc.arg(query)::text) AS expression) query
+-- querytree is empty or 'T' when no indexable positive operand remains.
+WHERE querytree(query.expression) NOT IN ('', 'T')
+  AND s.tsv @@ query.expression
   AND p.deleted_at IS NULL
   AND t.deleted_at IS NULL
   AND t.merged_into_topic_id IS NULL
@@ -76,7 +82,10 @@ SELECT COUNT(*)
 FROM post_search s
 JOIN posts p ON p.id = s.post_id
 JOIN topics t ON t.id = p.topic_id
-WHERE s.tsv @@ websearch_to_tsquery('english', sqlc.arg(query)::text)
+CROSS JOIN (SELECT to_tsquery('english', sqlc.arg(query)::text) AS expression) query
+-- querytree is empty or 'T' when no indexable positive operand remains.
+WHERE querytree(query.expression) NOT IN ('', 'T')
+  AND s.tsv @@ query.expression
   AND p.deleted_at IS NULL
   AND t.deleted_at IS NULL
   AND t.merged_into_topic_id IS NULL

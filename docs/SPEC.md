@@ -217,9 +217,17 @@ All moderation endpoints enforce forum permissions server-side.
 - Results are permission-filtered: only visible, non-deleted posts from visible
   forums; forum filter validates access.
 - Markdown is converted to plain text before indexing.
-- PostgreSQL: `tsvector` with weighted title/body + GIN index,
-  `websearch_to_tsquery`.
-- SQLite: FTS5 virtual table with `unicode61` tokenizer and BM25 ranking.
+- Spaces or `AND` join terms that must all match. Unquoted `OR` separates
+  groups, so `otters kelp OR seals` matches posts with both `otters` and `kelp`
+  or posts with `seals`.
+- Double quotes enclose a phrase. Prefix a term or phrase with `-` to exclude it
+  from every group. `penguins OR seals -puffins` matches posts with `penguins`
+  or `seals` that contain no `puffins`. A query needs a searchable positive term
+  or phrase.
+- PostgreSQL uses a weighted title/body `tsvector` with a GIN index and the
+  English text search dictionary. SQLite uses an FTS5 virtual table with the
+  `unicode61` tokenizer and BM25 ranking. Both apply the same Boolean rules.
+  Their text analysis and relevance ranking can differ.
 - Search index updates happen in the same transaction as post create/edit/
   delete. A maintenance command can rebuild indexes.
 - Rate-limited and bounded query syntax; no PM indexing.
