@@ -22,6 +22,7 @@ import (
 	"github.com/dlukt/gobb/internal/forum"
 	apphttp "github.com/dlukt/gobb/internal/http"
 	"github.com/dlukt/gobb/internal/ratelimit"
+	"github.com/dlukt/gobb/internal/search"
 	"github.com/dlukt/gobb/internal/seed"
 	"github.com/dlukt/gobb/internal/storage"
 	"github.com/dlukt/gobb/internal/store"
@@ -78,16 +79,8 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 		return err
 	}
 	defer func() { _ = db.Close() }()
-	if cfg.AutoMigrate {
-		if err := db.MigrateForum(ctx); err != nil {
-			return err
-		}
-	}
-	st, err := openStore(db)
+	st, err := prepareForum(ctx, db, cfg.AutoMigrate)
 	if err != nil {
-		return err
-	}
-	if err := seed.Apply(ctx, st); err != nil {
 		return err
 	}
 
@@ -194,6 +187,25 @@ func multipartUploadBudget(st store.Store, maxUploadBytes int64) int64 {
 		budget = 2 << 20
 	}
 	return budget
+}
+
+func prepareForum(ctx context.Context, db *database.DB, autoMigrate bool) (store.Store, error) {
+	if autoMigrate {
+		if err := db.MigrateForum(ctx); err != nil {
+			return nil, err
+		}
+	}
+	st, err := openStore(db)
+	if err != nil {
+		return nil, err
+	}
+	if err := seed.Apply(ctx, st); err != nil {
+		return nil, err
+	}
+	if err := search.BackfillIndex(ctx, st); err != nil {
+		return nil, fmt.Errorf("backfill search index: %w", err)
+	}
+	return st, nil
 }
 
 func openStore(db *database.DB) (store.Store, error) {

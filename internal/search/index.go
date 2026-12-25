@@ -2,10 +2,40 @@ package search
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/dlukt/gobb/internal/markdown"
 	"github.com/dlukt/gobb/internal/store"
 )
+
+const backfilledSettingKey = "_migration.search_index_backfilled"
+
+// BackfillIndex indexes posts from installations that predate automatic search
+// indexing. The completion marker is written in the same transaction so a
+// failed startup can retry the backfill.
+func BackfillIndex(ctx context.Context, st store.Store) error {
+	return st.WithTx(ctx, func(tx store.Store) error {
+		// Serialize startup attempts before reading the completion marker.
+		if err := tx.LockSettingsGate(ctx); err != nil {
+			return fmt.Errorf("lock settings: %w", err)
+		}
+		_, err := tx.GetSetting(ctx, backfilledSettingKey)
+		switch {
+		case err == nil:
+			return nil
+		case !errors.Is(err, store.ErrNotFound):
+			return fmt.Errorf("read search backfill marker: %w", err)
+		}
+		if _, err := RebuildIndex(ctx, tx); err != nil {
+			return err
+		}
+		if err := tx.SetSetting(ctx, backfilledSettingKey, "true"); err != nil {
+			return fmt.Errorf("write search backfill marker: %w", err)
+		}
+		return nil
+	})
+}
 
 // SyncPost updates the transaction-bound search index for one post. Deleted
 // posts are removed from the index; live posts are indexed with plain text
