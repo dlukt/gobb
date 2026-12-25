@@ -922,4 +922,11 @@ type Store interface {
 	// DeletePendingAttachment deletes an unbound attachment row, returning
 	// ErrNotFound when it has since been bound or deleted.
 	DeletePendingAttachment(ctx context.Context, id int64) (Attachment, error)
+	// MarkPublishedAttachmentRemoved hides an attachment belonging to postID,
+	// retaining its storage key until the file can be deleted.
+	MarkPublishedAttachmentRemoved(ctx context.Context, postID, id int64, removedAt time.Time) (Attachment, error)
+	// ListRemovedAttachments returns tombstones in increasing ID order.
+	ListRemovedAttachments(ctx context.Context, afterID, limit int64) ([]Attachment, error)
+	// PurgeRemovedAttachment removes a tombstone after its file is gone.
+	PurgeRemovedAttachment(ctx context.Context, id int64) (bool, error)
 }

@@ -39,11 +39,30 @@ RETURNING id, uploader_user_id, post_id, original_name, storage_key, mime_type,
 SELECT id, uploader_user_id, post_id, original_name, storage_key, mime_type,
        size_bytes, width, height, checksum_sha256, created_at, deleted_at
 FROM attachments
-WHERE post_id IS NULL AND created_at < sqlc.arg(created_before)
+WHERE post_id IS NULL AND deleted_at IS NULL AND created_at < sqlc.arg(created_before)
 ORDER BY id
 LIMIT sqlc.arg(row_limit);
 
 -- name: DeletePendingAttachment :one
 DELETE FROM attachments
-WHERE id = sqlc.arg(id) AND post_id IS NULL
+WHERE id = sqlc.arg(id) AND post_id IS NULL AND deleted_at IS NULL
 RETURNING id, storage_key;
+
+-- name: MarkPublishedAttachmentRemoved :one
+UPDATE attachments
+SET deleted_at = sqlc.arg(removed_at)
+WHERE id = sqlc.arg(id) AND post_id = sqlc.arg(post_id) AND deleted_at IS NULL
+RETURNING id, uploader_user_id, post_id, original_name, storage_key, mime_type,
+          size_bytes, width, height, checksum_sha256, created_at, deleted_at;
+
+-- name: ListRemovedAttachments :many
+SELECT id, uploader_user_id, post_id, original_name, storage_key, mime_type,
+       size_bytes, width, height, checksum_sha256, created_at, deleted_at
+FROM attachments
+WHERE id > sqlc.arg(after_id) AND deleted_at IS NOT NULL
+ORDER BY id
+LIMIT sqlc.arg(row_limit);
+
+-- name: PurgeRemovedAttachment :execrows
+DELETE FROM attachments
+WHERE id = ? AND deleted_at IS NOT NULL;

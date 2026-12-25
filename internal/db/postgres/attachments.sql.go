@@ -121,7 +121,7 @@ func (q *Queries) CreateAttachment(ctx context.Context, arg CreateAttachmentPara
 
 const deletePendingAttachment = `-- name: DeletePendingAttachment :one
 DELETE FROM attachments
-WHERE id = $1::bigint AND post_id IS NULL
+WHERE id = $1::bigint AND post_id IS NULL AND deleted_at IS NULL
 RETURNING id, storage_key
 `
 
@@ -210,6 +210,7 @@ SELECT id, uploader_user_id, post_id, original_name, storage_key, mime_type,
        size_bytes, width, height, checksum_sha256, created_at, deleted_at
 FROM attachments
 WHERE post_id IS NULL
+  AND deleted_at IS NULL
   AND created_at < $1::timestamptz
 ORDER BY id
 LIMIT $2::bigint
@@ -251,4 +252,98 @@ func (q *Queries) ListPendingAttachmentsBefore(ctx context.Context, arg ListPend
 		return nil, err
 	}
 	return items, nil
+}
+
+const listRemovedAttachments = `-- name: ListRemovedAttachments :many
+SELECT id, uploader_user_id, post_id, original_name, storage_key, mime_type,
+       size_bytes, width, height, checksum_sha256, created_at, deleted_at
+FROM attachments
+WHERE id > $1::bigint AND deleted_at IS NOT NULL
+ORDER BY id
+LIMIT $2::bigint
+`
+
+type ListRemovedAttachmentsParams struct {
+	AfterID  int64
+	RowLimit int64
+}
+
+func (q *Queries) ListRemovedAttachments(ctx context.Context, arg ListRemovedAttachmentsParams) ([]Attachment, error) {
+	rows, err := q.db.Query(ctx, listRemovedAttachments, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Attachment
+	for rows.Next() {
+		var i Attachment
+		if err := rows.Scan(
+			&i.ID,
+			&i.UploaderUserID,
+			&i.PostID,
+			&i.OriginalName,
+			&i.StorageKey,
+			&i.MimeType,
+			&i.SizeBytes,
+			&i.Width,
+			&i.Height,
+			&i.ChecksumSha256,
+			&i.CreatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markPublishedAttachmentRemoved = `-- name: MarkPublishedAttachmentRemoved :one
+UPDATE attachments
+SET deleted_at = $1::timestamptz
+WHERE id = $2::bigint AND post_id = $3::bigint AND deleted_at IS NULL
+RETURNING id, uploader_user_id, post_id, original_name, storage_key, mime_type,
+          size_bytes, width, height, checksum_sha256, created_at, deleted_at
+`
+
+type MarkPublishedAttachmentRemovedParams struct {
+	RemovedAt time.Time
+	ID        int64
+	PostID    int64
+}
+
+func (q *Queries) MarkPublishedAttachmentRemoved(ctx context.Context, arg MarkPublishedAttachmentRemovedParams) (Attachment, error) {
+	row := q.db.QueryRow(ctx, markPublishedAttachmentRemoved, arg.RemovedAt, arg.ID, arg.PostID)
+	var i Attachment
+	err := row.Scan(
+		&i.ID,
+		&i.UploaderUserID,
+		&i.PostID,
+		&i.OriginalName,
+		&i.StorageKey,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.Width,
+		&i.Height,
+		&i.ChecksumSha256,
+		&i.CreatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const purgeRemovedAttachment = `-- name: PurgeRemovedAttachment :execrows
+DELETE FROM attachments
+WHERE id = $1 AND deleted_at IS NOT NULL
+`
+
+func (q *Queries) PurgeRemovedAttachment(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeRemovedAttachment, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
