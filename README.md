@@ -83,6 +83,27 @@ ADMIN_USERNAME=admin ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD='choose-a-stro
 Duplicate emails or usernames fail with a clear error and do not create a
 partial admin.
 
+### Recover an existing administrator account
+
+If the account still has the Administrator role and you forgot the password,
+use **Forgot password** at `/forgot-password` with the account's email address.
+If no administrator can access the board after a demotion or ban, recover the
+original account as follows.
+
+1. Run `./bin/server create-admin` on the host with the live board's database
+   and data directory settings. Use a fresh username and email address you
+   control for this temporary administrator.
+2. Sign in as the temporary administrator and open **Administration → Bans**.
+   Revoke any active user or email bans on the original account. If an IP ban
+   blocks access from your network, sign in from an unaffected network and
+   review the IP ban there.
+3. In **Administration → Users**, open the original account and set its role
+   to **Administrator**. This also restores Administrators group membership.
+   Use **Forgot password** if you need to reset that account's password.
+4. Sign in as the original account and confirm you can open `/admin`. From
+   that account, set the temporary account's role to **User** and revoke its
+   sessions from the user detail page.
+
 ## Deployment and operations
 
 The server is a single Go binary with embedded views, migrations, and assets. It listens on `ADDR` and does not terminate TLS itself; on public HTTPS deployments, put it behind a TLS-terminating reverse proxy. Startup opens the auth service first (which always applies auth-owned migrations), applies embedded forum migrations when `AUTO_MIGRATE=true`, applies idempotent system seeds, prepares storage directories, and cleans up expired pending uploads. `SIGINT`/`SIGTERM` trigger graceful HTTP shutdown; `/healthz` returns `ok` when the database ping succeeds and HTTP 503 otherwise.

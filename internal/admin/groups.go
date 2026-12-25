@@ -897,6 +897,9 @@ func (s *GroupService) RemoveMember(ctx context.Context, viewer *appauth.Viewer,
 		return &ValidationError{Field: "user", Message: "Choose a group member to remove."}
 	}
 	return s.runAuthTx(ctx, func(tx store.Store, bound appauth.TxManagement) error {
+		if err := tx.LockBanGate(ctx); err != nil {
+			return err
+		}
 		group, err := tx.LockGroupByID(ctx, groupID)
 		if err != nil {
 			return err
@@ -939,6 +942,7 @@ func (s *GroupService) RemoveMember(ctx context.Context, viewer *appauth.Viewer,
 			if _, err := bound.UpdateRole(ctx, core.ID(user.ID), core.RoleUser); err != nil {
 				return fmt.Errorf("sync user role: %w", err)
 			}
+			return requireUsableAdministrator(ctx, tx, "user")
 		}
 		return nil
 	})
@@ -965,6 +969,9 @@ func (s *GroupService) SetUserRole(ctx context.Context, viewer *appauth.Viewer, 
 		return &ValidationError{Field: "role", Message: "Choose a valid role."}
 	}
 	return s.runAuthTx(ctx, func(tx store.Store, bound appauth.TxManagement) error {
+		if err := tx.LockBanGate(ctx); err != nil {
+			return err
+		}
 		admins, err := tx.GetGroupBySlug(ctx, AdministratorsGroupSlug)
 		if err != nil {
 			return err
@@ -1017,6 +1024,9 @@ func (s *GroupService) SetUserRole(ctx context.Context, viewer *appauth.Viewer, 
 			if err := tx.DeleteUserGroup(ctx, user.ID, admins.ID); err != nil {
 				return fmt.Errorf("remove administrators membership: %w", err)
 			}
+		}
+		if !wantMember && needRole {
+			return requireUsableAdministrator(ctx, tx, "role")
 		}
 		return nil
 	})

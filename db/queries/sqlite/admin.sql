@@ -100,6 +100,20 @@ SELECT EXISTS (
       )
 ) AS active;
 
+-- name: HasUsableAdministrator :one
+SELECT EXISTS (
+    SELECT 1
+    FROM users u
+    WHERE u.role = 'admin'
+      AND NOT EXISTS (
+          SELECT 1
+          FROM bans b
+          WHERE b.revoked_at IS NULL
+            AND (b.expires_at IS NULL OR b.expires_at > sqlc.arg(now))
+            AND (b.user_id = u.id OR LOWER(b.email) = LOWER(u.email))
+      )
+) AS usable;
+
 -- name: LockBanGate :exec
 UPDATE admin_locks SET name = 'bans' WHERE name = 'bans';
 

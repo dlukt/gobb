@@ -588,7 +588,12 @@ type Store interface {
 	GetBanByID(ctx context.Context, id int64) (Ban, error)
 	ListBans(ctx context.Context) ([]Ban, error)
 	RevokeBan(ctx context.Context, id int64, revokedBy string, at time.Time) (Ban, error)
+	// LockBanGate serializes login checks, ban changes, and mutations that can
+	// remove the last usable administrator, for the rest of the transaction.
 	LockBanGate(ctx context.Context) error
+	// HasUsableAdministrator checks for an admin role without an active user
+	// or email ban. IP bans apply per connection.
+	HasUsableAdministrator(ctx context.Context, now time.Time) (bool, error)
 	// LockSettingsGate serializes site settings updates for the rest of the
 	// transaction so concurrent edits cannot merge into an invalid configuration.
 	LockSettingsGate(ctx context.Context) error

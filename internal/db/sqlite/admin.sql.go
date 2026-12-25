@@ -273,6 +273,28 @@ func (q *Queries) HasActiveBanForLogin(ctx context.Context, arg HasActiveBanForL
 	return active, err
 }
 
+const hasUsableAdministrator = `-- name: HasUsableAdministrator :one
+SELECT EXISTS (
+    SELECT 1
+    FROM users u
+    WHERE u.role = 'admin'
+      AND NOT EXISTS (
+          SELECT 1
+          FROM bans b
+          WHERE b.revoked_at IS NULL
+            AND (b.expires_at IS NULL OR b.expires_at > ?1)
+            AND (b.user_id = u.id OR LOWER(b.email) = LOWER(u.email))
+      )
+) AS usable
+`
+
+func (q *Queries) HasUsableAdministrator(ctx context.Context, now sql.NullTime) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasUsableAdministrator, now)
+	var usable bool
+	err := row.Scan(&usable)
+	return usable, err
+}
+
 const listAdminUsers = `-- name: ListAdminUsers :many
 SELECT id, username, email, role, is_verified, created_at, updated_at, verified_at, last_login_at
 FROM users
