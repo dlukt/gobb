@@ -328,9 +328,10 @@ func (h *handler) basePage(w http.ResponseWriter, r *http.Request, section, desc
 	if h.forums != nil && viewer.IsAuthenticated() {
 		count, err := h.forums.UnreadNotificationCount(r.Context(), viewer)
 		if err != nil {
-			return layouts.Page{}, err
+			h.logger.Warn("load unread notification count failed", "error", err)
+		} else {
+			unread = count
 		}
-		unread = count
 	}
 	return layouts.Page{
 		Title:               title,

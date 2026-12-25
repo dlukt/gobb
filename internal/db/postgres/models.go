@@ -137,6 +137,23 @@ type Notification struct {
 	CreatedAt      time.Time
 }
 
+type NotificationTarget struct {
+	NotificationID       int64
+	UserID               uuid.UUID
+	Kind                 string
+	ReadAt               pgtype.Timestamptz
+	CreatedAt            time.Time
+	TargetTopicID        pgtype.Int8
+	TargetTopicTitle     pgtype.Text
+	TargetTopicSlug      pgtype.Text
+	TargetTopicDeletedAt pgtype.Timestamptz
+	TargetForumID        pgtype.Int8
+	TargetForumTitle     pgtype.Text
+	TargetPostID         pgtype.Int8
+	TargetPostDeletedAt  pgtype.Timestamptz
+	RecipientCanView     interface{}
+}
+
 type PmConversation struct {
 	ID              int64
 	Subject         string

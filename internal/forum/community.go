@@ -55,14 +55,11 @@ type SubscriptionPage struct {
 
 // NotificationListing is one accessible notification with resolved context.
 type NotificationListing struct {
-	Notification store.Notification
-	Unread       bool
-	Actor        *UserSummary
-	Topic        *store.Topic
-	Forum        *store.Forum
-	Post         *store.Post
-	Message      string
-	TargetHref   string
+	Notification  store.Notification
+	Unread        bool
+	TargetTopicID int64
+	Message       string
+	TargetHref    string
 }
 
 // NotificationPage is one page of accessible notifications.
@@ -352,9 +349,7 @@ func (s *Service) ListSubscriptions(ctx context.Context, viewer *auth.Viewer) (S
 	return page, nil
 }
 
-// ListNotifications returns one page of notifications whose referenced content
-// is still accessible to viewer. Inaccessible notifications are filtered out
-// instead of leaking private/deleted content through the list or badge.
+// ListNotifications returns one page of accessible notifications.
 func (s *Service) ListNotifications(ctx context.Context, viewer *auth.Viewer, page, perPage int64) (NotificationPage, error) {
 	if !viewer.IsAuthenticated() {
 		return NotificationPage{}, ErrForbidden
@@ -365,17 +360,11 @@ func (s *Service) ListNotifications(ctx context.Context, viewer *auth.Viewer, pa
 	if page < 1 {
 		page = 1
 	}
-	listings, err := s.visibleNotificationListings(ctx, viewer)
+	scope := notificationScope(viewer)
+	total, unread, err := s.store.CountVisibleNotifications(ctx, scope)
 	if err != nil {
 		return NotificationPage{}, err
 	}
-	var unread int64
-	for _, listing := range listings {
-		if listing.Unread {
-			unread++
-		}
-	}
-	total := int64(len(listings))
 	var totalPages int64
 	if total > 0 {
 		totalPages = (total-1)/perPage + 1
@@ -383,16 +372,19 @@ func (s *Service) ListNotifications(ctx context.Context, viewer *auth.Viewer, pa
 	if page > totalPages && !(page == 1 && totalPages == 0) {
 		return NotificationPage{}, ErrPageOutOfRange
 	}
-	offset := (page - 1) * perPage
-	end := offset + perPage
-	if offset > total {
-		offset = total
-	}
-	if end > total {
-		end = total
+	listings := make([]NotificationListing, 0)
+	if total > 0 {
+		rows, err := s.store.ListVisibleNotifications(ctx, scope, perPage, (page-1)*perPage)
+		if err != nil {
+			return NotificationPage{}, err
+		}
+		listings = make([]NotificationListing, 0, len(rows))
+		for _, row := range rows {
+			listings = append(listings, notificationListing(row))
+		}
 	}
 	return NotificationPage{
-		Notifications: listings[offset:end],
+		Notifications: listings,
 		UnreadCount:   unread,
 		Total:         total,
 		Page:          page,
@@ -404,20 +396,10 @@ func (s *Service) ListNotifications(ctx context.Context, viewer *auth.Viewer, pa
 // UnreadNotificationCount returns the count of accessible unread notifications
 // shown in the navigation badge.
 func (s *Service) UnreadNotificationCount(ctx context.Context, viewer *auth.Viewer) (int64, error) {
-	if viewer == nil || !viewer.IsAuthenticated() {
+	if !viewer.IsAuthenticated() {
 		return 0, nil
 	}
-	listings, err := s.visibleNotificationListings(ctx, viewer)
-	if err != nil {
-		return 0, err
-	}
-	var count int64
-	for _, listing := range listings {
-		if listing.Unread {
-			count++
-		}
-	}
-	return count, nil
+	return s.store.CountVisibleUnreadNotifications(ctx, notificationScope(viewer))
 }
 
 // MarkNotificationRead marks one accessible notification owned by viewer read.
@@ -425,32 +407,7 @@ func (s *Service) MarkNotificationRead(ctx context.Context, viewer *auth.Viewer,
 	if !viewer.IsAuthenticated() {
 		return ErrForbidden
 	}
-	notification, err := s.store.GetNotificationByID(ctx, notificationID)
-	if errors.Is(err, store.ErrNotFound) {
-		return store.ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	if notification.UserID != string(viewer.User.ID) {
-		return store.ErrNotFound
-	}
-	visible, err := s.visibleNotificationListings(ctx, viewer)
-	if err != nil {
-		return err
-	}
-	accessible := false
-	for _, listing := range visible {
-		if listing.Notification.ID == notificationID {
-			accessible = true
-			break
-		}
-	}
-	if !accessible {
-		return store.ErrNotFound
-	}
-	_, err = s.store.MarkNotificationRead(ctx, notificationID, notification.UserID, time.Now().UTC())
-	return err
+	return s.store.MarkVisibleNotificationRead(ctx, notificationScope(viewer), notificationID, time.Now().UTC())
 }
 
 // MarkAllNotificationsRead marks every currently accessible unread
@@ -459,233 +416,44 @@ func (s *Service) MarkAllNotificationsRead(ctx context.Context, viewer *auth.Vie
 	if !viewer.IsAuthenticated() {
 		return 0, ErrForbidden
 	}
-	visible, err := s.visibleNotificationListings(ctx, viewer)
-	if err != nil {
-		return 0, err
-	}
+	scope := notificationScope(viewer)
 	now := time.Now().UTC()
 	var changed int64
-	err = s.store.WithTx(ctx, func(tx store.Store) error {
-		changed = 0
-		for _, listing := range visible {
-			if !listing.Unread {
-				continue
-			}
-			if _, err := tx.MarkNotificationRead(ctx, listing.Notification.ID, string(viewer.User.ID), now); err != nil {
-				if errors.Is(err, store.ErrNotFound) {
-					continue
-				}
-				return err
-			}
-			changed++
+	if err := s.store.WithTx(ctx, func(tx store.Store) error {
+		if err := tx.DeleteStaleNotifications(ctx, scope.UserID); err != nil {
+			return err
 		}
-		return nil
-	})
-	return changed, err
+		var err error
+		changed, err = tx.MarkAllVisibleNotificationsRead(ctx, scope, now)
+		return err
+	}); err != nil {
+		return 0, err
+	}
+	return changed, nil
 }
 
-func (s *Service) visibleNotificationListings(ctx context.Context, viewer *auth.Viewer) ([]NotificationListing, error) {
-	if !viewer.IsAuthenticated() {
-		return nil, nil
-	}
-	notifications, err := s.store.ListNotificationsByUser(ctx, string(viewer.User.ID))
-	if err != nil {
-		return nil, err
-	}
-	if len(notifications) == 0 {
-		return []NotificationListing{}, nil
-	}
-	visibility, err := s.access.ViewableForums(ctx, viewer)
-	if err != nil {
-		return nil, err
-	}
-	canUsePM, err := s.access.CanGlobal(ctx, viewer, GlobalPermissionUsePM)
-	if err != nil {
-		return nil, err
-	}
-	actorIDs := make([]string, 0, len(notifications))
-	for _, notification := range notifications {
-		if notification.ActorUserID != nil && *notification.ActorUserID != "" {
-			actorIDs = append(actorIDs, *notification.ActorUserID)
-		}
-	}
-	usernames, err := s.store.LookupUsernames(ctx, actorIDs)
-	if err != nil {
-		return nil, err
-	}
-	topicCache := make(map[int64]store.Topic)
-	postCache := make(map[int64]store.Post)
-	forumCache := make(map[int64]store.Forum)
-	loadTopic := func(id int64) (store.Topic, error) {
-		if topic, ok := topicCache[id]; ok {
-			return topic, nil
-		}
-		topic, err := s.store.GetTopicByID(ctx, id)
-		if err != nil {
-			return store.Topic{}, err
-		}
-		topicCache[id] = topic
-		return topic, nil
-	}
-	loadPost := func(id int64) (store.Post, error) {
-		if post, ok := postCache[id]; ok {
-			return post, nil
-		}
-		post, err := s.store.GetPostByID(ctx, id)
-		if err != nil {
-			return store.Post{}, err
-		}
-		postCache[id] = post
-		return post, nil
-	}
-	loadForum := func(id int64) (store.Forum, error) {
-		if board, ok := forumCache[id]; ok {
-			return board, nil
-		}
-		board, err := s.store.GetForumByID(ctx, id)
-		if err != nil {
-			return store.Forum{}, err
-		}
-		forumCache[id] = board
-		return board, nil
-	}
+func notificationScope(viewer *auth.Viewer) store.NotificationScope {
+	return store.NotificationScope{UserID: string(viewer.User.ID), IsAdmin: viewer.IsAdmin()}
+}
 
-	listings := make([]NotificationListing, 0, len(notifications))
-	stale := make([]int64, 0)
-	for _, notification := range notifications {
-		listing := NotificationListing{
-			Notification: notification,
-			Unread:       notification.ReadAt == nil,
-		}
-		if notification.ActorUserID != nil && *notification.ActorUserID != "" {
-			if username := usernames[*notification.ActorUserID]; username != "" {
-				listing.Actor = &UserSummary{ID: *notification.ActorUserID, Username: username}
-			}
-		}
-		payload := decodeNotificationPayload(notification.Payload)
-
-		if notification.Kind == store.NotificationKindPM {
-			if !canUsePM || notification.ConversationID == nil || *notification.ConversationID <= 0 {
-				stale = append(stale, notification.ID)
-				continue
-			}
-			conversation, err := s.store.GetPMConversationForParticipant(ctx, *notification.ConversationID, string(viewer.User.ID))
-			if errors.Is(err, store.ErrNotFound) {
-				stale = append(stale, notification.ID)
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			listing.Message = notificationMessage(notification.Kind, payload, listing.Actor, nil, nil)
-			listing.TargetHref = fmt.Sprintf("/messages/%d", conversation.ID)
-			listings = append(listings, listing)
-			continue
-		}
-
-		var post *store.Post
-		topicID := int64(0)
-		if notification.PostID != nil {
-			loaded, err := loadPost(*notification.PostID)
-			switch {
-			case err == nil:
-				copied := loaded
-				post = &copied
-				// Post placement is authoritative so notifications follow posts
-				// moved by split, merge, or forum move operations.
-				topicID = loaded.TopicID
-			case errors.Is(err, store.ErrNotFound):
-				if notification.Kind != store.NotificationKindModerate {
-					stale = append(stale, notification.ID)
-					continue
-				}
-				if notification.TopicID != nil {
-					topicID = *notification.TopicID
-				}
-			default:
-				return nil, err
-			}
-		}
-		if topicID == 0 && notification.TopicID != nil {
-			topicID = *notification.TopicID
-		}
-		if topicID == 0 {
-			stale = append(stale, notification.ID)
-			continue
-		}
-		topic, err := loadTopic(topicID)
-		if errors.Is(err, store.ErrNotFound) {
-			stale = append(stale, notification.ID)
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if topic.MergedIntoTopicID != nil {
-			if post == nil {
-				target, err := loadTopic(*topic.MergedIntoTopicID)
-				if errors.Is(err, store.ErrNotFound) {
-					stale = append(stale, notification.ID)
-					continue
-				}
-				if err != nil {
-					return nil, err
-				}
-				topic = target
-			}
-			if topic.MergedIntoTopicID != nil {
-				stale = append(stale, notification.ID)
-				continue
-			}
-		}
-		board, err := loadForum(topic.ForumID)
-		if errors.Is(err, store.ErrNotFound) {
-			stale = append(stale, notification.ID)
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if !visibility.Contains(board.ID) {
-			stale = append(stale, notification.ID)
-			continue
-		}
-		if post != nil && (post.TopicID != topic.ID || post.ForumID != board.ID) {
-			stale = append(stale, notification.ID)
-			continue
-		}
-		if notification.Kind != store.NotificationKindModerate {
-			if topic.DeletedAt != nil || (post != nil && post.DeletedAt != nil) {
-				stale = append(stale, notification.ID)
-				continue
-			}
-		}
-		listing.Topic = &topic
-		listing.Forum = &board
-		listing.Post = post
-		listing.Message = notificationMessage(notification.Kind, payload, listing.Actor, &topic, &board)
-		if notification.Kind == store.NotificationKindModerate {
-			if topic.DeletedAt == nil {
-				if post != nil && post.DeletedAt == nil {
-					listing.TargetHref = fmt.Sprintf("/p/%d", post.ID)
-				} else {
-					listing.TargetHref = topicHrefForService(topic)
-				}
-			}
-		} else if post != nil && post.DeletedAt == nil {
-			listing.TargetHref = fmt.Sprintf("/p/%d", post.ID)
-		} else if topic.DeletedAt == nil {
-			listing.TargetHref = topicHrefForService(topic)
-		}
-		listings = append(listings, listing)
+func notificationListing(row store.NotificationContext) NotificationListing {
+	payload := decodeNotificationPayload(row.Payload)
+	listing := NotificationListing{
+		Notification:  row.Notification,
+		Unread:        row.ReadAt == nil,
+		TargetTopicID: row.TargetTopicID,
+		Message:       notificationMessage(row.Kind, payload, row.ActorUsername, row.TargetTopicTitle, row.TargetForumTitle),
 	}
-	userID := string(viewer.User.ID)
-	for _, id := range stale {
-		if err := s.store.DeleteNotification(ctx, id, userID); err != nil && !errors.Is(err, store.ErrNotFound) {
-			return nil, err
+	if row.Kind == store.NotificationKindPM {
+		listing.TargetHref = fmt.Sprintf("/messages/%d", *row.ConversationID)
+	} else if !row.TargetTopicDeleted {
+		if row.TargetPostID != 0 && !row.TargetPostDeleted {
+			listing.TargetHref = fmt.Sprintf("/p/%d", row.TargetPostID)
+		} else {
+			listing.TargetHref = fmt.Sprintf("/t/%d-%s", row.TargetTopicID, url.PathEscape(row.TargetTopicSlug))
 		}
 	}
-	return listings, nil
+	return listing
 }
 
 func decodeNotificationPayload(raw string) map[string]any {
@@ -699,19 +467,17 @@ func decodeNotificationPayload(raw string) map[string]any {
 	return payload
 }
 
-func notificationMessage(kind string, payload map[string]any, actor *UserSummary, topic *store.Topic, board *store.Forum) string {
-	actorName := "Someone"
-	if actor != nil && actor.Username != "" {
-		actorName = actor.Username
+func notificationMessage(kind string, payload map[string]any, actorName, topicTitle, forumTitle string) string {
+	hasActor := actorName != ""
+	if !hasActor {
+		actorName = "Someone"
 	}
 	event, _ := payload["event"].(string)
-	topicTitle := "a topic"
-	if topic != nil && topic.Title != "" {
-		topicTitle = topic.Title
+	if topicTitle == "" {
+		topicTitle = "a topic"
 	}
-	forumTitle := "a forum"
-	if board != nil && board.Title != "" {
-		forumTitle = board.Title
+	if forumTitle == "" {
+		forumTitle = "a forum"
 	}
 	switch kind {
 	case store.NotificationKindReply:
@@ -727,7 +493,7 @@ func notificationMessage(kind string, payload map[string]any, actor *UserSummary
 		if message, _ := payload["message"].(string); message != "" {
 			return message
 		}
-		if actor == nil {
+		if !hasActor {
 			return "You received a private message."
 		}
 		if subject, _ := payload["subject"].(string); subject != "" {
@@ -745,10 +511,6 @@ func notificationMessage(kind string, payload map[string]any, actor *UserSummary
 	default:
 		return "You received a notification."
 	}
-}
-
-func topicHrefForService(topic store.Topic) string {
-	return fmt.Sprintf("/t/%d-%s", topic.ID, url.PathEscape(topic.Slug))
 }
 
 func notificationPreference(ctx context.Context, st store.Store, userID string, allow func(store.UserSettings) bool) (bool, error) {

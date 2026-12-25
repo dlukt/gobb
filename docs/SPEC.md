@@ -203,8 +203,10 @@ All moderation endpoints enforce forum permissions server-side.
   - `@username` mention.
   - New private message.
   - Moderation actions affecting the user's content where appropriate.
-- Notification list with mark-read and mark-all-read; notifications are cleared
-  when the referenced content is no longer accessible.
+- Notification list with mark-read and mark-all-read. The list and unread
+  badge show notifications for currently accessible content. Mark-all-read
+  clears stale notifications for unavailable targets and retains notifications
+  hidden by forum or site-wide permissions.
 - Email notifications/digests are out of scope for v1 (only auth emails are
   sent).
 

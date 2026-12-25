@@ -135,6 +135,23 @@ type Notification struct {
 	CreatedAt      time.Time
 }
 
+type NotificationTarget struct {
+	NotificationID       int64
+	UserID               string
+	Kind                 string
+	ReadAt               sql.NullTime
+	CreatedAt            time.Time
+	TargetTopicID        sql.NullInt64
+	TargetTopicTitle     sql.NullString
+	TargetTopicSlug      sql.NullString
+	TargetTopicDeletedAt sql.NullTime
+	TargetForumID        sql.NullInt64
+	TargetForumTitle     sql.NullString
+	TargetPostID         sql.NullInt64
+	TargetPostDeletedAt  sql.NullTime
+	RecipientCanView     interface{}
+}
+
 type PmConversation struct {
 	ID              int64
 	Subject         string
