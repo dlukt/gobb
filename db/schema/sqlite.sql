@@ -337,6 +337,7 @@ CREATE TABLE pm_participants (
     joined_at TIMESTAMP NOT NULL,
     last_read_at TIMESTAMP,
     left_at TIMESTAMP,
+    last_read_message_id INTEGER,
     PRIMARY KEY (conversation_id, user_id)
 );
 
@@ -354,6 +355,7 @@ CREATE TABLE pm_messages (
 
 CREATE INDEX idx_pm_messages_conversation ON pm_messages (conversation_id, created_at, id);
 CREATE INDEX idx_pm_messages_sender ON pm_messages (sender_user_id);
+CREATE INDEX idx_pm_messages_conversation_sender ON pm_messages (conversation_id, sender_user_id);
 CREATE INDEX idx_notifications_conversation_id ON notifications (conversation_id);
 
 CREATE INDEX idx_notifications_user_history ON notifications (user_id, created_at DESC, id DESC);

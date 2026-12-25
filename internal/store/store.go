@@ -484,13 +484,30 @@ type PMConversation struct {
 	LastMessageAt   time.Time
 }
 
+// PMMailboxEntry contains the conversation and the summary of its latest message.
+type PMMailboxEntry struct {
+	PMConversation
+	LastSenderID string
+	LastBodyMD   string
+	LastDeleted  bool
+	UnreadCount  int64
+}
+
+// PMMailboxPage includes counts across the requested mailbox.
+type PMMailboxPage struct {
+	Conversations []PMMailboxEntry
+	Total         int64
+	UnreadCount   int64
+}
+
 // PMParticipant links a user to a private-message conversation.
 type PMParticipant struct {
-	ConversationID int64
-	UserID         string
-	JoinedAt       time.Time
-	LastReadAt     *time.Time
-	LeftAt         *time.Time
+	ConversationID    int64
+	UserID            string
+	JoinedAt          time.Time
+	LastReadAt        *time.Time
+	LastReadMessageID *int64
+	LeftAt            *time.Time
 }
 
 // PMMessage is one message in a private-message conversation.
@@ -908,28 +925,27 @@ type Store interface {
 	// GetPMConversationForParticipant returns ErrNotFound unless userID is an
 	// active participant in the conversation.
 	GetPMConversationForParticipant(ctx context.Context, conversationID int64, userID string) (PMConversation, error)
-	// ListPMConversationsForParticipant returns active participant conversations
-	// ordered by latest message activity.
-	ListPMConversationsForParticipant(ctx context.Context, userID string) ([]PMConversation, error)
-	// ListPMSentConversationsForParticipant returns active participant
-	// conversations where userID has sent at least one message.
-	ListPMSentConversationsForParticipant(ctx context.Context, userID string) ([]PMConversation, error)
+	// ListPMMailbox returns a page of active conversations ordered by latest
+	// message activity, optionally limited to conversations the user sent to.
+	ListPMMailbox(ctx context.Context, userID string, sentOnly bool, limit, offset int64) (PMMailboxPage, error)
 	UpdatePMConversationActivity(ctx context.Context, conversationID int64, at time.Time) (PMConversation, error)
 	EnsurePMParticipant(ctx context.Context, participant PMParticipant) (PMParticipant, error)
 	GetPMParticipant(ctx context.Context, conversationID int64, userID string) (PMParticipant, error)
 	// ListPMParticipants returns active participants ordered by join time.
 	ListPMParticipants(ctx context.Context, conversationID int64) ([]PMParticipant, error)
-	// MarkPMParticipantRead updates an active participant's last_read_at and
-	// returns ErrNotFound for non-participants.
-	MarkPMParticipantRead(ctx context.Context, conversationID int64, userID string, at time.Time) error
+	// ListPMMailboxParticipants returns active participants for the listed
+	// conversations in which userID is also active.
+	ListPMMailboxParticipants(ctx context.Context, userID string, conversationIDs []int64) ([]PMParticipant, error)
+	// MarkPMParticipantRead advances an active participant's read position.
+	// A nil messageID covers all messages at the supplied timestamp.
+	MarkPMParticipantRead(ctx context.Context, conversationID int64, userID string, at time.Time, messageID *int64) error
 	CreatePMMessage(ctx context.Context, message PMMessage) (PMMessage, error)
 	// GetPMMessageForParticipant returns ErrNotFound unless userID is an active
 	// participant in the message's conversation.
 	GetPMMessageForParticipant(ctx context.Context, messageID int64, userID string) (PMMessage, error)
-	// ListPMMessagesForParticipant returns every message, including soft-deleted
-	// placeholders, only when userID is an active participant.
-	ListPMMessagesForParticipant(ctx context.Context, conversationID int64, userID string) ([]PMMessage, error)
-	GetLastPMMessageForParticipant(ctx context.Context, conversationID int64, userID string) (PMMessage, error)
+	// ListPMMessagesForParticipant pages from the newest message, including
+	// soft-deleted placeholders, and returns each page in chronological order.
+	ListPMMessagesForParticipant(ctx context.Context, conversationID int64, userID string, limit, offset int64) ([]PMMessage, int64, error)
 	// SoftDeletePMMessage marks a message deleted only when senderUserID matches
 	// the sender and the message is still live.
 	SoftDeletePMMessage(ctx context.Context, messageID int64, senderUserID string, at time.Time) (PMMessage, error)

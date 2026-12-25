@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dlukt/gobb/internal/forum"
 	"github.com/dlukt/gobb/internal/store"
 	"github.com/dlukt/gobb/internal/testboard"
+	"github.com/dlukt/gobb/internal/testdb"
 )
 
 func messageIDFromLocation(t *testing.T, location string) int64 {
@@ -38,6 +41,179 @@ func conversationIDFromLocation(t *testing.T, location string) int64 {
 		t.Fatalf("parse conversation location %q: %v", location, err)
 	}
 	return id
+}
+
+func TestPrivateMessagePagination(t *testing.T) {
+	runAccountDBTests(t, func(t *testing.T, fx *accountFixture) {
+		ctx := context.Background()
+		wf := newWriteFixture(t, fx)
+		bob := loginAccountClient(t, fx, "bob@example.com", testboard.TestPassword)
+		admin := loginAccountClient(t, fx, "admin@example.com", testboard.TestPassword)
+		adminID := wf.board.Users["admin"].ID
+		at := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
+
+		message := func(conversationID int64, sender, body string, when time.Time) store.PMMessage {
+			t.Helper()
+			msg, err := fx.store.CreatePMMessage(ctx, store.PMMessage{
+				ConversationID: conversationID, SenderUserID: sender, BodyMD: body, BodyHTML: "<p>" + body + "</p>", CreatedAt: when,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return msg
+		}
+		thread := func(subject, sender string, when time.Time) store.PMConversation {
+			t.Helper()
+			conversation, err := fx.store.CreatePMConversation(ctx, store.PMConversation{
+				Subject: subject, CreatedByUserID: sender, CreatedAt: when, LastMessageAt: when,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, userID := range []string{wf.aliceID, wf.bobID} {
+				if _, err := fx.store.EnsurePMParticipant(ctx, store.PMParticipant{
+					ConversationID: conversation.ID, UserID: userID, JoinedAt: when,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			message(conversation.ID, sender, "Starter preview", when)
+			return conversation
+		}
+		const pageSize = forum.DefaultPMPageSize
+		subject := func(i int) string { return fmt.Sprintf("Mailbox thread %03d", i) }
+		longThread := thread(subject(1), wf.bobID, at)
+		traced, log := testdb.OpenTracedStore(t, fx.harness)
+		service := forum.NewService(traced)
+		inboxQueries := func(box string, page int64, wantRows int) int {
+			t.Helper()
+			start := len(log.Statements())
+			inbox, err := service.ListPMInbox(ctx, wf.board.Users["bob"].Viewer(), box, page)
+			if err != nil || len(inbox.Conversations) != wantRows {
+				t.Fatalf("list %s page %d returned %d rows, %v, want %d rows", box, page, len(inbox.Conversations), err, wantRows)
+			}
+			queries := 0
+			for _, statement := range log.Statements()[start:] {
+				if strings.HasPrefix(statement, "-- name:") {
+					queries++
+				}
+			}
+			return queries
+		}
+		baseline := inboxQueries("inbox", 1, 1)
+		if baseline == 0 {
+			t.Fatal("inbox query log is empty")
+		}
+
+		for i := 2; i <= pageSize+1; i++ {
+			item := thread(subject(i), wf.bobID, at)
+			if i == 2 {
+				if _, err := fx.store.EnsurePMParticipant(ctx, store.PMParticipant{
+					ConversationID: item.ID, UserID: adminID, JoinedAt: at,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		thread("Incoming only", wf.aliceID, at.Add(time.Second))
+		if _, err := fx.store.EnsurePMParticipant(ctx, store.PMParticipant{
+			ConversationID: longThread.ID, UserID: adminID, JoinedAt: at, LeftAt: &at,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var boundaryMessage store.PMMessage
+		for i := 1; i <= pageSize+2; i++ {
+			sender := wf.aliceID
+			if i == pageSize+2 {
+				// The latest sender left this conversation and remains active in another.
+				sender = adminID
+			}
+			msg := message(longThread.ID, sender, fmt.Sprintf("page-body-%03d", i), at)
+			if i == 2 {
+				boundaryMessage = msg
+			}
+		}
+		if got := inboxQueries("inbox", 1, pageSize); got != baseline {
+			t.Fatalf("full inbox used %d queries, single-row inbox used %d", got, baseline)
+		}
+		if got := inboxQueries("inbox", 2, 2); got != baseline {
+			t.Fatalf("second inbox page used %d queries, single-row inbox used %d", got, baseline)
+		}
+		if got := inboxQueries("sent", 1, pageSize); got != baseline {
+			t.Fatalf("full sent page used %d queries, single-row inbox used %d", got, baseline)
+		}
+
+		getPage := func(path string) string {
+			t.Helper()
+			rec := bob.get(path)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s status = %d, want 200", path, rec.Code)
+			}
+			return rec.Body.String()
+		}
+		path := fmt.Sprintf("/messages/%d", longThread.ID)
+		inbox := getPage("/messages")
+		mustContainAll(t, inbox, "Page 1 of 2", `href="/messages?page=2"`, "Incoming only", subject(pageSize+1), fmt.Sprintf("%d unread", pageSize+3))
+		mustContainNone(t, inbox, subject(1), subject(2))
+		olderInbox := getPage("/messages?page=2")
+		mustContainAll(t, olderInbox, "Page 2 of 2", `href="/messages" rel="prev"`, subject(1), subject(2), `href="`+path+`"`, "alice, bob", fmt.Sprintf("page-body-%03d", pageSize+2), "Unknown user ·")
+		mustContainNone(t, olderInbox, "Incoming only", subject(3))
+		sent := getPage("/messages?box=sent")
+		mustContainAll(t, sent, `href="/messages?box=sent&amp;page=2"`, subject(2), fmt.Sprintf("%d unread", pageSize+2))
+		mustContainNone(t, sent, "Incoming only", subject(1))
+		olderSent := getPage("/messages?box=sent&page=2")
+		mustContainAll(t, olderSent, `href="/messages?box=sent" rel="prev"`, "Page 2 of 2", subject(1))
+		mustContainNone(t, olderSent, "Incoming only", subject(2))
+
+		if rec := admin.get(path + "?page=2"); rec.Code != http.StatusNotFound {
+			t.Fatalf("former participant old page status = %d, want 404", rec.Code)
+		}
+		for _, invalid := range []string{"/messages?page=3", "/messages?box=sent&page=3", path + "?page=3"} {
+			if rec := bob.get(invalid); rec.Code != http.StatusNotFound {
+				t.Fatalf("out-of-range GET %s status = %d, want 404", invalid, rec.Code)
+			}
+		}
+		assertUnread := func(want int64) {
+			t.Helper()
+			if got, err := fx.store.CountUnreadPMMessages(ctx, longThread.ID, wf.bobID); err != nil || got != want {
+				t.Fatalf("unread = %d, %v, want %d", got, err, want)
+			}
+		}
+		assertUnread(pageSize + 2)
+		older := getPage(path + "?page=2")
+		mustContainAll(t, older, "Page 2 of 2", "Starter preview", "page-body-001", "page-body-002", `href="`+path+`" rel="prev"`, `action="`+path+`/replies?page=2"`)
+		mustContainNone(t, older, "page-body-003")
+		if strings.Index(older, "page-body-001") >= strings.Index(older, "page-body-002") {
+			t.Fatal("old messages are out of chronological order")
+		}
+		assertUnread(pageSize)
+		participant, err := fx.store.GetPMParticipant(ctx, longThread.ID, wf.bobID)
+		if err != nil || participant.LastReadMessageID == nil || *participant.LastReadMessageID != boundaryMessage.ID {
+			t.Fatalf("older page read marker = %+v, %v, want message %d", participant, err, boundaryMessage.ID)
+		}
+
+		invalidReply := bob.postForm(path+"/replies?page=2", url.Values{"body": {""}})
+		if invalidReply.Code != http.StatusBadRequest {
+			t.Fatalf("invalid reply status = %d, want 400", invalidReply.Code)
+		}
+		mustContainAll(t, invalidReply.Body.String(), "Page 2 of 2", "page-body-002")
+		assertUnread(pageSize)
+		mustContainAll(t, getPage("/messages?page=2"), fmt.Sprintf("%d unread", pageSize+1))
+
+		latest := getPage(path)
+		mustContainAll(t, latest, "Page 1 of 2", "page-body-003", fmt.Sprintf("page-body-%03d", pageSize+2), `href="`+path+`?page=2" rel="next"`)
+		mustContainNone(t, latest, "page-body-002", "Starter preview")
+		assertUnread(0)
+		getPage(path + "?page=2")
+		assertUnread(0)
+
+		reply := bob.postForm(path+"/replies?page=2", url.Values{"body": {"Reply from older page"}})
+		location := reply.Header().Get("Location")
+		if reply.Code != http.StatusSeeOther || !strings.HasPrefix(location, path+"#message-") {
+			t.Fatalf("reply from older page redirect = %d %q", reply.Code, location)
+		}
+		mustContainAll(t, getPage(path), "Reply from older page", fmt.Sprintf(`id="message-%d"`, messageIDFromLocation(t, location)))
+	})
 }
 
 func TestPrivateMessagesHTTPFlowIsolationAndXSS(t *testing.T) {
@@ -81,7 +257,7 @@ func TestPrivateMessagesHTTPFlowIsolationAndXSS(t *testing.T) {
 		}); rec.Code != http.StatusForbidden {
 			t.Fatalf("message without CSRF status = %d, want 403", rec.Code)
 		}
-		if conversations, err := fx.store.ListPMConversationsForParticipant(ctx, wf.aliceID); err != nil || len(conversations) != 0 {
+		if conversations, err := fx.store.ListPMMailbox(ctx, wf.aliceID, false, 20, 0); err != nil || conversations.Total != 0 {
 			t.Fatalf("CSRF-rejected message stored conversations = %+v, %v", conversations, err)
 		}
 
@@ -120,7 +296,7 @@ func TestPrivateMessagesHTTPFlowIsolationAndXSS(t *testing.T) {
 		if err != nil || conversation.Subject != "Secret plans" {
 			t.Fatalf("stored conversation = %+v, %v", conversation, err)
 		}
-		messages, err := fx.store.ListPMMessagesForParticipant(ctx, conversationID, wf.aliceID)
+		messages, _, err := fx.store.ListPMMessagesForParticipant(ctx, conversationID, wf.aliceID, 20, 0)
 		if err != nil || len(messages) != 1 {
 			t.Fatalf("stored messages = %+v, %v", messages, err)
 		}
@@ -218,7 +394,7 @@ func TestPrivateMessagesHTTPFlowIsolationAndXSS(t *testing.T) {
 			t.Fatalf("reply status = %d, body = %s", replyRec.Code, replyRec.Body.String())
 		}
 		replyID := messageIDFromLocation(t, replyRec.Header().Get("Location"))
-		replyMessages, err := fx.store.ListPMMessagesForParticipant(ctx, conversationID, wf.aliceID)
+		replyMessages, _, err := fx.store.ListPMMessagesForParticipant(ctx, conversationID, wf.aliceID, 20, 0)
 		if err != nil || len(replyMessages) != 2 || replyMessages[1].ID != replyID {
 			t.Fatalf("messages after reply = %+v, %v", replyMessages, err)
 		}
@@ -304,7 +480,7 @@ func TestPrivateMessagesHTTPFlowIsolationAndXSS(t *testing.T) {
 		}
 
 		// Malformed and missing resources leave stored messages intact.
-		allMessages, err := fx.store.ListPMMessagesForParticipant(ctx, conversationID, wf.aliceID)
+		allMessages, _, err := fx.store.ListPMMessagesForParticipant(ctx, conversationID, wf.aliceID, 20, 0)
 		if err != nil || len(allMessages) != 2 || allMessages[1].DeletedAt == nil {
 			t.Fatalf("final messages = %+v, %v", allMessages, err)
 		}
@@ -329,7 +505,7 @@ func TestPrivateMessagesHTTPRateLimitAndPermission(t *testing.T) {
 		if call.key != "pm:user:"+wf.aliceID || call.limit != 10 || call.window != time.Minute {
 			t.Fatalf("PM rate limit call = %+v", call)
 		}
-		if conversations, err := fx.store.ListPMConversationsForParticipant(ctx, wf.aliceID); err != nil || len(conversations) != 0 {
+		if conversations, err := fx.store.ListPMMailbox(ctx, wf.aliceID, false, 20, 0); err != nil || conversations.Total != 0 {
 			t.Fatalf("rate-limited message stored conversations = %+v, %v", conversations, err)
 		}
 		fx.limiter.allow = true
@@ -354,7 +530,7 @@ func TestPrivateMessagesHTTPRateLimitAndPermission(t *testing.T) {
 		}); rec.Code != http.StatusForbidden {
 			t.Fatalf("POST /messages/new without use_pm status = %d, want 403", rec.Code)
 		}
-		if conversations, err := fx.store.ListPMConversationsForParticipant(ctx, wf.aliceID); err != nil || len(conversations) != 0 {
+		if conversations, err := fx.store.ListPMMailbox(ctx, wf.aliceID, false, 20, 0); err != nil || conversations.Total != 0 {
 			t.Fatalf("permission-denied message stored conversations = %+v, %v", conversations, err)
 		}
 	})

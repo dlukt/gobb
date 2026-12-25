@@ -63,25 +63,25 @@ func TestPrivateMessageLifecyclePermissionsAndNotifications(t *testing.T) {
 			t.Fatalf("bob PM notification listing = %+v", bobList.Notifications[0])
 		}
 
-		aliceInbox, err := svc.ListPMInbox(ctx, alice, "inbox")
+		aliceInbox, err := svc.ListPMInbox(ctx, alice, "inbox", 1)
 		if err != nil || len(aliceInbox.Conversations) != 1 || aliceInbox.UnreadCount != 0 {
 			t.Fatalf("alice inbox = %+v, %v", aliceInbox, err)
 		}
-		aliceSent, err := svc.ListPMInbox(ctx, alice, "sent")
+		aliceSent, err := svc.ListPMInbox(ctx, alice, "sent", 1)
 		if err != nil || len(aliceSent.Conversations) != 1 {
 			t.Fatalf("alice sent = %+v, %v", aliceSent, err)
 		}
-		bobInbox, err := svc.ListPMInbox(ctx, bob, "inbox")
+		bobInbox, err := svc.ListPMInbox(ctx, bob, "inbox", 1)
 		if err != nil || len(bobInbox.Conversations) != 1 || bobInbox.UnreadCount != 1 ||
 			bobInbox.Conversations[0].UnreadCount != 1 ||
 			!strings.Contains(bobInbox.Conversations[0].LastMessagePreview, "Hello bob") ||
 			strings.Contains(bobInbox.Conversations[0].LastMessagePreview, "<script") {
 			t.Fatalf("bob inbox = %+v, %v", bobInbox, err)
 		}
-		if bobSent, err := svc.ListPMInbox(ctx, bob, "sent"); err != nil || len(bobSent.Conversations) != 0 {
+		if bobSent, err := svc.ListPMInbox(ctx, bob, "sent", 1); err != nil || len(bobSent.Conversations) != 0 {
 			t.Fatalf("bob sent before reply = %+v, %v", bobSent, err)
 		}
-		if adminInbox, err := svc.ListPMInbox(ctx, admin, "inbox"); err != nil || len(adminInbox.Conversations) != 0 {
+		if adminInbox, err := svc.ListPMInbox(ctx, admin, "inbox", 1); err != nil || len(adminInbox.Conversations) != 0 {
 			t.Fatalf("admin inbox leaked conversation = %+v, %v", adminInbox, err)
 		}
 		// A conversation notification is visible only to participants.
@@ -101,7 +101,7 @@ func TestPrivateMessageLifecyclePermissionsAndNotifications(t *testing.T) {
 		}
 
 		// Non-participants cannot read, reply, or delete even as administrators.
-		if _, err := svc.GetPMConversation(ctx, admin, created.Conversation.ID); !errors.Is(err, store.ErrNotFound) {
+		if _, err := svc.GetPMConversation(ctx, admin, created.Conversation.ID, 1); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("admin GetPMConversation = %v, want ErrNotFound", err)
 		}
 		if _, err := svc.CreatePMReply(ctx, admin, created.Conversation.ID, "Sneaky"); !errors.Is(err, store.ErrNotFound) {
@@ -110,11 +110,11 @@ func TestPrivateMessageLifecyclePermissionsAndNotifications(t *testing.T) {
 		if err := svc.DeletePMMessage(ctx, admin, created.Conversation.ID, created.Message.ID); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("admin DeletePMMessage = %v, want ErrNotFound", err)
 		}
-		if _, err := svc.GetPMConversation(ctx, admin, created.Conversation.ID); !errors.Is(err, store.ErrNotFound) {
+		if _, err := svc.GetPMConversation(ctx, admin, created.Conversation.ID, 1); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("admin read changed conversation state: %v", err)
 		}
 
-		view, err := svc.GetPMConversation(ctx, bob, created.Conversation.ID)
+		view, err := svc.GetPMConversation(ctx, bob, created.Conversation.ID, 1)
 		if err != nil {
 			t.Fatalf("bob GetPMConversation: %v", err)
 		}
@@ -147,31 +147,31 @@ func TestPrivateMessageLifecyclePermissionsAndNotifications(t *testing.T) {
 			*aliceNotifications[0].ConversationID != created.Conversation.ID {
 			t.Fatalf("alice PM reply notifications = %+v", aliceNotifications)
 		}
-		aliceInbox, err = svc.ListPMInbox(ctx, alice, "inbox")
+		aliceInbox, err = svc.ListPMInbox(ctx, alice, "inbox", 1)
 		if err != nil || aliceInbox.UnreadCount != 1 || aliceInbox.Conversations[0].UnreadCount != 1 {
 			t.Fatalf("alice inbox after reply = %+v, %v", aliceInbox, err)
 		}
-		if bobInbox, err = svc.ListPMInbox(ctx, bob, "sent"); err != nil || len(bobInbox.Conversations) != 1 {
+		if bobInbox, err = svc.ListPMInbox(ctx, bob, "sent", 1); err != nil || len(bobInbox.Conversations) != 1 {
 			t.Fatalf("bob sent after reply = %+v, %v", bobInbox, err)
 		}
 
-		if _, err := svc.GetPMConversation(ctx, alice, created.Conversation.ID); err != nil {
+		if _, err := svc.GetPMConversation(ctx, alice, created.Conversation.ID, 1); err != nil {
 			t.Fatal(err)
 		}
-		aliceInbox, err = svc.ListPMInbox(ctx, alice, "inbox")
+		aliceInbox, err = svc.ListPMInbox(ctx, alice, "inbox", 1)
 		if err != nil || aliceInbox.UnreadCount != 0 {
 			t.Fatalf("alice unread after view = %+v, %v", aliceInbox, err)
 		}
 
 		// Sender can soft-delete own message; content is removed from views.
-		reloaded, err := svc.GetPMConversation(ctx, bob, created.Conversation.ID)
+		reloaded, err := svc.GetPMConversation(ctx, bob, created.Conversation.ID, 1)
 		if err != nil || len(reloaded.Messages) != 2 || !reloaded.Messages[1].CanDelete {
 			t.Fatalf("bob view before delete = %+v, %v", reloaded, err)
 		}
 		if err := svc.DeletePMMessage(ctx, bob, created.Conversation.ID, reply.Message.ID); err != nil {
 			t.Fatalf("bob DeletePMMessage own reply: %v", err)
 		}
-		reloaded, err = svc.GetPMConversation(ctx, bob, created.Conversation.ID)
+		reloaded, err = svc.GetPMConversation(ctx, bob, created.Conversation.ID, 1)
 		if err != nil || len(reloaded.Messages) != 2 || reloaded.Messages[1].Message.DeletedAt == nil ||
 			reloaded.Messages[1].Message.BodyHTML != "" || reloaded.Messages[1].Message.BodyMD != "" ||
 			reloaded.Messages[1].CanDelete {
@@ -180,7 +180,7 @@ func TestPrivateMessageLifecyclePermissionsAndNotifications(t *testing.T) {
 		if err := svc.DeletePMMessage(ctx, bob, created.Conversation.ID, reply.Message.ID); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("second DeletePMMessage = %v, want ErrNotFound", err)
 		}
-		bobInbox, err = svc.ListPMInbox(ctx, bob, "inbox")
+		bobInbox, err = svc.ListPMInbox(ctx, bob, "inbox", 1)
 		if err != nil || len(bobInbox.Conversations) != 1 ||
 			!bobInbox.Conversations[0].LastMessageDeleted ||
 			bobInbox.Conversations[0].LastMessagePreview != "Message deleted." {
@@ -272,7 +272,7 @@ func TestPrivateMessagePermissionsValidationAndPreferences(t *testing.T) {
 		if err := fx.Store.DeleteGlobalPermissions(ctx, registered.ID); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.ListPMInbox(ctx, alice, "inbox"); !errors.Is(err, forum.ErrForbidden) {
+		if _, err := svc.ListPMInbox(ctx, alice, "inbox", 1); !errors.Is(err, forum.ErrForbidden) {
 			t.Fatalf("ListPMInbox without use_pm = %v, want ErrForbidden", err)
 		}
 		if _, err := svc.CreatePMConversation(ctx, alice, "Subject", []string{"bob"}, "Body"); !errors.Is(err, forum.ErrForbidden) {

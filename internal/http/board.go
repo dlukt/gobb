@@ -419,7 +419,11 @@ func pageHref(base string, page int64) string {
 	if page <= 1 {
 		return base
 	}
-	return fmt.Sprintf("%s?page=%d", base, page)
+	separator := "?"
+	if strings.Contains(base, "?") {
+		separator = "&"
+	}
+	return fmt.Sprintf("%s%spage=%d", base, separator, page)
 }
 
 func (h *handler) parentForumBreadcrumb(r *http.Request, viewer *appauth.Viewer, board store.Forum) (partials.Breadcrumb, bool, error) {

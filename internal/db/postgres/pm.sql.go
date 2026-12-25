@@ -13,6 +13,60 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countPMMailbox = `-- name: CountPMMailbox :one
+SELECT COUNT(*) AS conversation_count,
+    CAST(COALESCE(SUM((
+        SELECT COUNT(*) FROM pm_messages m
+        WHERE m.conversation_id = p.conversation_id
+          AND m.deleted_at IS NULL
+          AND m.sender_user_id <> p.user_id
+          AND (p.last_read_at IS NULL OR (m.created_at, m.id) >
+              (p.last_read_at, COALESCE(p.last_read_message_id, 9223372036854775807)))
+    )), 0) AS BIGINT) AS unread_count
+FROM pm_participants p
+WHERE p.user_id = $1::uuid AND p.left_at IS NULL
+  AND (NOT $2::boolean OR EXISTS (
+      SELECT 1 FROM pm_messages m
+      WHERE m.conversation_id = p.conversation_id AND m.sender_user_id = p.user_id
+  ))
+`
+
+type CountPMMailboxParams struct {
+	UserID   uuid.UUID
+	SentOnly bool
+}
+
+type CountPMMailboxRow struct {
+	ConversationCount int64
+	UnreadCount       int64
+}
+
+func (q *Queries) CountPMMailbox(ctx context.Context, arg CountPMMailboxParams) (CountPMMailboxRow, error) {
+	row := q.db.QueryRow(ctx, countPMMailbox, arg.UserID, arg.SentOnly)
+	var i CountPMMailboxRow
+	err := row.Scan(&i.ConversationCount, &i.UnreadCount)
+	return i, err
+}
+
+const countPMMessagesForParticipant = `-- name: CountPMMessagesForParticipant :one
+SELECT COUNT(*)
+FROM pm_messages m
+JOIN pm_participants p ON p.conversation_id = m.conversation_id
+WHERE m.conversation_id = $1 AND p.user_id = $2::uuid AND p.left_at IS NULL
+`
+
+type CountPMMessagesForParticipantParams struct {
+	ConversationID int64
+	UserID         uuid.UUID
+}
+
+func (q *Queries) CountPMMessagesForParticipant(ctx context.Context, arg CountPMMessagesForParticipantParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPMMessagesForParticipant, arg.ConversationID, arg.UserID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUnreadPMMessages = `-- name: CountUnreadPMMessages :one
 SELECT COUNT(*)
 FROM pm_messages m
@@ -20,7 +74,8 @@ JOIN pm_participants p ON p.conversation_id = m.conversation_id
 WHERE m.conversation_id = $1 AND p.user_id = $2 AND p.left_at IS NULL
   AND m.deleted_at IS NULL
   AND m.sender_user_id <> p.user_id
-  AND (p.last_read_at IS NULL OR m.created_at > p.last_read_at)
+  AND (p.last_read_at IS NULL OR (m.created_at, m.id) >
+      (p.last_read_at, COALESCE(p.last_read_message_id, 9223372036854775807)))
 `
 
 type CountUnreadPMMessagesParams struct {
@@ -112,18 +167,19 @@ func (q *Queries) CreatePMMessage(ctx context.Context, arg CreatePMMessageParams
 
 const ensurePMParticipant = `-- name: EnsurePMParticipant :exec
 INSERT INTO pm_participants (
-    conversation_id, user_id, joined_at, last_read_at, left_at
+    conversation_id, user_id, joined_at, last_read_at, left_at, last_read_message_id
 )
-VALUES ($1, $2, $3, $4, $5)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (conversation_id, user_id) DO NOTHING
 `
 
 type EnsurePMParticipantParams struct {
-	ConversationID int64
-	UserID         uuid.UUID
-	JoinedAt       time.Time
-	LastReadAt     pgtype.Timestamptz
-	LeftAt         pgtype.Timestamptz
+	ConversationID    int64
+	UserID            uuid.UUID
+	JoinedAt          time.Time
+	LastReadAt        pgtype.Timestamptz
+	LeftAt            pgtype.Timestamptz
+	LastReadMessageID pgtype.Int8
 }
 
 func (q *Queries) EnsurePMParticipant(ctx context.Context, arg EnsurePMParticipantParams) error {
@@ -133,37 +189,9 @@ func (q *Queries) EnsurePMParticipant(ctx context.Context, arg EnsurePMParticipa
 		arg.JoinedAt,
 		arg.LastReadAt,
 		arg.LeftAt,
+		arg.LastReadMessageID,
 	)
 	return err
-}
-
-const getLastPMMessageForParticipant = `-- name: GetLastPMMessageForParticipant :one
-SELECT m.id, m.conversation_id, m.sender_user_id, m.body_md, m.body_html, m.deleted_at, m.created_at
-FROM pm_messages m
-JOIN pm_participants p ON p.conversation_id = m.conversation_id
-WHERE m.conversation_id = $1 AND p.user_id = $2 AND p.left_at IS NULL
-ORDER BY m.created_at DESC, m.id DESC
-LIMIT 1
-`
-
-type GetLastPMMessageForParticipantParams struct {
-	ConversationID int64
-	UserID         uuid.UUID
-}
-
-func (q *Queries) GetLastPMMessageForParticipant(ctx context.Context, arg GetLastPMMessageForParticipantParams) (PmMessage, error) {
-	row := q.db.QueryRow(ctx, getLastPMMessageForParticipant, arg.ConversationID, arg.UserID)
-	var i PmMessage
-	err := row.Scan(
-		&i.ID,
-		&i.ConversationID,
-		&i.SenderUserID,
-		&i.BodyMd,
-		&i.BodyHtml,
-		&i.DeletedAt,
-		&i.CreatedAt,
-	)
-	return i, err
 }
 
 const getPMConversationForParticipant = `-- name: GetPMConversationForParticipant :one
@@ -220,7 +248,7 @@ func (q *Queries) GetPMMessageForParticipant(ctx context.Context, arg GetPMMessa
 }
 
 const getPMParticipant = `-- name: GetPMParticipant :one
-SELECT conversation_id, user_id, joined_at, last_read_at, left_at
+SELECT conversation_id, user_id, joined_at, last_read_at, left_at, last_read_message_id
 FROM pm_participants
 WHERE conversation_id = $1 AND user_id = $2
 `
@@ -239,12 +267,13 @@ func (q *Queries) GetPMParticipant(ctx context.Context, arg GetPMParticipantPara
 		&i.JoinedAt,
 		&i.LastReadAt,
 		&i.LeftAt,
+		&i.LastReadMessageID,
 	)
 	return i, err
 }
 
 const listActivePMParticipants = `-- name: ListActivePMParticipants :many
-SELECT conversation_id, user_id, joined_at, last_read_at, left_at
+SELECT conversation_id, user_id, joined_at, last_read_at, left_at, last_read_message_id
 FROM pm_participants
 WHERE conversation_id = $1 AND left_at IS NULL
 ORDER BY joined_at, user_id
@@ -265,6 +294,7 @@ func (q *Queries) ListActivePMParticipants(ctx context.Context, conversationID i
 			&i.JoinedAt,
 			&i.LastReadAt,
 			&i.LeftAt,
+			&i.LastReadMessageID,
 		); err != nil {
 			return nil, err
 		}
@@ -276,30 +306,123 @@ func (q *Queries) ListActivePMParticipants(ctx context.Context, conversationID i
 	return items, nil
 }
 
-const listPMConversationsForParticipant = `-- name: ListPMConversationsForParticipant :many
-SELECT c.id, c.subject, c.created_by_user_id, c.created_at, c.updated_at, c.last_message_at
-FROM pm_conversations c
-JOIN pm_participants p ON p.conversation_id = c.id
-WHERE p.user_id = $1 AND p.left_at IS NULL
+const listPMMailbox = `-- name: ListPMMailbox :many
+WITH mailbox_page AS (
+    SELECT c.id
+    FROM pm_conversations c
+    JOIN pm_participants p ON p.conversation_id = c.id
+    WHERE p.user_id = $1::uuid AND p.left_at IS NULL
+      AND (NOT $2::boolean OR EXISTS (
+          SELECT 1 FROM pm_messages m
+          WHERE m.conversation_id = p.conversation_id AND m.sender_user_id = p.user_id
+      ))
+    ORDER BY c.last_message_at DESC, c.id DESC
+    LIMIT $4::bigint OFFSET $3::bigint
+)
+SELECT c.id, c.subject, c.created_by_user_id, c.created_at, c.updated_at, c.last_message_at, COALESCE(latest.sender_user_id::text, '')::text AS last_sender_id,
+    CASE WHEN latest.deleted_at IS NULL THEN COALESCE(latest.body_md, '') ELSE '' END AS last_body_md,
+    (latest.deleted_at IS NOT NULL)::boolean AS last_deleted,
+    (
+        SELECT COUNT(*) FROM pm_messages m
+        WHERE m.conversation_id = c.id
+          AND m.deleted_at IS NULL
+          AND m.sender_user_id <> p.user_id
+          AND (p.last_read_at IS NULL OR (m.created_at, m.id) >
+              (p.last_read_at, COALESCE(p.last_read_message_id, 9223372036854775807)))
+    ) AS unread_count
+FROM mailbox_page page
+JOIN pm_conversations c ON c.id = page.id
+JOIN pm_participants p ON p.conversation_id = c.id AND p.user_id = $1::uuid
+LEFT JOIN pm_messages latest ON latest.id = (
+    SELECT m.id FROM pm_messages m
+    WHERE m.conversation_id = c.id
+    ORDER BY m.created_at DESC, m.id DESC
+    LIMIT 1
+)
 ORDER BY c.last_message_at DESC, c.id DESC
 `
 
-func (q *Queries) ListPMConversationsForParticipant(ctx context.Context, userID uuid.UUID) ([]PmConversation, error) {
-	rows, err := q.db.Query(ctx, listPMConversationsForParticipant, userID)
+type ListPMMailboxParams struct {
+	UserID     uuid.UUID
+	SentOnly   bool
+	PageOffset int64
+	PageLimit  int64
+}
+
+type ListPMMailboxRow struct {
+	PmConversation PmConversation
+	LastSenderID   string
+	LastBodyMd     string
+	LastDeleted    bool
+	UnreadCount    int64
+}
+
+func (q *Queries) ListPMMailbox(ctx context.Context, arg ListPMMailboxParams) ([]ListPMMailboxRow, error) {
+	rows, err := q.db.Query(ctx, listPMMailbox,
+		arg.UserID,
+		arg.SentOnly,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []PmConversation
+	var items []ListPMMailboxRow
 	for rows.Next() {
-		var i PmConversation
+		var i ListPMMailboxRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.Subject,
-			&i.CreatedByUserID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.LastMessageAt,
+			&i.PmConversation.ID,
+			&i.PmConversation.Subject,
+			&i.PmConversation.CreatedByUserID,
+			&i.PmConversation.CreatedAt,
+			&i.PmConversation.UpdatedAt,
+			&i.PmConversation.LastMessageAt,
+			&i.LastSenderID,
+			&i.LastBodyMd,
+			&i.LastDeleted,
+			&i.UnreadCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPMMailboxParticipants = `-- name: ListPMMailboxParticipants :many
+SELECT p.conversation_id, p.user_id, p.joined_at, p.last_read_at, p.left_at, p.last_read_message_id
+FROM pm_participants p
+JOIN pm_participants viewer ON viewer.conversation_id = p.conversation_id
+  AND viewer.user_id = $1::uuid AND viewer.left_at IS NULL
+WHERE p.conversation_id = ANY($2::bigint[]) AND p.left_at IS NULL
+ORDER BY p.conversation_id, p.joined_at, p.user_id
+`
+
+type ListPMMailboxParticipantsParams struct {
+	UserID          uuid.UUID
+	ConversationIds []int64
+}
+
+func (q *Queries) ListPMMailboxParticipants(ctx context.Context, arg ListPMMailboxParticipantsParams) ([]PmParticipant, error) {
+	rows, err := q.db.Query(ctx, listPMMailboxParticipants, arg.UserID, arg.ConversationIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PmParticipant
+	for rows.Next() {
+		var i PmParticipant
+		if err := rows.Scan(
+			&i.ConversationID,
+			&i.UserID,
+			&i.JoinedAt,
+			&i.LastReadAt,
+			&i.LeftAt,
+			&i.LastReadMessageID,
 		); err != nil {
 			return nil, err
 		}
@@ -315,17 +438,25 @@ const listPMMessagesForParticipant = `-- name: ListPMMessagesForParticipant :man
 SELECT m.id, m.conversation_id, m.sender_user_id, m.body_md, m.body_html, m.deleted_at, m.created_at
 FROM pm_messages m
 JOIN pm_participants p ON p.conversation_id = m.conversation_id
-WHERE m.conversation_id = $1 AND p.user_id = $2 AND p.left_at IS NULL
-ORDER BY m.created_at, m.id
+WHERE m.conversation_id = $1 AND p.user_id = $2::uuid AND p.left_at IS NULL
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $4::bigint OFFSET $3::bigint
 `
 
 type ListPMMessagesForParticipantParams struct {
 	ConversationID int64
 	UserID         uuid.UUID
+	PageOffset     int64
+	PageLimit      int64
 }
 
 func (q *Queries) ListPMMessagesForParticipant(ctx context.Context, arg ListPMMessagesForParticipantParams) ([]PmMessage, error) {
-	rows, err := q.db.Query(ctx, listPMMessagesForParticipant, arg.ConversationID, arg.UserID)
+	rows, err := q.db.Query(ctx, listPMMessagesForParticipant,
+		arg.ConversationID,
+		arg.UserID,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -352,60 +483,31 @@ func (q *Queries) ListPMMessagesForParticipant(ctx context.Context, arg ListPMMe
 	return items, nil
 }
 
-const listPMSentConversationsForParticipant = `-- name: ListPMSentConversationsForParticipant :many
-SELECT c.id, c.subject, c.created_by_user_id, c.created_at, c.updated_at, c.last_message_at
-FROM pm_conversations c
-JOIN pm_participants p ON p.conversation_id = c.id
-WHERE p.user_id = $1::uuid AND p.left_at IS NULL
-  AND EXISTS (
-      SELECT 1 FROM pm_messages m
-      WHERE m.conversation_id = c.id AND m.sender_user_id = $1::uuid
-  )
-ORDER BY c.last_message_at DESC, c.id DESC
-`
-
-func (q *Queries) ListPMSentConversationsForParticipant(ctx context.Context, userID uuid.UUID) ([]PmConversation, error) {
-	rows, err := q.db.Query(ctx, listPMSentConversationsForParticipant, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []PmConversation
-	for rows.Next() {
-		var i PmConversation
-		if err := rows.Scan(
-			&i.ID,
-			&i.Subject,
-			&i.CreatedByUserID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.LastMessageAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const markPMParticipantRead = `-- name: MarkPMParticipantRead :execrows
 UPDATE pm_participants
-SET last_read_at = $1
-WHERE conversation_id = $2 AND user_id = $3 AND left_at IS NULL
-  AND (last_read_at IS NULL OR last_read_at < $1)
+SET last_read_at = $1::timestamptz,
+    last_read_message_id = $2::bigint
+WHERE conversation_id = $3
+  AND user_id = $4::uuid
+  AND left_at IS NULL
+  AND (last_read_at IS NULL OR (last_read_at, COALESCE(last_read_message_id, 9223372036854775807)) <
+      ($1::timestamptz, COALESCE($2::bigint, 9223372036854775807)))
 `
 
 type MarkPMParticipantReadParams struct {
-	LastReadAt     pgtype.Timestamptz
-	ConversationID int64
-	UserID         uuid.UUID
+	LastReadAt        time.Time
+	LastReadMessageID pgtype.Int8
+	ConversationID    int64
+	UserID            uuid.UUID
 }
 
 func (q *Queries) MarkPMParticipantRead(ctx context.Context, arg MarkPMParticipantReadParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markPMParticipantRead, arg.LastReadAt, arg.ConversationID, arg.UserID)
+	result, err := q.db.Exec(ctx, markPMParticipantRead,
+		arg.LastReadAt,
+		arg.LastReadMessageID,
+		arg.ConversationID,
+		arg.UserID,
+	)
 	if err != nil {
 		return 0, err
 	}

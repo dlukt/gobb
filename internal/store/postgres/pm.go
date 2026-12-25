@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	dbgen "github.com/dlukt/gobb/internal/db/postgres"
@@ -60,36 +61,44 @@ func (s *Store) GetPMConversationForParticipant(ctx context.Context, conversatio
 	return convertPMConversation(row), nil
 }
 
-func (s *Store) ListPMConversationsForParticipant(ctx context.Context, userID string) ([]store.PMConversation, error) {
+func (s *Store) ListPMMailbox(ctx context.Context, userID string, sentOnly bool, limit, offset int64) (store.PMMailboxPage, error) {
+	if limit < 0 || offset < 0 {
+		return store.PMMailboxPage{}, store.ErrInvalidPagination
+	}
 	uid, err := uuid.Parse(userID)
 	if err != nil {
-		return nil, err
+		return store.PMMailboxPage{}, err
 	}
-	rows, err := s.q.ListPMConversationsForParticipant(ctx, uid)
-	if err != nil {
-		return nil, err
-	}
-	conversations := make([]store.PMConversation, 0, len(rows))
-	for _, row := range rows {
-		conversations = append(conversations, convertPMConversation(row))
-	}
-	return conversations, nil
-}
-
-func (s *Store) ListPMSentConversationsForParticipant(ctx context.Context, userID string) ([]store.PMConversation, error) {
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.q.ListPMSentConversationsForParticipant(ctx, uid)
-	if err != nil {
-		return nil, err
-	}
-	conversations := make([]store.PMConversation, 0, len(rows))
-	for _, row := range rows {
-		conversations = append(conversations, convertPMConversation(row))
-	}
-	return conversations, nil
+	var page store.PMMailboxPage
+	err = s.withReadQueries(ctx, func(q *dbgen.Queries) error {
+		totals, err := q.CountPMMailbox(ctx, dbgen.CountPMMailboxParams{UserID: uid, SentOnly: sentOnly})
+		if err != nil {
+			return err
+		}
+		page.Total = totals.ConversationCount
+		page.UnreadCount = totals.UnreadCount
+		if limit == 0 || offset >= page.Total {
+			return nil
+		}
+		rows, err := q.ListPMMailbox(ctx, dbgen.ListPMMailboxParams{
+			UserID: uid, SentOnly: sentOnly, PageLimit: limit, PageOffset: offset,
+		})
+		if err != nil {
+			return err
+		}
+		page.Conversations = make([]store.PMMailboxEntry, 0, len(rows))
+		for _, row := range rows {
+			page.Conversations = append(page.Conversations, store.PMMailboxEntry{
+				PMConversation: convertPMConversation(row.PmConversation),
+				LastSenderID:   row.LastSenderID,
+				LastBodyMD:     row.LastBodyMd,
+				LastDeleted:    row.LastDeleted,
+				UnreadCount:    row.UnreadCount,
+			})
+		}
+		return nil
+	})
+	return page, err
 }
 
 func (s *Store) UpdatePMConversationActivity(ctx context.Context, conversationID int64, at time.Time) (store.PMConversation, error) {
@@ -121,11 +130,12 @@ func (s *Store) EnsurePMParticipant(ctx context.Context, participant store.PMPar
 		joinedAt = time.Now().UTC()
 	}
 	if err := s.q.EnsurePMParticipant(ctx, dbgen.EnsurePMParticipantParams{
-		ConversationID: participant.ConversationID,
-		UserID:         uid,
-		JoinedAt:       joinedAt.UTC(),
-		LastReadAt:     pgTime(participant.LastReadAt),
-		LeftAt:         pgTime(participant.LeftAt),
+		ConversationID:    participant.ConversationID,
+		UserID:            uid,
+		JoinedAt:          joinedAt.UTC(),
+		LastReadAt:        pgTime(participant.LastReadAt),
+		LastReadMessageID: pgInt8(participant.LastReadMessageID),
+		LeftAt:            pgTime(participant.LeftAt),
 	}); err != nil {
 		return store.PMParticipant{}, err
 	}
@@ -162,7 +172,28 @@ func (s *Store) ListPMParticipants(ctx context.Context, conversationID int64) ([
 	return participants, nil
 }
 
-func (s *Store) MarkPMParticipantRead(ctx context.Context, conversationID int64, userID string, at time.Time) error {
+func (s *Store) ListPMMailboxParticipants(ctx context.Context, userID string, conversationIDs []int64) ([]store.PMParticipant, error) {
+	if len(conversationIDs) == 0 {
+		return nil, nil
+	}
+	uid, err := uuid.Parse(userID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListPMMailboxParticipants(ctx, dbgen.ListPMMailboxParticipantsParams{
+		UserID: uid, ConversationIds: conversationIDs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	participants := make([]store.PMParticipant, 0, len(rows))
+	for _, row := range rows {
+		participants = append(participants, convertPMParticipant(row))
+	}
+	return participants, nil
+}
+
+func (s *Store) MarkPMParticipantRead(ctx context.Context, conversationID int64, userID string, at time.Time, messageID *int64) error {
 	uid, err := uuid.Parse(userID)
 	if err != nil {
 		return store.ErrNotFound
@@ -171,9 +202,10 @@ func (s *Store) MarkPMParticipantRead(ctx context.Context, conversationID int64,
 		at = time.Now().UTC()
 	}
 	affected, err := s.q.MarkPMParticipantRead(ctx, dbgen.MarkPMParticipantReadParams{
-		LastReadAt:     pgTime(&at),
-		ConversationID: conversationID,
-		UserID:         uid,
+		LastReadAt:        at.UTC(),
+		LastReadMessageID: pgInt8(messageID),
+		ConversationID:    conversationID,
+		UserID:            uid,
 	})
 	if err != nil {
 		return err
@@ -231,41 +263,38 @@ func (s *Store) GetPMMessageForParticipant(ctx context.Context, messageID int64,
 	return convertPMMessage(row), nil
 }
 
-func (s *Store) ListPMMessagesForParticipant(ctx context.Context, conversationID int64, userID string) ([]store.PMMessage, error) {
+func (s *Store) ListPMMessagesForParticipant(ctx context.Context, conversationID int64, userID string, limit, offset int64) ([]store.PMMessage, int64, error) {
+	if limit < 0 || offset < 0 {
+		return nil, 0, store.ErrInvalidPagination
+	}
 	uid, err := uuid.Parse(userID)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	rows, err := s.q.ListPMMessagesForParticipant(ctx, dbgen.ListPMMessagesForParticipantParams{
-		ConversationID: conversationID,
-		UserID:         uid,
+	var messages []store.PMMessage
+	var total int64
+	err = s.withReadQueries(ctx, func(q *dbgen.Queries) error {
+		var err error
+		total, err = q.CountPMMessagesForParticipant(ctx, dbgen.CountPMMessagesForParticipantParams{
+			ConversationID: conversationID, UserID: uid,
+		})
+		if err != nil || limit == 0 || offset >= total {
+			return err
+		}
+		rows, err := q.ListPMMessagesForParticipant(ctx, dbgen.ListPMMessagesForParticipantParams{
+			ConversationID: conversationID, UserID: uid, PageLimit: limit, PageOffset: offset,
+		})
+		if err != nil {
+			return err
+		}
+		messages = make([]store.PMMessage, 0, len(rows))
+		for _, row := range rows {
+			messages = append(messages, convertPMMessage(row))
+		}
+		slices.Reverse(messages)
+		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	messages := make([]store.PMMessage, 0, len(rows))
-	for _, row := range rows {
-		messages = append(messages, convertPMMessage(row))
-	}
-	return messages, nil
-}
-
-func (s *Store) GetLastPMMessageForParticipant(ctx context.Context, conversationID int64, userID string) (store.PMMessage, error) {
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		return store.PMMessage{}, store.ErrNotFound
-	}
-	row, err := s.q.GetLastPMMessageForParticipant(ctx, dbgen.GetLastPMMessageForParticipantParams{
-		ConversationID: conversationID,
-		UserID:         uid,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return store.PMMessage{}, store.ErrNotFound
-	}
-	if err != nil {
-		return store.PMMessage{}, err
-	}
-	return convertPMMessage(row), nil
+	return messages, total, err
 }
 
 func (s *Store) SoftDeletePMMessage(ctx context.Context, messageID int64, senderUserID string, at time.Time) (store.PMMessage, error) {
@@ -314,11 +343,12 @@ func convertPMConversation(row dbgen.PmConversation) store.PMConversation {
 
 func convertPMParticipant(row dbgen.PmParticipant) store.PMParticipant {
 	return store.PMParticipant{
-		ConversationID: row.ConversationID,
-		UserID:         row.UserID.String(),
-		JoinedAt:       row.JoinedAt,
-		LastReadAt:     pgTimePtr(row.LastReadAt),
-		LeftAt:         pgTimePtr(row.LeftAt),
+		ConversationID:    row.ConversationID,
+		UserID:            row.UserID.String(),
+		JoinedAt:          row.JoinedAt,
+		LastReadAt:        pgTimePtr(row.LastReadAt),
+		LastReadMessageID: pgInt8Ptr(row.LastReadMessageID),
+		LeftAt:            pgTimePtr(row.LeftAt),
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -21,8 +22,11 @@ const (
 	MaxPMSubjectRunes = 200
 	// MaxPMRecipients bounds the number of recipients in a new conversation.
 	MaxPMRecipients = 20
+	// DefaultPMPageSize is the number of conversations or messages on one page.
+	DefaultPMPageSize = 20
 	// pmPreviewRunes bounds inbox last-message previews.
 	pmPreviewRunes = 140
+	pmUnknownUser  = "Unknown user"
 )
 
 // PMUser is a participant identity shown on private-message pages.
@@ -45,6 +49,8 @@ type PMConversationView struct {
 	Participants []PMUser
 	Messages     []PMMessageView
 	CanReply     bool
+	Page         int64
+	TotalPages   int64
 }
 
 // PMConversationListing is one inbox/sent conversation summary.
@@ -63,6 +69,9 @@ type PMInbox struct {
 	Box           string
 	Conversations []PMConversationListing
 	UnreadCount   int64
+	Total         int64
+	Page          int64
+	TotalPages    int64
 }
 
 // PMWriteResult is a newly created conversation or reply.
@@ -140,22 +149,29 @@ func userCanUsePM(ctx context.Context, st store.Store, userID string) (bool, err
 	return NewAuthorizer(st).CanGlobal(ctx, viewer, GlobalPermissionUsePM)
 }
 
-func pmUsers(ctx context.Context, st store.Store, participants []store.PMParticipant) ([]PMUser, map[string]string, error) {
+func pmUsernames(ctx context.Context, st store.Store, participants []store.PMParticipant) (map[string]string, error) {
 	ids := make([]string, 0, len(participants))
+	seen := make(map[string]bool, len(participants))
 	for _, participant := range participants {
-		ids = append(ids, participant.UserID)
+		if !seen[participant.UserID] {
+			seen[participant.UserID] = true
+			ids = append(ids, participant.UserID)
+		}
 	}
-	usernames, err := st.LookupUsernames(ctx, ids)
-	if err != nil {
-		return nil, nil, err
+	return st.LookupUsernames(ctx, ids)
+}
+
+func pmUsername(usernames map[string]string, id string) string {
+	if name := usernames[id]; name != "" {
+		return name
 	}
+	return pmUnknownUser
+}
+
+func pmUsers(participants []store.PMParticipant, usernames map[string]string) []PMUser {
 	users := make([]PMUser, 0, len(participants))
 	for _, participant := range participants {
-		username := usernames[participant.UserID]
-		if username == "" {
-			username = "Unknown user"
-		}
-		users = append(users, PMUser{ID: participant.UserID, Username: username})
+		users = append(users, PMUser{ID: participant.UserID, Username: pmUsername(usernames, participant.UserID)})
 	}
 	sort.Slice(users, func(i, j int) bool {
 		left := strings.ToLower(users[i].Username)
@@ -165,7 +181,7 @@ func pmUsers(ctx context.Context, st store.Store, participants []store.PMPartici
 		}
 		return left < right
 	})
-	return users, usernames, nil
+	return users
 }
 
 func (s *Service) requirePMViewer(ctx context.Context, viewer *auth.Viewer) (string, error) {
@@ -178,9 +194,27 @@ func (s *Service) requirePMViewer(ctx context.Context, viewer *auth.Viewer) (str
 	return string(viewer.User.ID), nil
 }
 
-// ListPMInbox returns the viewer's inbox or sent conversations with unread
+func pmPageOffset(page int64) (int64, error) {
+	if page-1 > math.MaxInt64/DefaultPMPageSize {
+		return 0, ErrPageOutOfRange
+	}
+	return (page - 1) * DefaultPMPageSize, nil
+}
+
+func pmTotalPages(page, total int64) (int64, error) {
+	var totalPages int64
+	if total > 0 {
+		totalPages = (total-1)/DefaultPMPageSize + 1
+	}
+	if page > max(1, totalPages) {
+		return 0, ErrPageOutOfRange
+	}
+	return totalPages, nil
+}
+
+// ListPMInbox returns one page of inbox or sent conversations with unread
 // counts and last-message previews.
-func (s *Service) ListPMInbox(ctx context.Context, viewer *auth.Viewer, box string) (PMInbox, error) {
+func (s *Service) ListPMInbox(ctx context.Context, viewer *auth.Viewer, box string, page int64) (PMInbox, error) {
 	userID, err := s.requirePMViewer(ctx, viewer)
 	if err != nil {
 		return PMInbox{}, err
@@ -188,14 +222,42 @@ func (s *Service) ListPMInbox(ctx context.Context, viewer *auth.Viewer, box stri
 	if box != "sent" {
 		box = "inbox"
 	}
-	var conversations []store.PMConversation
-	if box == "sent" {
-		conversations, err = s.store.ListPMSentConversationsForParticipant(ctx, userID)
-	} else {
-		conversations, err = s.store.ListPMConversationsForParticipant(ctx, userID)
-	}
+	page = max(1, page)
+	offset, err := pmPageOffset(page)
 	if err != nil {
 		return PMInbox{}, err
+	}
+	mailbox, err := s.store.ListPMMailbox(ctx, userID, box == "sent", DefaultPMPageSize, offset)
+	if err != nil {
+		return PMInbox{}, err
+	}
+	totalPages, err := pmTotalPages(page, mailbox.Total)
+	if err != nil {
+		return PMInbox{}, err
+	}
+	result := PMInbox{
+		Box: box, Page: page, TotalPages: totalPages, Total: mailbox.Total, UnreadCount: mailbox.UnreadCount,
+		Conversations: make([]PMConversationListing, 0, len(mailbox.Conversations)),
+	}
+	if len(mailbox.Conversations) == 0 {
+		return result, nil
+	}
+
+	conversationIDs := make([]int64, 0, len(mailbox.Conversations))
+	for _, row := range mailbox.Conversations {
+		conversationIDs = append(conversationIDs, row.ID)
+	}
+	participants, err := s.store.ListPMMailboxParticipants(ctx, userID, conversationIDs)
+	if err != nil {
+		return PMInbox{}, err
+	}
+	usernames, err := pmUsernames(ctx, s.store, participants)
+	if err != nil {
+		return PMInbox{}, err
+	}
+	byConversation := make(map[int64][]store.PMParticipant, len(conversationIDs))
+	for _, participant := range participants {
+		byConversation[participant.ConversationID] = append(byConversation[participant.ConversationID], participant)
 	}
 	markdownConfig, err := s.markdownConfig(ctx)
 	if err != nil {
@@ -203,53 +265,36 @@ func (s *Service) ListPMInbox(ctx context.Context, viewer *auth.Viewer, box stri
 	}
 	renderer := markdown.NewWithConfig(markdownConfig)
 
-	result := PMInbox{Box: box, Conversations: make([]PMConversationListing, 0, len(conversations))}
-	for _, conversation := range conversations {
-		participants, err := s.store.ListPMParticipants(ctx, conversation.ID)
-		if err != nil {
-			return PMInbox{}, err
-		}
-		users, usernames, err := pmUsers(ctx, s.store, participants)
-		if err != nil {
-			return PMInbox{}, err
-		}
-		unread, err := s.store.CountUnreadPMMessages(ctx, conversation.ID, userID)
-		if err != nil {
-			return PMInbox{}, err
-		}
+	for _, row := range mailbox.Conversations {
 		listing := PMConversationListing{
-			Conversation: conversation,
-			Participants: users,
-			UnreadCount:  unread,
+			Conversation:        row.PMConversation,
+			Participants:        pmUsers(byConversation[row.ID], usernames),
+			UnreadCount:         row.UnreadCount,
+			LastMessageSenderID: row.LastSenderID,
+			LastMessageDeleted:  row.LastDeleted,
 		}
-		last, err := s.store.GetLastPMMessageForParticipant(ctx, conversation.ID, userID)
-		switch {
-		case err == nil:
-			listing.LastMessageSenderID = last.SenderUserID
-			if username := usernames[last.SenderUserID]; username != "" {
-				listing.LastMessageSenderName = username
-			} else {
-				listing.LastMessageSenderName = "Unknown user"
+		if row.LastSenderID != "" {
+			listing.LastMessageSenderName = pmUnknownUser
+			for _, participant := range listing.Participants {
+				if participant.ID == row.LastSenderID {
+					listing.LastMessageSenderName = participant.Username
+					break
+				}
 			}
-			if last.DeletedAt != nil {
-				listing.LastMessageDeleted = true
+			if row.LastDeleted {
 				listing.LastMessagePreview = "Message deleted."
 			} else {
-				listing.LastMessagePreview = excerptText(renderer.PlainText(last.BodyMD), pmPreviewRunes)
+				listing.LastMessagePreview = excerptText(renderer.PlainText(row.LastBodyMD), pmPreviewRunes)
 			}
-		case errors.Is(err, store.ErrNotFound):
-		default:
-			return PMInbox{}, err
 		}
-		result.UnreadCount += unread
 		result.Conversations = append(result.Conversations, listing)
 	}
 	return result, nil
 }
 
-// GetPMConversation returns one conversation and its messages to an active
-// participant, marking it read for the viewer.
-func (s *Service) GetPMConversation(ctx context.Context, viewer *auth.Viewer, conversationID int64) (PMConversationView, error) {
+// GetPMConversation returns one page of messages to an active participant,
+// marking it read through the last message on that page.
+func (s *Service) GetPMConversation(ctx context.Context, viewer *auth.Viewer, conversationID, page int64) (PMConversationView, error) {
 	userID, err := s.requirePMViewer(ctx, viewer)
 	if err != nil {
 		return PMConversationView{}, err
@@ -258,30 +303,25 @@ func (s *Service) GetPMConversation(ctx context.Context, viewer *auth.Viewer, co
 	if err != nil {
 		return PMConversationView{}, err
 	}
+	page = max(1, page)
+	offset, err := pmPageOffset(page)
+	if err != nil {
+		return PMConversationView{}, err
+	}
+	messages, total, err := s.store.ListPMMessagesForParticipant(ctx, conversation.ID, userID, DefaultPMPageSize, offset)
+	if err != nil {
+		return PMConversationView{}, err
+	}
+	totalPages, err := pmTotalPages(page, total)
+	if err != nil {
+		return PMConversationView{}, err
+	}
 	participants, err := s.store.ListPMParticipants(ctx, conversation.ID)
 	if err != nil {
 		return PMConversationView{}, err
 	}
-	users, usernames, err := pmUsers(ctx, s.store, participants)
+	usernames, err := pmUsernames(ctx, s.store, participants)
 	if err != nil {
-		return PMConversationView{}, err
-	}
-	messages, err := s.store.ListPMMessagesForParticipant(ctx, conversation.ID, userID)
-	if err != nil {
-		return PMConversationView{}, err
-	}
-	// Mark read only through the latest message included in this response so a
-	// message committed after the read query stays unread until it is viewed.
-	readAt := conversation.LastMessageAt
-	for _, message := range messages {
-		if message.CreatedAt.After(readAt) {
-			readAt = message.CreatedAt
-		}
-	}
-	if readAt.IsZero() {
-		readAt = time.Now().UTC()
-	}
-	if err := s.store.MarkPMParticipantRead(ctx, conversation.ID, userID, readAt); err != nil {
 		return PMConversationView{}, err
 	}
 	minutes, err := editWindowMinutes(ctx, s.store)
@@ -291,10 +331,6 @@ func (s *Service) GetPMConversation(ctx context.Context, viewer *auth.Viewer, co
 	now := time.Now().UTC()
 	views := make([]PMMessageView, 0, len(messages))
 	for _, message := range messages {
-		senderName := usernames[message.SenderUserID]
-		if senderName == "" {
-			senderName = "Unknown user"
-		}
 		canDelete := message.DeletedAt == nil && message.SenderUserID == userID &&
 			withinEditWindow(now, message.CreatedAt, minutes)
 		if message.DeletedAt != nil {
@@ -304,15 +340,23 @@ func (s *Service) GetPMConversation(ctx context.Context, viewer *auth.Viewer, co
 		views = append(views, PMMessageView{
 			Message:    message,
 			SenderID:   message.SenderUserID,
-			SenderName: senderName,
+			SenderName: pmUsername(usernames, message.SenderUserID),
 			CanDelete:  canDelete,
 		})
 	}
+	if len(messages) > 0 {
+		latest := messages[len(messages)-1]
+		if err := s.store.MarkPMParticipantRead(ctx, conversation.ID, userID, latest.CreatedAt, &latest.ID); err != nil {
+			return PMConversationView{}, err
+		}
+	}
 	return PMConversationView{
 		Conversation: conversation,
-		Participants: users,
+		Participants: pmUsers(participants, usernames),
 		Messages:     views,
 		CanReply:     viewer.CanWrite(),
+		Page:         page,
+		TotalPages:   totalPages,
 	}, nil
 }
 
@@ -399,12 +443,22 @@ func (s *Service) CreatePMConversation(ctx context.Context, viewer *auth.Viewer,
 		if err != nil {
 			return err
 		}
-		senderRead := now
-		if _, err := tx.EnsurePMParticipant(ctx, store.PMParticipant{
+		message, err := tx.CreatePMMessage(ctx, store.PMMessage{
 			ConversationID: conversation.ID,
-			UserID:         senderID,
-			JoinedAt:       now,
-			LastReadAt:     &senderRead,
+			SenderUserID:   senderID,
+			BodyMD:         body,
+			BodyHTML:       bodyHTML,
+			CreatedAt:      now,
+		})
+		if err != nil {
+			return err
+		}
+		if _, err := tx.EnsurePMParticipant(ctx, store.PMParticipant{
+			ConversationID:    conversation.ID,
+			UserID:            senderID,
+			JoinedAt:          now,
+			LastReadAt:        &message.CreatedAt,
+			LastReadMessageID: &message.ID,
 		}); err != nil {
 			return err
 		}
@@ -416,16 +470,6 @@ func (s *Service) CreatePMConversation(ctx context.Context, viewer *auth.Viewer,
 			}); err != nil {
 				return err
 			}
-		}
-		message, err := tx.CreatePMMessage(ctx, store.PMMessage{
-			ConversationID: conversation.ID,
-			SenderUserID:   senderID,
-			BodyMD:         body,
-			BodyHTML:       bodyHTML,
-			CreatedAt:      now,
-		})
-		if err != nil {
-			return err
 		}
 		payload := pmNotificationPayload("new_conversation", subject)
 		for _, recipient := range recipients {

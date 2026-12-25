@@ -172,11 +172,12 @@ type PmMessage struct {
 }
 
 type PmParticipant struct {
-	ConversationID int64
-	UserID         string
-	JoinedAt       time.Time
-	LastReadAt     sql.NullTime
-	LeftAt         sql.NullTime
+	ConversationID    int64
+	UserID            string
+	JoinedAt          time.Time
+	LastReadAt        sql.NullTime
+	LeftAt            sql.NullTime
+	LastReadMessageID sql.NullInt64
 }
 
 type Post struct {

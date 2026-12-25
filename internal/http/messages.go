@@ -48,7 +48,7 @@ func (h *handler) requirePMUse(w http.ResponseWriter, r *http.Request) bool {
 
 func (h *handler) renderMessageError(w http.ResponseWriter, r *http.Request, action string, err error) {
 	switch {
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, forum.ErrPageOutOfRange):
 		h.renderStatus(w, r, http.StatusNotFound, "Page not found", "The page you requested could not be found.")
 	case errors.Is(err, forum.ErrForbidden):
 		h.renderStatus(w, r, http.StatusForbidden, "Permission denied", "You do not have permission to perform that action.")
@@ -81,7 +81,7 @@ func (h *handler) messagesInbox(w http.ResponseWriter, r *http.Request) {
 	if box != "sent" {
 		box = "inbox"
 	}
-	inbox, err := h.forums.ListPMInbox(r.Context(), viewer, box)
+	inbox, err := h.forums.ListPMInbox(r.Context(), viewer, box, parsePageNumber(r.URL.Query().Get("page")))
 	if err != nil {
 		h.renderMessageError(w, r, "list_messages", err)
 		return
@@ -118,7 +118,7 @@ func (h *handler) messagesInbox(w http.ResponseWriter, r *http.Request) {
 	if box == "sent" {
 		canonical = "/messages?box=sent"
 	}
-	h.renderAccountPage(w, r, http.StatusOK, "Messages", canonical, func(page layouts.Page) templ.Component {
+	h.renderAccountPage(w, r, http.StatusOK, "Messages", pageHref(canonical, inbox.Page), func(page layouts.Page) templ.Component {
 		return pages.MessagesInbox(pages.MessagesInboxData{
 			Page:        page,
 			Breadcrumbs: breadcrumbs,
@@ -127,8 +127,9 @@ func (h *handler) messagesInbox(w http.ResponseWriter, r *http.Request) {
 			SentHref:    "/messages?box=sent",
 			ComposeHref: "/messages/new",
 			Rows:        rows,
-			Total:       int64(len(rows)),
+			Total:       inbox.Total,
 			UnreadCount: inbox.UnreadCount,
+			Pagination:  paginationData(canonical, inbox.Page, inbox.TotalPages),
 		})
 	})
 }
@@ -224,11 +225,11 @@ func (h *handler) messageConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	viewer := appauth.ViewerFromContext(r.Context())
-	h.renderMessageConversation(w, r, viewer, conversationID, "", "", http.StatusOK)
+	h.renderMessageConversation(w, r, viewer, conversationID, parsePageNumber(r.URL.Query().Get("page")), "", "", http.StatusOK)
 }
 
-func (h *handler) renderMessageConversation(w http.ResponseWriter, r *http.Request, viewer *appauth.Viewer, conversationID int64, replyBody, replyError string, status int) {
-	view, err := h.forums.GetPMConversation(r.Context(), viewer, conversationID)
+func (h *handler) renderMessageConversation(w http.ResponseWriter, r *http.Request, viewer *appauth.Viewer, conversationID, pageNumber int64, replyBody, replyError string, status int) {
+	view, err := h.forums.GetPMConversation(r.Context(), viewer, conversationID, pageNumber)
 	if err != nil {
 		h.renderMessageError(w, r, "view_conversation", err)
 		return
@@ -259,7 +260,7 @@ func (h *handler) renderMessageConversation(w http.ResponseWriter, r *http.Reque
 			card.SenderHref = userHref(forum.UserSummary{ID: item.SenderID, Username: item.SenderName})
 		}
 		if item.CanDelete {
-			card.DeleteAction = fmt.Sprintf("/messages/%d/messages/%d/delete", view.Conversation.ID, message.ID)
+			card.DeleteAction = pageHref(fmt.Sprintf("/messages/%d/messages/%d/delete", view.Conversation.ID, message.ID), view.Page)
 		}
 		cards = append(cards, card)
 	}
@@ -269,7 +270,7 @@ func (h *handler) renderMessageConversation(w http.ResponseWriter, r *http.Reque
 		{Label: "Messages", Href: "/messages"},
 		{Label: view.Conversation.Subject},
 	}
-	h.renderAccountPage(w, r, status, view.Conversation.Subject, canonical, func(page layouts.Page) templ.Component {
+	h.renderAccountPage(w, r, status, view.Conversation.Subject, pageHref(canonical, view.Page), func(page layouts.Page) templ.Component {
 		return pages.MessageConversation(pages.MessageConversationData{
 			Page:           page,
 			Breadcrumbs:    breadcrumbs,
@@ -278,8 +279,9 @@ func (h *handler) renderMessageConversation(w http.ResponseWriter, r *http.Reque
 			Subject:        view.Conversation.Subject,
 			Participants:   pmParticipantNames(view.Participants),
 			Messages:       cards,
+			Pagination:     paginationData(canonical, view.Page, view.TotalPages),
 			CanReply:       view.CanReply,
-			ReplyAction:    fmt.Sprintf("/messages/%d/replies", view.Conversation.ID),
+			ReplyAction:    pageHref(canonical+"/replies", view.Page),
 			ReplyBody:      replyBody,
 			ReplyError:     replyError,
 		})
@@ -307,7 +309,7 @@ func (h *handler) messageReplySubmit(w http.ResponseWriter, r *http.Request) {
 	result, err := h.forums.CreatePMReply(r.Context(), viewer, conversationID, bodyRaw)
 	if err != nil {
 		if errors.Is(err, forum.ErrValidation) {
-			h.renderMessageConversation(w, r, viewer, conversationID, bodyRaw, errorMessage(err), http.StatusBadRequest)
+			h.renderMessageConversation(w, r, viewer, conversationID, parsePageNumber(r.URL.Query().Get("page")), bodyRaw, errorMessage(err), http.StatusBadRequest)
 			return
 		}
 		h.renderMessageError(w, r, "reply_message", err)
@@ -336,5 +338,6 @@ func (h *handler) messageDelete(w http.ResponseWriter, r *http.Request) {
 		h.renderMessageError(w, r, "delete_message", err)
 		return
 	}
-	h.redirectWithFlash(w, r, fmt.Sprintf("/messages/%d", conversationID), "success", "Message deleted.")
+	location := pageHref(fmt.Sprintf("/messages/%d", conversationID), parsePageNumber(r.URL.Query().Get("page")))
+	h.redirectWithFlash(w, r, location, "success", "Message deleted.")
 }

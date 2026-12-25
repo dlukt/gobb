@@ -28,6 +28,7 @@ type MessagesInboxData struct {
 	Rows        []MessageInboxRow
 	Total       int64
 	UnreadCount int64
+	Pagination  partials.PaginationData
 }
 
 // NewMessageData is the compose private-message form page model.
@@ -65,6 +66,7 @@ type MessageConversationData struct {
 	Subject        string
 	Participants   string
 	Messages       []MessageCard
+	Pagination     partials.PaginationData
 	CanReply       bool
 	ReplyAction    string
 	ReplyBody      string
