@@ -15,7 +15,6 @@ import (
 	"github.com/dlukt/gobb/internal/auth"
 	"github.com/dlukt/gobb/internal/config"
 	"github.com/dlukt/gobb/internal/database"
-	"github.com/dlukt/gobb/internal/seed"
 	"golang.org/x/term"
 )
 
@@ -94,16 +93,7 @@ func runCreateAdmin(ctx context.Context, args []string, getenv func(string) stri
 		return err
 	}
 	defer func() { _ = db.Close() }()
-	if cfg.AutoMigrate {
-		if err := db.MigrateForum(ctx); err != nil {
-			return err
-		}
-	}
-	st, err := openStore(db)
-	if err != nil {
-		return err
-	}
-	if err := seed.Apply(ctx, st); err != nil {
+	if _, err := prepareForum(ctx, db, cfg.AutoMigrate); err != nil {
 		return err
 	}
 
