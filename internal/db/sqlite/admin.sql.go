@@ -11,6 +11,21 @@ import (
 	"time"
 )
 
+const countAdminUsers = `-- name: CountAdminUsers :one
+SELECT COUNT(*)
+FROM users
+WHERE CAST(?1 AS TEXT) = ''
+   OR instr(lower(username), lower(?1)) > 0
+   OR instr(lower(email), lower(?1)) > 0
+`
+
+func (q *Queries) CountAdminUsers(ctx context.Context, search string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAdminUsers, search)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createBan = `-- name: CreateBan :one
 INSERT INTO bans (user_id, email, ip, reason, expires_at, created_by, revoked_at, revoked_by, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -295,14 +310,23 @@ func (q *Queries) HasUsableAdministrator(ctx context.Context, now sql.NullTime) 
 	return usable, err
 }
 
-const listAdminUsers = `-- name: ListAdminUsers :many
+const listAdminUsersPage = `-- name: ListAdminUsersPage :many
 SELECT id, username, email, role, is_verified, created_at, updated_at, verified_at, last_login_at
 FROM users
+WHERE CAST(?1 AS TEXT) = ''
+   OR instr(lower(username), lower(?1)) > 0
+   OR instr(lower(email), lower(?1)) > 0
 ORDER BY username COLLATE NOCASE, id
-LIMIT 200
+LIMIT ?3 OFFSET ?2
 `
 
-type ListAdminUsersRow struct {
+type ListAdminUsersPageParams struct {
+	Search      string
+	OffsetCount int64
+	LimitCount  int64
+}
+
+type ListAdminUsersPageRow struct {
 	ID          string
 	Username    string
 	Email       string
@@ -314,15 +338,15 @@ type ListAdminUsersRow struct {
 	LastLoginAt sql.NullString
 }
 
-func (q *Queries) ListAdminUsers(ctx context.Context) ([]ListAdminUsersRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAdminUsers)
+func (q *Queries) ListAdminUsersPage(ctx context.Context, arg ListAdminUsersPageParams) ([]ListAdminUsersPageRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAdminUsersPage, arg.Search, arg.OffsetCount, arg.LimitCount)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListAdminUsersRow
+	var items []ListAdminUsersPageRow
 	for rows.Next() {
-		var i ListAdminUsersRow
+		var i ListAdminUsersPageRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Username,
@@ -605,65 +629,6 @@ func (q *Queries) RevokeBan(ctx context.Context, arg RevokeBanParams) (Ban, erro
 		&i.CreatedAt,
 	)
 	return i, err
-}
-
-const searchAdminUsers = `-- name: SearchAdminUsers :many
-SELECT id, username, email, role, is_verified, created_at, updated_at, verified_at, last_login_at
-FROM users
-WHERE instr(lower(username), lower(?)) > 0
-   OR instr(lower(email), lower(?)) > 0
-ORDER BY username COLLATE NOCASE, id
-LIMIT 200
-`
-
-type SearchAdminUsersParams struct {
-	LOWER   string
-	LOWER_2 string
-}
-
-type SearchAdminUsersRow struct {
-	ID          string
-	Username    string
-	Email       string
-	Role        string
-	IsVerified  int64
-	CreatedAt   string
-	UpdatedAt   string
-	VerifiedAt  sql.NullString
-	LastLoginAt sql.NullString
-}
-
-func (q *Queries) SearchAdminUsers(ctx context.Context, arg SearchAdminUsersParams) ([]SearchAdminUsersRow, error) {
-	rows, err := q.db.QueryContext(ctx, searchAdminUsers, arg.LOWER, arg.LOWER_2)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []SearchAdminUsersRow
-	for rows.Next() {
-		var i SearchAdminUsersRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Username,
-			&i.Email,
-			&i.Role,
-			&i.IsVerified,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.VerifiedAt,
-			&i.LastLoginAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const updateRank = `-- name: UpdateRank :one

@@ -97,25 +97,31 @@ func runAdmin(t *testing.T, factory Factory) {
 		}); err != nil {
 			t.Fatalf("LockSettingsGate: %v", err)
 		}
-		users, err := s.ListAdminUsers(ctx, "")
+		users, total, err := s.ListAdminUsersPage(ctx, "", 1, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(users) != 1 || users[0].ID != userID {
-			t.Fatalf("ListAdminUsers = %+v", users)
+		if len(users) != 1 || total != 1 || users[0].ID != userID {
+			t.Fatalf("ListAdminUsersPage = %+v/%d", users, total)
 		}
 		for _, query := range []string{strings.ToUpper(account.Username), strings.ToUpper(account.Email), account.Email[:3]} {
-			found, err := s.ListAdminUsers(ctx, query)
+			found, total, err := s.ListAdminUsersPage(ctx, query, 1, 0)
 			if err != nil {
-				t.Fatalf("ListAdminUsers(%q): %v", query, err)
+				t.Fatalf("ListAdminUsersPage(%q): %v", query, err)
 			}
-			if len(found) != 1 || found[0].ID != userID {
-				t.Fatalf("ListAdminUsers(%q) = %+v, want user %s", query, found, userID)
+			if len(found) != 1 || total != 1 || found[0].ID != userID {
+				t.Fatalf("ListAdminUsersPage(%q) = %+v/%d, want user %s", query, found, total, userID)
 			}
 		}
-		none, err := s.ListAdminUsers(ctx, "definitely-no-such-user")
-		if err != nil || len(none) != 0 {
-			t.Fatalf("ListAdminUsers(no match) = %+v, %v", none, err)
+		for _, query := range []string{"definitely-no-such-user", "%"} {
+			none, total, err := s.ListAdminUsersPage(ctx, query, 1, 0)
+			if err != nil || total != 0 || len(none) != 0 {
+				t.Fatalf("ListAdminUsersPage(%q) = %+v/%d, %v; want no matches", query, none, total, err)
+			}
+		}
+		none, total, err := s.ListAdminUsersPage(ctx, account.Email, 1, 1)
+		if err != nil || total != 1 || len(none) != 0 {
+			t.Fatalf("ListAdminUsersPage(past the last match) = %+v/%d, %v", none, total, err)
 		}
 	})
 

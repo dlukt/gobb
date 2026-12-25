@@ -29,19 +29,21 @@ DELETE FROM ranks
 WHERE id = ?
 RETURNING id;
 
--- name: ListAdminUsers :many
-SELECT id, username, email, role, is_verified, created_at, updated_at, verified_at, last_login_at
+-- name: CountAdminUsers :one
+SELECT COUNT(*)
 FROM users
-ORDER BY username COLLATE NOCASE, id
-LIMIT 200;
+WHERE CAST(sqlc.arg(search) AS TEXT) = ''
+   OR instr(lower(username), lower(sqlc.arg(search))) > 0
+   OR instr(lower(email), lower(sqlc.arg(search))) > 0;
 
--- name: SearchAdminUsers :many
+-- name: ListAdminUsersPage :many
 SELECT id, username, email, role, is_verified, created_at, updated_at, verified_at, last_login_at
 FROM users
-WHERE instr(lower(username), lower(?)) > 0
-   OR instr(lower(email), lower(?)) > 0
+WHERE CAST(sqlc.arg(search) AS TEXT) = ''
+   OR instr(lower(username), lower(sqlc.arg(search))) > 0
+   OR instr(lower(email), lower(sqlc.arg(search))) > 0
 ORDER BY username COLLATE NOCASE, id
-LIMIT 200;
+LIMIT sqlc.arg(limit_count) OFFSET sqlc.arg(offset_count);
 
 -- name: LockAdminUserByID :one
 SELECT id, username, email, role, is_verified, created_at, updated_at, verified_at, last_login_at

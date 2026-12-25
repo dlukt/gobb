@@ -134,7 +134,7 @@ func testUserAdmin(t *testing.T, h *testdb.Harness) {
 	users := admin.NewUserService(fx.st, h.Auth)
 	groups := admin.NewGroupService(fx.st, h.Auth)
 
-	if _, err := users.ListUsers(ctx, fx.member, ""); !errors.Is(err, admin.ErrForbidden) {
+	if _, err := users.ListUsers(ctx, fx.member, "", 1); !errors.Is(err, admin.ErrForbidden) {
 		t.Fatalf("member ListUsers error = %v, want ErrForbidden", err)
 	}
 	if _, err := users.GetUser(ctx, fx.member, fx.memberID); !errors.Is(err, admin.ErrForbidden) {
@@ -144,19 +144,19 @@ func testUserAdmin(t *testing.T, h *testdb.Harness) {
 		t.Fatalf("member UpdateUsername error = %v, want ErrForbidden", err)
 	}
 
-	accounts, err := users.ListUsers(ctx, fx.admin, "")
+	accounts, err := users.ListUsers(ctx, fx.admin, "", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(accounts) != 3 {
+	if len(accounts.Users) != 3 || accounts.Total != 3 || accounts.First != 1 || accounts.Last != 3 {
 		t.Fatalf("ListUsers = %+v, want 3", accounts)
 	}
-	found, err := users.ListUsers(ctx, fx.admin, strings.ToUpper(fx.memberName))
-	if err != nil || len(found) != 1 || found[0].ID != fx.memberID {
+	found, err := users.ListUsers(ctx, fx.admin, strings.ToUpper(fx.memberName), 1)
+	if err != nil || found.Total != 1 || len(found.Users) != 1 || found.Users[0].ID != fx.memberID {
 		t.Fatalf("ListUsers search username = %+v, %v", found, err)
 	}
-	found, err = users.ListUsers(ctx, fx.admin, "TARGET@EXAMPLE.COM")
-	if err != nil || len(found) != 1 || found[0].ID != fx.memberID {
+	found, err = users.ListUsers(ctx, fx.admin, "TARGET@EXAMPLE.COM", 1)
+	if err != nil || found.Total != 1 || len(found.Users) != 1 || found.Users[0].ID != fx.memberID {
 		t.Fatalf("ListUsers search email = %+v, %v", found, err)
 	}
 

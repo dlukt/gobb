@@ -617,7 +617,9 @@ type Store interface {
 	UpdateRank(ctx context.Context, rank Rank) (Rank, error)
 	DeleteRank(ctx context.Context, id int64) error
 
-	ListAdminUsers(ctx context.Context, search string) ([]AdminUser, error)
+	// ListAdminUsersPage returns a page and the total matching a case-insensitive
+	// username or email substring, ordered by username then ID.
+	ListAdminUsersPage(ctx context.Context, search string, limit, offset int64) ([]AdminUser, int64, error)
 	GetAdminUserByID(ctx context.Context, userID string) (AdminUser, error)
 	LockAdminUserByID(ctx context.Context, userID string) (AdminUser, error)
 
