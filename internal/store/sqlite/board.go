@@ -854,6 +854,19 @@ func (s *Store) MoveTopic(ctx context.Context, topicID, forumID int64, slug stri
 	return convertTopic(row), nil
 }
 
+func (s *Store) RenameTopic(ctx context.Context, topicID int64, title, slug string, updatedAt time.Time) (store.Topic, error) {
+	row, err := s.q.RenameTopic(ctx, dbgen.RenameTopicParams{
+		ID: topicID, Title: title, Slug: slug, UpdatedAt: updatedAt.UTC(),
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Topic{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Topic{}, err
+	}
+	return convertTopic(row), nil
+}
+
 func (s *Store) UpdateTopicNextPostNumber(ctx context.Context, topicID, nextPostNumber int64, updatedAt time.Time) (store.Topic, error) {
 	updatedAt = updatedAt.UTC()
 	if updatedAt.IsZero() {

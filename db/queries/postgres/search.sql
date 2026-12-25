@@ -22,6 +22,11 @@ UPDATE post_search
 SET forum_id = sqlc.arg(forum_id)::bigint
 WHERE topic_id = sqlc.arg(topic_id)::bigint;
 
+-- name: UpdatePostSearchTitleByTopic :exec
+UPDATE post_search
+SET title = sqlc.arg(title)
+WHERE topic_id = sqlc.arg(topic_id)::bigint;
+
 -- name: ListPostSearchSources :many
 SELECT p.id AS post_id, p.topic_id, p.forum_id, t.title, p.body_md
 FROM posts p

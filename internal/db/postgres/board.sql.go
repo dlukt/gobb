@@ -2025,6 +2025,56 @@ func (q *Queries) RecordTopicReply(ctx context.Context, arg RecordTopicReplyPara
 	return i, err
 }
 
+const renameTopic = `-- name: RenameTopic :one
+UPDATE topics
+SET title = $1, slug = $2, updated_at = $3::timestamptz
+WHERE id = $4::bigint
+RETURNING id, forum_id, author_user_id, title, slug, is_pinned, pinned_at, is_locked, locked_at,
+          merged_into_topic_id, moved_from_forum_id, reply_count, view_count, next_post_number,
+          last_post_id, last_post_at, last_poster_user_id, deleted_at, deleted_by, created_at, updated_at
+`
+
+type RenameTopicParams struct {
+	Title     string
+	Slug      string
+	UpdatedAt time.Time
+	TopicID   int64
+}
+
+func (q *Queries) RenameTopic(ctx context.Context, arg RenameTopicParams) (Topic, error) {
+	row := q.db.QueryRow(ctx, renameTopic,
+		arg.Title,
+		arg.Slug,
+		arg.UpdatedAt,
+		arg.TopicID,
+	)
+	var i Topic
+	err := row.Scan(
+		&i.ID,
+		&i.ForumID,
+		&i.AuthorUserID,
+		&i.Title,
+		&i.Slug,
+		&i.IsPinned,
+		&i.PinnedAt,
+		&i.IsLocked,
+		&i.LockedAt,
+		&i.MergedIntoTopicID,
+		&i.MovedFromForumID,
+		&i.ReplyCount,
+		&i.ViewCount,
+		&i.NextPostNumber,
+		&i.LastPostID,
+		&i.LastPostAt,
+		&i.LastPosterUserID,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const restorePost = `-- name: RestorePost :one
 UPDATE posts
 SET deleted_at = NULL,

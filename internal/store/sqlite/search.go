@@ -15,6 +15,7 @@ const (
 	deletePostSearchSQL             = `DELETE FROM post_search WHERE rowid = ?`
 	clearPostSearchSQL              = `DELETE FROM post_search`
 	updatePostSearchForumByTopicSQL = `UPDATE post_search SET forum_id = ? WHERE rowid IN (SELECT id FROM posts WHERE topic_id = ?)`
+	updatePostSearchTitleByTopicSQL = `UPDATE post_search SET title = ? WHERE rowid IN (SELECT id FROM posts WHERE topic_id = ?)`
 
 	searchPostsSelect = `SELECT p.id, p.topic_id, p.forum_id, p.author_user_id, p.post_number,
        p.created_at, post_search.body,
@@ -56,6 +57,11 @@ func (s *Store) LockPostSearchForRebuild(ctx context.Context) error {
 
 func (s *Store) UpdatePostSearchForumByTopic(ctx context.Context, topicID, forumID int64) error {
 	_, err := s.conn.ExecContext(ctx, updatePostSearchForumByTopicSQL, forumID, topicID)
+	return err
+}
+
+func (s *Store) UpdatePostSearchTitleByTopic(ctx context.Context, topicID int64, title string) error {
+	_, err := s.conn.ExecContext(ctx, updatePostSearchTitleByTopicSQL, title, topicID)
 	return err
 }
 

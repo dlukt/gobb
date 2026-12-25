@@ -2,15 +2,18 @@ package http
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/deicod/auth/core"
+	"github.com/dlukt/gobb/internal/forum"
 	"github.com/dlukt/gobb/internal/store"
 	"github.com/dlukt/gobb/internal/testboard"
 )
@@ -74,6 +77,148 @@ func setPostCreatedAt(t *testing.T, fx *accountFixture, postID int64, at time.Ti
 	if err != nil {
 		t.Fatalf("set post created_at: %v", err)
 	}
+}
+
+func TestRenameTopicThroughOpeningPostEdit(t *testing.T) {
+	runAccountDBTests(t, func(t *testing.T, fx *accountFixture) {
+		ctx := context.Background()
+		wf := newWriteFixture(t, fx)
+		board := wf.board.Forums["general"]
+		if err := fx.store.SetSetting(ctx, "posting.flood_interval_seconds", "0"); err != nil {
+			t.Fatal(err)
+		}
+		const originalTitle = "Echinacea notes"
+		const collisionTitle = "Camellia archive"
+		const moderatorTitle = "Saxifrage appendix"
+		topic, first := createHTTPTopic(t, wf, board, originalTitle, "Opening post body")
+		collision, _ := createHTTPTopic(t, wf, board, collisionTitle, "Another discussion")
+		originalPath := topicHref(topic)
+		editPath := fmt.Sprintf("/posts/%d/edit", first.ID)
+		bob := loginAccountClient(t, fx, "bob@example.com", testboard.TestPassword)
+		reply := bob.postForm(fmt.Sprintf("/t/%d/replies", topic.ID), url.Values{"body": {"Independent reply"}})
+		if reply.Code != http.StatusSeeOther {
+			t.Fatalf("reply status = %d, want 303", reply.Code)
+		}
+		replyID := postIDFromLocation(t, reply.Header().Get("Location"))
+		replyEdit := fmt.Sprintf("/posts/%d/edit", replyID)
+		if form := wf.alice.get(editPath); form.Code != http.StatusOK {
+			t.Fatalf("author edit form status = %d, want 200", form.Code)
+		} else {
+			mustContainAll(t, form.Body.String(), `name="title"`, `value="`+originalTitle+`"`)
+		}
+		if form := bob.get(replyEdit); form.Code != http.StatusOK {
+			t.Fatalf("reply edit form status = %d, want 200", form.Code)
+		} else {
+			mustContainNone(t, form.Body.String(), `name="title"`)
+		}
+		for _, path := range []string{editPath, replyEdit} {
+			forged := bob.postForm(path, url.Values{"title": {collisionTitle}, "body": {"Unauthorized edit"}})
+			if forged.Code != http.StatusForbidden {
+				t.Fatalf("unauthorized rename via %s status = %d, want 403", path, forged.Code)
+			}
+		}
+
+		service := forum.NewService(fx.store)
+		requestedTitle := collisionTitle
+		if _, err := service.EditPostWithInput(ctx, wf.board.Viewers["bob"], replyID, forum.PostEditInput{
+			Body: "Unauthorized edit", TopicTitle: &requestedTitle,
+		}); !errors.Is(err, forum.ErrForbidden) {
+			t.Fatalf("rename via reply service error = %v, want ErrForbidden", err)
+		}
+		assertSearch := func(query, title string, wantIDs ...int64) {
+			t.Helper()
+			page, err := service.Search(ctx, wf.board.Viewers["guest"], forum.SearchInput{Query: query})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var matched []int64
+			for _, result := range page.Results {
+				if result.TopicID != topic.ID {
+					continue
+				}
+				if result.TopicTitle != title {
+					t.Fatalf("search %q title = %q, want %q", query, result.TopicTitle, title)
+				}
+				matched = append(matched, result.PostID)
+			}
+			if len(matched) != len(wantIDs) {
+				t.Fatalf("search %q matched posts %v, want %v", query, matched, wantIDs)
+			}
+			for _, id := range wantIDs {
+				if !slices.Contains(matched, id) {
+					t.Fatalf("search %q matched posts %v, want %v", query, matched, wantIDs)
+				}
+			}
+		}
+		assertSearch("echinacea", originalTitle, first.ID, replyID)
+		invalid := wf.alice.postForm(editPath, url.Values{"title": {" "}, "body": {"Body on invalid submission"}})
+		if invalid.Code != http.StatusBadRequest {
+			t.Fatalf("blank title status = %d, want 400", invalid.Code)
+		}
+		mustContainAll(t, invalid.Body.String(), `id="edit-title-error"`, "Enter a topic title.", "Body on invalid submission")
+		if stored, err := fx.store.GetPostByID(ctx, first.ID); err != nil || stored.BodyMD != first.BodyMD {
+			t.Fatalf("invalid rename changed opening post = %+v, %v", stored, err)
+		}
+
+		assertRedirect := func(client *accountClient, path, location string, status int) {
+			t.Helper()
+			rec := client.get(path)
+			if rec.Code != status || rec.Header().Get("Location") != location {
+				t.Fatalf("GET %s redirect = %d %q, want %d %q", path, rec.Code, rec.Header().Get("Location"), status, location)
+			}
+		}
+		renamedPath := fmt.Sprintf("/t/%d-%s-2", topic.ID, collision.Slug)
+		firstAnchor := fmt.Sprintf("#post-%d", first.ID)
+		replyAnchor := fmt.Sprintf("#post-%d", replyID)
+		authorRename := wf.alice.postForm(editPath, url.Values{
+			"title": {" " + collisionTitle + " "}, "original_title": {originalTitle}, "body": {"Revised opening body"},
+		})
+		if authorRename.Code != http.StatusSeeOther || authorRename.Header().Get("Location") != renamedPath+firstAnchor {
+			t.Fatalf("author rename redirect = %d %q", authorRename.Code, authorRename.Header().Get("Location"))
+		}
+		assertRedirect(bob, originalPath+"?page=1", renamedPath+"?page=1", http.StatusMovedPermanently)
+		assertRedirect(bob, fmt.Sprintf("/p/%d", first.ID), renamedPath+firstAnchor, http.StatusFound)
+		assertRedirect(bob, fmt.Sprintf("/p/%d", replyID), renamedPath+replyAnchor, http.StatusFound)
+		if page := bob.get(renamedPath); page.Code != http.StatusOK {
+			t.Fatalf("renamed topic status = %d, want 200", page.Code)
+		} else {
+			mustContainAll(t, page.Body.String(), "<h1>"+collisionTitle+"</h1>", "Revised opening body", "Independent reply")
+		}
+		assertSearch("echinacea", "")
+		assertSearch("camellia", collisionTitle, first.ID, replyID)
+		if other, err := fx.store.GetTopicByID(ctx, collision.ID); err != nil || other.Slug != collision.Slug {
+			t.Fatalf("rename changed colliding topic = %+v, %v", other, err)
+		}
+
+		staleEdit := wf.alice.postForm(editPath, url.Values{
+			"title": {originalTitle}, "original_title": {originalTitle}, "body": {"Body-only edit from an older form"},
+		})
+		if staleEdit.Code != http.StatusSeeOther || staleEdit.Header().Get("Location") != renamedPath+firstAnchor {
+			t.Fatalf("body-only edit from stale form redirect = %d %q", staleEdit.Code, staleEdit.Header().Get("Location"))
+		}
+
+		setPostCreatedAt(t, fx, first.ID, time.Now().Add(-2*time.Hour))
+		values := url.Values{"title": {moderatorTitle}, "body": {"Moderated opening body"}}
+		if expired := wf.alice.postForm(editPath, values); expired.Code != http.StatusForbidden {
+			t.Fatalf("expired author rename status = %d, want 403", expired.Code)
+		}
+		moderators := wf.board.Groups["moderators"]
+		if err := fx.store.EnsureUserGroup(ctx, wf.bobID, moderators.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := fx.store.EnsureForumPermission(ctx, board.ID, moderators.ID, string(forum.PermissionModerate)); err != nil {
+			t.Fatal(err)
+		}
+		moderatedPath := fmt.Sprintf("/t/%d-saxifrage-appendix", topic.ID)
+		modRename := bob.postForm(editPath, values)
+		if modRename.Code != http.StatusSeeOther || modRename.Header().Get("Location") != moderatedPath+firstAnchor {
+			t.Fatalf("moderator rename redirect = %d %q", modRename.Code, modRename.Header().Get("Location"))
+		}
+		assertRedirect(bob, renamedPath, moderatedPath, http.StatusMovedPermanently)
+		assertRedirect(bob, fmt.Sprintf("/p/%d", replyID), moderatedPath+replyAnchor, http.StatusFound)
+		assertSearch("camellia", "")
+		assertSearch("saxifrage", moderatorTitle, first.ID, replyID)
+	})
 }
 
 func TestEditPostHTTPFlow(t *testing.T) {

@@ -491,7 +491,7 @@ func (s *Service) MoveTopic(ctx context.Context, viewer *auth.Viewer, topicID, d
 			return ErrForumArchived
 		}
 		actorID := string(effective.User.ID)
-		slug, err := uniqueSlugForForum(ctx, tx, destForum.ID, topic.Slug)
+		slug, err := uniqueSlugForForum(ctx, tx, destForum.ID, topic.Slug, 0)
 		if err != nil {
 			return err
 		}

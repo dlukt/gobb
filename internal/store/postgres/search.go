@@ -40,6 +40,13 @@ func (s *Store) UpdatePostSearchForumByTopic(ctx context.Context, topicID, forum
 	})
 }
 
+func (s *Store) UpdatePostSearchTitleByTopic(ctx context.Context, topicID int64, title string) error {
+	return s.q.UpdatePostSearchTitleByTopic(ctx, dbgen.UpdatePostSearchTitleByTopicParams{
+		TopicID: topicID,
+		Title:   title,
+	})
+}
+
 func (s *Store) ListPostSearchSources(ctx context.Context) ([]store.PostSearchSource, error) {
 	rows, err := s.q.ListPostSearchSources(ctx)
 	if err != nil {

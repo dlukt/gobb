@@ -23,6 +23,25 @@ templ EditPost(data EditPostData) {
 				@card.Content(card.ContentProps{Class: "space-y-4"}) {
 					<form id="edit-post-form" method="post" action={ templ.SafeURL(data.Action) } enctype="multipart/form-data" class="space-y-4" novalidate data-signals="{previewPending: false}">
 						@partials.CSRFInput()
+						if data.CanRenameTopic {
+							<input type="hidden" name="original_title" value={ data.OriginalTitle }/>
+							<div class="space-y-1.5">
+								@label.Label(label.Props{For: "edit-title"}) {
+									Topic title
+								}
+								@input.Input(input.Props{
+									ID:         "edit-title",
+									Name:       "title",
+									Type:       "text",
+									Value:      data.Title,
+									Required:   true,
+									Attributes: inputAttributes("", inputDescribedBy("", "edit-title-error", data.TitleError != ""), data.TitleError != ""),
+								})
+								if data.TitleError != "" {
+									<p id="edit-title-error" role="alert" class="text-sm text-destructive">{ data.TitleError }</p>
+								}
+							</div>
+						}
 						<div class="space-y-1.5">
 							@label.Label(label.Props{For: "edit-body"}) {
 								Message

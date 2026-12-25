@@ -48,7 +48,17 @@ type PostEditView struct {
 	Attachments       []store.Attachment
 	Revisions         []store.PostRevision
 	CanModerate       bool
+	CanRenameTopic    bool
 	EditWindowMinutes int64
+}
+
+// PostEditInput describes a post edit and optional changes to its topic and attachments.
+type PostEditInput struct {
+	Body                 string
+	Reason               string
+	TopicTitle           *string
+	AttachmentIDs        []int64
+	RemovedAttachmentIDs []int64
 }
 
 // PostEditResult is the updated post and its topic/forum context.
@@ -286,6 +296,7 @@ func loadEditablePost(ctx context.Context, st store.Store, viewer *auth.Viewer, 
 		Forum:             board,
 		Attachments:       attachments,
 		CanModerate:       isModerator,
+		CanRenameTopic:    canRenameTopic(topic, post, string(viewer.User.ID), isModerator),
 		EditWindowMinutes: minutes,
 	}
 	if isModerator && includeRevisions {
@@ -298,6 +309,10 @@ func loadEditablePost(ctx context.Context, st store.Store, viewer *auth.Viewer, 
 	return view, nil
 }
 
+func canRenameTopic(topic store.Topic, post store.Post, userID string, isModerator bool) bool {
+	return post.PostNumber == 1 && (isModerator || topic.AuthorUserID == userID)
+}
+
 // EditPost validates and saves an edit to the viewer's own post (or any post
 // for a moderator), snapshotting the previous body as a revision first.
 func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int64, rawBody, rawReason string, attachmentIDs ...int64) (PostEditResult, error) {
@@ -307,16 +322,30 @@ func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int6
 // EditPostWithAttachments saves the edit, binding pending uploads and removing
 // published attachments in the same transaction.
 func (s *Service) EditPostWithAttachments(ctx context.Context, viewer *auth.Viewer, postID int64, rawBody, rawReason string, attachmentIDs, removedIDs []int64) (PostEditResult, error) {
+	return s.EditPostWithInput(ctx, viewer, postID, PostEditInput{
+		Body: rawBody, Reason: rawReason, AttachmentIDs: attachmentIDs, RemovedAttachmentIDs: removedIDs,
+	})
+}
+
+// EditPostWithInput saves a post edit and any opening-post title change together.
+func (s *Service) EditPostWithInput(ctx context.Context, viewer *auth.Viewer, postID int64, input PostEditInput) (PostEditResult, error) {
 	if !viewer.IsAuthenticated() || !viewer.CanWrite() {
 		return PostEditResult{}, ErrForbidden
 	}
-	body, err := ValidatePostBody(rawBody)
+	body, err := ValidatePostBody(input.Body)
 	if err != nil {
 		return PostEditResult{}, err
 	}
-	reason, err := ValidateEditReason(rawReason)
+	reason, err := ValidateEditReason(input.Reason)
 	if err != nil {
 		return PostEditResult{}, err
+	}
+	var title string
+	if input.TopicTitle != nil {
+		title, err = ValidateTopicTitle(*input.TopicTitle)
+		if err != nil {
+			return PostEditResult{}, err
+		}
 	}
 	// Mentions added by editing are linked in the rendered body but do not
 	// emit new notifications; mention notifications are only created when a
@@ -412,7 +441,7 @@ func (s *Service) EditPostWithAttachments(ctx context.Context, viewer *auth.View
 			if !isOwner && !isModerator {
 				return ErrForbidden
 			}
-			if len(attachmentIDs) > 0 && !permissions.Has(PermissionAttach) {
+			if len(input.AttachmentIDs) > 0 && !permissions.Has(PermissionAttach) {
 				return ErrForbidden
 			}
 			minutes, err := editWindowMinutes(ctx, tx)
@@ -423,11 +452,36 @@ func (s *Service) EditPostWithAttachments(ctx context.Context, viewer *auth.View
 			if !isModerator && !windowOpen {
 				return ErrEditWindowExpired
 			}
+			if input.TopicTitle != nil && !canRenameTopic(topic, post, editorID, isModerator) {
+				return ErrForbidden
+			}
+			renaming := input.TopicTitle != nil && title != topic.Title
 			if isModerator && (!isOwner || !windowOpen) {
-				if err := insertModerationAudit(ctx, tx, editorID, ActionModerateEditPost, post.ID, board.ID, map[string]any{
+				metadata := map[string]any{
 					"edit_reason":     reason,
 					"override_window": !windowOpen,
-				}); err != nil {
+				}
+				if renaming {
+					metadata["old_topic_title"] = topic.Title
+					metadata["new_topic_title"] = title
+				}
+				if err := insertModerationAudit(ctx, tx, editorID, ActionModerateEditPost, post.ID, board.ID, metadata); err != nil {
+					return err
+				}
+			}
+			if renaming {
+				slug := topic.Slug
+				if base := slugifyTopicTitle(title); base != slugifyTopicTitle(topic.Title) {
+					slug, err = uniqueSlugForForum(ctx, tx, topic.ForumID, base, topic.ID)
+					if err != nil {
+						return err
+					}
+				}
+				topic, err = tx.RenameTopic(ctx, topic.ID, title, slug, now)
+				if err != nil {
+					return err
+				}
+				if err := tx.UpdatePostSearchTitleByTopic(ctx, topic.ID, topic.Title); err != nil {
 					return err
 				}
 			}
@@ -447,18 +501,18 @@ func (s *Service) EditPostWithAttachments(ctx context.Context, viewer *auth.View
 			if err := syncPostSearch(ctx, tx, updated, topic.Title); err != nil {
 				return err
 			}
-			if len(removedIDs) > 0 {
-				removed, err = markPublishedAttachmentsRemoved(ctx, tx, post.ID, removedIDs, now)
+			if len(input.RemovedAttachmentIDs) > 0 {
+				removed, err = markPublishedAttachmentsRemoved(ctx, tx, post.ID, input.RemovedAttachmentIDs, now)
 				if err != nil {
 					return err
 				}
 			}
-			if len(attachmentIDs) > 0 {
+			if len(input.AttachmentIDs) > 0 {
 				maxAttachments, err := positiveSetting(ctx, tx, settingMaxAttachmentsPerPost, defaultAttachmentsPerPost)
 				if err != nil {
 					return err
 				}
-				if err := bindAttachmentsToPost(ctx, tx, editorID, post.ID, attachmentIDs, maxAttachments); err != nil {
+				if err := bindAttachmentsToPost(ctx, tx, editorID, post.ID, input.AttachmentIDs, maxAttachments); err != nil {
 					return err
 				}
 			}
