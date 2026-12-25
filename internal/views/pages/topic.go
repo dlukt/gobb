@@ -19,13 +19,6 @@ type ModerationForumOption struct {
 	Title string
 }
 
-// ModerationPostOption is one selectable post in the split form.
-type ModerationPostOption struct {
-	ID         int64
-	PostNumber int64
-	Label      string
-}
-
 // TopicActionsData is the bookmark/subscription fragment data for a topic.
 type TopicActionsData struct {
 	Bookmarked      bool
@@ -64,11 +57,9 @@ type TopicData struct {
 	DeleteAction  string
 	RestoreAction string
 	MoveAction    string
-	SplitAction   string
-	MergeAction   string
+	SplitHref     string
+	MergeHref     string
 	MoveForums    []ModerationForumOption
-	SplitForums   []ModerationForumOption
-	SplitPosts    []ModerationPostOption
 }
 
 // PostCard is one post in the topic view.

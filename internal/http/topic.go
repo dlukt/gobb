@@ -167,11 +167,7 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 		h.renderBoardError(w, r, err)
 		return
 	}
-	var (
-		moveForums  []pages.ModerationForumOption
-		splitForums []pages.ModerationForumOption
-		splitPosts  []pages.ModerationPostOption
-	)
+	var moveForums []pages.ModerationForumOption
 	if canModerate {
 		options, err := h.moderationForumOptions(r.Context(), viewer)
 		if err != nil {
@@ -179,7 +175,6 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			return
 		}
 		moveForums = filterModerationForums(options, result.Forum.ID)
-		splitForums = options
 	}
 	posts := make([]pages.PostCard, 0, len(result.Posts))
 	for _, listing := range result.Posts {
@@ -219,13 +214,6 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			if post.EditedAt != nil && post.EditCount > 0 {
 				card.EditedAt = formatter.Time(post.EditedAt)
 			}
-			if canModerate && post.PostNumber > 1 {
-				splitPosts = append(splitPosts, pages.ModerationPostOption{
-					ID:         post.ID,
-					PostNumber: post.PostNumber,
-					Label:      fmt.Sprintf("Post #%d", post.PostNumber),
-				})
-			}
 		}
 		if post.DeletedAt == nil {
 			card.Attachments = attachmentCards(listing.Attachments)
@@ -259,7 +247,11 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 		h.recordTopicView(w, r, viewer, result, now)
 	}
 	topicAction := func(action string) string {
-		return fmt.Sprintf("/mod/topics/%d/%s", result.Topic.ID, action)
+		return topicModerationPath(result.Topic.ID, action)
+	}
+	splitHref := topicAction("split")
+	if result.Page > 1 {
+		splitHref += fmt.Sprintf("?page=%d", result.Page)
 	}
 	h.renderPage(w, r, status, result.Topic.Title, "", canonicalPath, func(page layouts.Page) templ.Component {
 		return pages.Topic(pages.TopicData{
@@ -289,11 +281,9 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 			DeleteAction:   topicAction("delete"),
 			RestoreAction:  topicAction("restore"),
 			MoveAction:     topicAction("move"),
-			SplitAction:    topicAction("split"),
-			MergeAction:    topicAction("merge"),
+			SplitHref:      splitHref,
+			MergeHref:      topicAction("merge"),
 			MoveForums:     moveForums,
-			SplitForums:    splitForums,
-			SplitPosts:     splitPosts,
 		})
 	})
 }

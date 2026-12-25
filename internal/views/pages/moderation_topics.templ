@@ -1,0 +1,164 @@
+package pages
+
+import (
+	"strconv"
+
+	"github.com/dlukt/gobb/components/button"
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
+
+templ moderationTopicLink(topic ModerationTopic) {
+	<a href={ templ.SafeURL(topic.Href) } class="font-medium hover:underline">{ topic.Title }</a>
+	<p class="text-sm text-muted-foreground">{ topic.Forum }</p>
+}
+
+templ SplitTopic(data SplitTopicData) {
+	@layouts.Base(data.Page) {
+		<div class="mx-auto w-full max-w-3xl space-y-4 px-4 py-8 sm:px-6">
+			<h1>Split topic</h1>
+			<div>
+				<p class="text-sm text-muted-foreground">Source topic</p>
+				@moderationTopicLink(data.Source)
+			</div>
+			<form id="mod-split-form" method="post" action={ templ.SafeURL(data.Action) } class="space-y-4">
+				@partials.CSRFInput()
+				<input type="hidden" name="picker_page" value={ strconv.FormatInt(data.CurrentPage, 10) }/>
+				for _, id := range data.SelectedElsewhere {
+					<input type="hidden" name="post_ids" value={ strconv.FormatInt(id, 10) }/>
+				}
+				if data.Error != "" {
+					<p class="text-sm text-destructive" role="alert">{ data.Error }</p>
+				}
+				<div class="space-y-1">
+					<label class="block text-sm font-medium" for="mod-split-title">New topic title</label>
+					<input id="mod-split-title" type="text" name="title" value={ data.Title } required maxlength="200" class="w-full max-w-md rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm"/>
+				</div>
+				<div class="space-y-1">
+					<label class="block text-sm font-medium" for="mod-split-forum">Destination forum</label>
+					<select id="mod-split-forum" name="forum_id" required class="rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm">
+						<option value="">Choose a forum</option>
+						for _, option := range data.Forums {
+							<option value={ strconv.FormatInt(option.ID, 10) } selected?={ option.ID == data.Destination }>{ option.Title }</option>
+						}
+					</select>
+				</div>
+				<fieldset class="space-y-2">
+					<legend class="text-sm font-medium">Replies to move</legend>
+					<p class="text-sm text-muted-foreground">Use Previous or Next to select replies on other pages. The earliest selected reply will open the new topic.</p>
+					if len(data.SelectedElsewhere) > 0 {
+						<p class="text-sm">{ strconv.Itoa(len(data.SelectedElsewhere)) } selected on other pages.</p>
+					}
+					for _, reply := range data.Replies {
+						<label class="flex items-start gap-2 rounded-lg border border-border p-3 text-sm">
+							<input class="mt-1" type="checkbox" name="post_ids" value={ strconv.FormatInt(reply.ID, 10) } checked?={ reply.Selected }/>
+							<span class="min-w-0">
+								<span class="block font-medium">Post #{ strconv.FormatInt(reply.PostNumber, 10) } by { reply.Author }</span>
+								<span class="block text-muted-foreground">{ reply.PostedAt }</span>
+								if reply.Excerpt != "" {
+									<span class="block wrap-anywhere">{ reply.Excerpt }</span>
+								}
+							</span>
+						</label>
+					}
+					if len(data.Replies) == 0 {
+						<p class="text-sm text-muted-foreground">There are no live replies on this page.</p>
+					}
+				</fieldset>
+				if data.TotalPages > 1 {
+					<nav aria-label="Reply pages" class="flex flex-wrap items-center gap-3 text-sm">
+						if data.CurrentPage > 1 {
+							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{
+								"name": "selection_page", "value": strconv.FormatInt(data.CurrentPage-1, 10), "formnovalidate": true,
+							}}) {
+								Previous
+							}
+						}
+						<p class="text-muted-foreground">Page { strconv.FormatInt(data.CurrentPage, 10) } of { strconv.FormatInt(data.TotalPages, 10) }</p>
+						if data.CurrentPage < data.TotalPages {
+							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{
+								"name": "selection_page", "value": strconv.FormatInt(data.CurrentPage+1, 10), "formnovalidate": true,
+							}}) {
+								Next
+							}
+						}
+					</nav>
+				}
+				<div class="flex flex-wrap gap-2">
+					if len(data.Forums) > 0 && (len(data.Replies) > 0 || len(data.SelectedElsewhere) > 0) {
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							Split selected replies
+						}
+					}
+					@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Attributes: templ.Attributes{
+						"name": "clear_selection", "value": "1", "formnovalidate": true,
+					}}) {
+						Clear selection
+					}
+					@button.Button(button.Props{Href: data.Source.Href, Variant: button.VariantGhost}) {
+						Cancel
+					}
+				</div>
+			</form>
+		</div>
+	}
+}
+
+templ MergeTopic(data MergeTopicData) {
+	@layouts.Base(data.Page) {
+		<div class="mx-auto w-full max-w-3xl space-y-4 px-4 py-8 sm:px-6">
+			<h1>Merge topic</h1>
+			<dl class="space-y-2">
+				<dt class="text-sm text-muted-foreground">Source topic</dt>
+				<dd>@moderationTopicLink(data.Source)</dd>
+				if data.Destination != nil {
+					<dt class="text-sm text-muted-foreground">Destination topic</dt>
+					<dd>@moderationTopicLink(*data.Destination)</dd>
+				}
+			</dl>
+			if data.Destination != nil {
+				<p>Confirm to add the source posts to the destination. The source topic will redirect to the destination.</p>
+				<form id="mod-merge-form" method="post" action={ templ.SafeURL(data.Action) } class="flex flex-wrap gap-2">
+					@partials.CSRFInput()
+					<input type="hidden" name="target_topic_id" value={ strconv.FormatInt(data.Destination.ID, 10) }/>
+					@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantDestructive}) {
+						Confirm merge
+					}
+					@button.Button(button.Props{Href: data.PickerHref, Variant: button.VariantOutline}) {
+						Change destination
+					}
+				</form>
+			} else {
+				<form id="mod-merge-search" method="get" action={ templ.SafeURL(data.Action) } class="space-y-2">
+					<label class="block text-sm font-medium" for="mod-merge-query">Search destination topics by title</label>
+					<div class="flex flex-wrap gap-2">
+						<input id="mod-merge-query" type="search" name="q" value={ data.Query } maxlength="200" class="w-full max-w-md rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm"/>
+						@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline}) {
+							Search
+						}
+					</div>
+				</form>
+				if len(data.Targets) > 0 {
+					<ul aria-label="Destination topics" class="divide-y divide-border rounded-lg border border-border">
+						for _, target := range data.Targets {
+							<li class="flex flex-wrap items-center justify-between gap-2 p-3">
+								<div>@moderationTopicLink(target.Topic)</div>
+								@button.Button(button.Props{Href: target.PreviewHref, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{
+									"aria-label": "Preview merge into " + target.Topic.Title,
+								}}) {
+									Preview merge
+								}
+							</li>
+						}
+					</ul>
+					@partials.Pagination(data.Pagination)
+				} else {
+					<p class="text-sm text-muted-foreground">No eligible topics match.</p>
+				}
+			}
+			@button.Button(button.Props{Href: data.Source.Href, Variant: button.VariantGhost}) {
+				Cancel
+			}
+		</div>
+	}
+}

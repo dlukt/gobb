@@ -155,59 +155,14 @@ templ Topic(data TopicData) {
 							}
 						</form>
 					</details>
-					<details id="mod-split-panel" class="mt-3">
-						<summary class="cursor-pointer text-sm font-medium">Split topic</summary>
-						<form id="mod-split-form" method="post" action={ templ.SafeURL(data.SplitAction) } class="mt-2 space-y-3">
-							@partials.CSRFInput()
-							<div class="space-y-1">
-								@label.Label(label.Props{For: "mod-split-title"}) {
-									New topic title
-								}
-								<input id="mod-split-title" type="text" name="title" required maxlength="200" class="w-full max-w-md rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm"/>
-							</div>
-							<div class="space-y-1">
-								@label.Label(label.Props{For: "mod-split-forum"}) {
-									Destination forum
-								}
-								<select id="mod-split-forum" name="forum_id" class="rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm">
-									for _, option := range data.SplitForums {
-										<option value={ strconv.FormatInt(option.ID, 10) }>{ option.Title }</option>
-									}
-								</select>
-							</div>
-							if len(data.SplitPosts) > 0 {
-								<fieldset class="space-y-1">
-									<legend class="text-sm font-medium">Posts to move</legend>
-									for _, post := range data.SplitPosts {
-										<label class="flex items-center gap-2 text-sm">
-											<input type="checkbox" name="post_ids" value={ strconv.FormatInt(post.ID, 10) }/>
-											<span>{ post.Label }</span>
-										</label>
-									}
-								</fieldset>
-								@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
-									Split posts
-								}
-							} else {
-								<p class="text-sm text-muted-foreground">No live replies are available to split.</p>
-							}
-						</form>
-					</details>
-					<details id="mod-merge-panel" class="mt-3">
-						<summary class="cursor-pointer text-sm font-medium">Merge topic</summary>
-						<form id="mod-merge-form" method="post" action={ templ.SafeURL(data.MergeAction) } class="mt-2 flex flex-wrap items-end gap-2">
-							@partials.CSRFInput()
-							<div class="space-y-1">
-								@label.Label(label.Props{For: "mod-merge-target"}) {
-									Target topic ID
-								}
-								<input id="mod-merge-target" type="number" min="1" name="target_topic_id" required class="w-40 rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm"/>
-							</div>
-							@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
-								Merge into target
-							}
-						</form>
-					</details>
+					<div class="mt-3 flex flex-wrap gap-2">
+						@button.Button(button.Props{Href: data.SplitHref, Variant: button.VariantOutline, Size: button.SizeSm}) {
+							Split topic
+						}
+						@button.Button(button.Props{Href: data.MergeHref, Variant: button.VariantOutline, Size: button.SizeSm}) {
+							Merge topic
+						}
+					</div>
 				}
 			</section>
 		}
