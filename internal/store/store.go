@@ -454,6 +454,26 @@ type Notification struct {
 	CreatedAt      time.Time
 }
 
+// NotificationScope carries the authenticated recipient's ID and admin status.
+type NotificationScope struct {
+	UserID  string
+	IsAdmin bool
+}
+
+// NotificationContext is a visible notification with the details needed to
+// present its current target. Target IDs are zero when they do not apply.
+type NotificationContext struct {
+	Notification
+	ActorUsername      string
+	TargetTopicID      int64
+	TargetTopicTitle   string
+	TargetTopicSlug    string
+	TargetTopicDeleted bool
+	TargetForumTitle   string
+	TargetPostID       int64
+	TargetPostDeleted  bool
+}
+
 // PMConversation is one private-message conversation.
 type PMConversation struct {
 	ID              int64
@@ -865,6 +885,14 @@ type Store interface {
 	// recipient and post, or ErrNotFound. It backs per-event deduplication.
 	GetNotificationForEvent(ctx context.Context, userID string, postID int64, kind string) (Notification, error)
 	ListNotificationsByUser(ctx context.Context, userID string) ([]Notification, error)
+	CountVisibleUnreadNotifications(ctx context.Context, scope NotificationScope) (int64, error)
+	CountVisibleNotifications(ctx context.Context, scope NotificationScope) (total, unread int64, err error)
+	ListVisibleNotifications(ctx context.Context, scope NotificationScope, limit, offset int64) ([]NotificationContext, error)
+	MarkVisibleNotificationRead(ctx context.Context, scope NotificationScope, id int64, at time.Time) error
+	MarkAllVisibleNotificationsRead(ctx context.Context, scope NotificationScope, at time.Time) (int64, error)
+	// DeleteStaleNotifications removes notifications whose target is unavailable
+	// independent of forum or site-wide grants.
+	DeleteStaleNotifications(ctx context.Context, userID string) error
 	// MarkNotificationRead sets read_at only if currently unread and returns
 	// the notification. It returns ErrNotFound when the notification is not
 	// owned by userID.

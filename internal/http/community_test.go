@@ -412,3 +412,28 @@ func TestMarkdownPreviewMentionsHTTP(t *testing.T) {
 		}
 	})
 }
+
+type failingNotificationBadgeStore struct {
+	store.Store
+	countCalls int
+}
+
+func (s *failingNotificationBadgeStore) CountVisibleUnreadNotifications(context.Context, store.NotificationScope) (int64, error) {
+	s.countCalls++
+	return 0, errors.New("notification count unavailable")
+}
+
+func TestUnreadBadgeFailureKeepsSignedInPageAvailable(t *testing.T) {
+	fx := newBoardFixture(t)
+	st := &failingNotificationBadgeStore{Store: fx.store}
+	handler, err := NewHandler(Config{BaseURL: testBaseURL, Store: st, Logger: discardTestLogger()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx.handler = handler
+	page := fx.get(fx.registeredViewer(), "/")
+	if page.Code != http.StatusOK || st.countCalls != 1 {
+		t.Fatalf("signed-in home status = %d and unread queries = %d, want 200 and 1", page.Code, st.countCalls)
+	}
+	mustContainAll(t, page.Body.String(), `href="/notifications"`, `aria-label="No unread notifications"`)
+}

@@ -84,8 +84,7 @@ func TestPrivateMessageLifecyclePermissionsAndNotifications(t *testing.T) {
 		if adminInbox, err := svc.ListPMInbox(ctx, admin, "inbox"); err != nil || len(adminInbox.Conversations) != 0 {
 			t.Fatalf("admin inbox leaked conversation = %+v, %v", adminInbox, err)
 		}
-		// Notifications pointing at a conversation the viewer does not belong to
-		// are filtered and cleared instead of leaking a link or badge.
+		// A conversation notification is visible only to participants.
 		conversationID := created.Conversation.ID
 		foreignNotification, err := fx.Store.CreateNotification(ctx, store.Notification{
 			UserID: adminID, Kind: store.NotificationKindPM, ConversationID: &conversationID,
@@ -97,8 +96,8 @@ func TestPrivateMessageLifecyclePermissionsAndNotifications(t *testing.T) {
 		if adminNotifications, err := svc.ListNotifications(ctx, admin, 1, 20); err != nil || len(adminNotifications.Notifications) != 0 {
 			t.Fatalf("nonparticipant PM notifications = %+v, %v", adminNotifications, err)
 		}
-		if _, err := fx.Store.GetNotificationByID(ctx, foreignNotification.ID); !errors.Is(err, store.ErrNotFound) {
-			t.Fatalf("nonparticipant PM notification row was not cleared: %v", err)
+		if _, err := fx.Store.GetNotificationByID(ctx, foreignNotification.ID); err != nil {
+			t.Fatalf("listing changed the nonparticipant PM notification row: %v", err)
 		}
 
 		// Non-participants cannot read, reply, or delete even as administrators.

@@ -341,7 +341,7 @@ func TestNotificationPermissionFilteringAndReadActions(t *testing.T) {
 		if len(mention) != 1 || mention[0].Kind != store.NotificationKindMention {
 			t.Fatalf("mention notification = %+v", mention)
 		}
-		// Deleting the referenced post clears the regular notification.
+		// Deleting the referenced post hides the regular notification.
 		if _, err := svc.DeletePost(ctx, bob, reply.Post.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -352,8 +352,8 @@ func TestNotificationPermissionFilteringAndReadActions(t *testing.T) {
 		if len(page.Notifications) != 0 || page.UnreadCount != 0 {
 			t.Fatalf("deleted post notification still visible: %+v", page)
 		}
-		if _, err := fx.Store.GetNotificationByID(ctx, mention[0].ID); !errors.Is(err, store.ErrNotFound) {
-			t.Fatalf("deleted post notification row was not cleared: %v", err)
+		if _, err := fx.Store.GetNotificationByID(ctx, mention[0].ID); err != nil {
+			t.Fatalf("listing changed the deleted post notification row: %v", err)
 		}
 		if err := svc.MarkNotificationRead(ctx, alice, mention[0].ID); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("mark inaccessible notification error = %v, want ErrNotFound", err)
@@ -584,8 +584,8 @@ func TestModerationMoveSplitMergeNotificationsAndSubscriptions(t *testing.T) {
 		for _, listing := range bobPage.Notifications {
 			if listing.Notification.ID == replyNotices[0].ID {
 				stillVisible = true
-				if listing.Topic == nil || listing.Topic.ID != mergeTarget.Topic.ID {
-					t.Fatalf("merged notification topic = %+v, want %d", listing.Topic, mergeTarget.Topic.ID)
+				if listing.TargetTopicID != mergeTarget.Topic.ID {
+					t.Fatalf("merged notification topic = %d, want %d", listing.TargetTopicID, mergeTarget.Topic.ID)
 				}
 			}
 		}
