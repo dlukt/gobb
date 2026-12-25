@@ -35,6 +35,9 @@ var (
 	// ErrEditWindowExpired indicates an author attempted to edit a post after
 	// the configured own-post edit window elapsed.
 	ErrEditWindowExpired = errors.New("edit window expired")
+
+	// ErrTopicHasOtherAuthors indicates only a moderator can delete the topic.
+	ErrTopicHasOtherAuthors = fmt.Errorf("%w: topic has visible replies from other members", ErrForbidden)
 )
 
 // PostEditView is the data needed to render the post edit form.
@@ -462,6 +465,7 @@ func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int6
 }
 
 // DeletePost soft-deletes the viewer's own post (or any post for a moderator).
+// Only moderators may delete the first post if another author's reply is live.
 // Deleting a topic's first post also soft-deletes the topic, excludes all of
 // its hidden posts from forum/user counts, and recomputes topic/forum counters
 // and last-post pointers in the same transaction. Surviving replies are kept
@@ -569,6 +573,9 @@ func (s *Service) DeletePost(ctx context.Context, viewer *auth.Viewer, postID in
 				if err != nil {
 					return err
 				}
+				if !isModerator && topicHasOtherAuthors(authorCounts, actorID) {
+					return ErrTopicHasOtherAuthors
+				}
 				deletedPost, err := tx.SoftDeletePost(ctx, post.ID, actorID, now)
 				if err != nil {
 					return err
@@ -643,6 +650,15 @@ func (s *Service) DeletePost(ctx context.Context, viewer *auth.Viewer, postID in
 		}
 	}
 	return PostDeleteResult{}, lastErr
+}
+
+func topicHasOtherAuthors(counts []store.TopicAuthorPostCount, authorID string) bool {
+	for _, count := range counts {
+		if count.AuthorUserID != authorID {
+			return true
+		}
+	}
+	return false
 }
 
 func editWindowMinutes(ctx context.Context, st store.Store) (int64, error) {

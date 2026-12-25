@@ -10,6 +10,9 @@ import (
 	"github.com/dlukt/gobb/internal/views/partials"
 )
 
+// TopicDeleteRestriction explains when an author needs a moderator to delete a topic.
+const TopicDeleteRestriction = "Only moderators can delete topics with visible replies from other members."
+
 // ModerationForumOption is one destination forum in a moderation form.
 type ModerationForumOption struct {
 	ID    int64
@@ -90,6 +93,7 @@ type PostCard struct {
 	EditHref            string
 	ReportAction        string
 	DeleteAction        string
+	TopicDeleteBlocked  bool
 	Deleted             bool
 	RestoreAction       string
 }

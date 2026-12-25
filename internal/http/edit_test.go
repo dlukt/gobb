@@ -94,14 +94,16 @@ func TestEditPostHTTPFlow(t *testing.T) {
 			`href="`+editPath+`"`,
 			`action="`+deletePath+`"`,
 			`aria-label="Edit post #1"`,
-			`aria-label="Delete post #1"`,
+			"Delete topic",
+			"Deleting this topic hides the entire discussion, including any replies. A moderator can restore it.",
+			"Confirm deletion",
 		)
 		guest := newAccountClient(fx)
 		guestView := guest.get(topicPath)
 		if guestView.Code != http.StatusOK {
 			t.Fatalf("guest topic view status = %d", guestView.Code)
 		}
-		mustContainNone(t, guestView.Body.String(), editPath, deletePath, `aria-label="Edit post #1"`, `aria-label="Delete post #1"`)
+		mustContainNone(t, guestView.Body.String(), editPath, deletePath, `aria-label="Edit post #1"`, "Delete topic")
 
 		if rec := guest.get(editPath); rec.Code != http.StatusForbidden {
 			t.Fatalf("guest GET edit status = %d, want 403", rec.Code)
@@ -285,7 +287,7 @@ func TestDeletePostHTTPFlow(t *testing.T) {
 		mustContainAll(t, topicView.Body.String(),
 			`action="`+firstDeletePath+`"`,
 			`action="`+replyDeletePath+`"`,
-			`aria-label="Delete post #1"`,
+			"Delete topic",
 			`aria-label="Delete post #2"`,
 		)
 
@@ -413,5 +415,67 @@ func TestDeletePostHTTPFlow(t *testing.T) {
 		if rec := wf.alice.postForm(firstDeletePath, nil); rec.Code != http.StatusNotFound {
 			t.Fatalf("repeat delete status = %d, want 404", rec.Code)
 		}
+	})
+}
+
+func TestTopicDeleteProtectsOtherMembersReplies(t *testing.T) {
+	runAccountDBTests(t, func(t *testing.T, fx *accountFixture) {
+		wf := newWriteFixture(t, fx)
+		board := wf.board.Forums["general"]
+		topic, first := createHTTPTopic(t, wf, board, "Shared discussion", "Opening post")
+		topicPath := topicHref(topic)
+		firstDeletePath := fmt.Sprintf("/posts/%d/delete", first.ID)
+		modDeletePath := fmt.Sprintf("/mod/topics/%d/delete", topic.ID)
+		modRestorePath := fmt.Sprintf("/mod/topics/%d/restore", topic.ID)
+		const restriction = "Only moderators can delete topics with visible replies from other members."
+		const replyBody = "Reply from a second member"
+
+		// Submit the author's old action after another member replies.
+		authorPage := wf.alice.get(topicPath)
+		mustContainAll(t, authorPage.Body.String(), `action="`+firstDeletePath+`"`)
+		bob := loginAccountClient(t, fx, "bob@example.com", testboard.TestPassword)
+		if rec := bob.postForm(fmt.Sprintf("/t/%d/replies", topic.ID), url.Values{"body": {replyBody}}); rec.Code != http.StatusSeeOther {
+			t.Fatalf("create reply status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		if rec := wf.alice.postForm(firstDeletePath, nil); rec.Code != http.StatusForbidden {
+			t.Fatalf("author delete status = %d, want 403, body = %s", rec.Code, rec.Body.String())
+		} else {
+			mustContainAll(t, rec.Body.String(), restriction)
+		}
+		if rec := wf.alice.postForm(modDeletePath, nil); rec.Code != http.StatusForbidden {
+			t.Fatalf("author moderation delete status = %d, want 403", rec.Code)
+		}
+		authorPage = wf.alice.get(topicPath)
+		if authorPage.Code != http.StatusOK {
+			t.Fatalf("author topic status = %d, want 200", authorPage.Code)
+		}
+		mustContainAll(t, authorPage.Body.String(), restriction)
+		mustContainNone(t, authorPage.Body.String(), firstDeletePath, modDeletePath, "Delete topic")
+
+		checkReplyVisible := func() {
+			t.Helper()
+			rec := bob.get(topicPath)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("reply author's topic status = %d, want 200", rec.Code)
+			}
+			mustContainAll(t, rec.Body.String(), "Opening post", replyBody)
+		}
+		checkReplyVisible()
+
+		admin := loginAccountClient(t, fx, "admin@example.com", testboard.TestPassword)
+		modPage := admin.get(topicPath)
+		mustContainAll(t, modPage.Body.String(),
+			`action="`+modDeletePath+`"`, "Delete topic", "including any replies", "Confirm deletion")
+		mustContainNone(t, modPage.Body.String(), `aria-label="Delete post #1"`, fmt.Sprintf("/mod/posts/%d/delete", first.ID))
+		if rec := admin.postForm(modDeletePath, nil); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != forumHref(board) {
+			t.Fatalf("moderator delete response = %d %q", rec.Code, rec.Header().Get("Location"))
+		}
+		if rec := bob.get(topicPath); rec.Code != http.StatusNotFound {
+			t.Fatalf("deleted topic status for reply author = %d, want 404", rec.Code)
+		}
+		if rec := admin.postForm(modRestorePath, nil); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != topicPath {
+			t.Fatalf("moderator restore response = %d %q", rec.Code, rec.Header().Get("Location"))
+		}
+		checkReplyVisible()
 	})
 }

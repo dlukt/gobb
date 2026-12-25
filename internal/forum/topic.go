@@ -20,9 +20,10 @@ type AuthorCard struct {
 
 // PostListing combines a post with its author card and attachments.
 type PostListing struct {
-	Post        store.Post
-	Author      *AuthorCard
-	Attachments []store.Attachment
+	Post               store.Post
+	Author             *AuthorCard
+	Attachments        []store.Attachment
+	TopicDeleteBlocked bool
 }
 
 // TopicViewPage is one page of a topic's chronological posts.
@@ -174,6 +175,14 @@ func (s *Service) getTopicPageOnce(ctx context.Context, viewer *auth.Viewer, top
 	listings := make([]PostListing, 0, len(posts))
 	for _, post := range posts {
 		listing := PostListing{Post: post}
+		if post.PostNumber == 1 && total > 1 && !canModerate &&
+			viewer.IsAuthenticated() && viewer.CanWrite() && post.AuthorUserID == string(viewer.User.ID) {
+			counts, err := s.store.ListTopicPostAuthorCounts(ctx, topic.ID)
+			if err != nil {
+				return TopicViewPage{}, err
+			}
+			listing.TopicDeleteBlocked = topicHasOtherAuthors(counts, post.AuthorUserID)
+		}
 		if summary, ok := summaries[post.AuthorUserID]; ok {
 			listing.Author = &AuthorCard{
 				User: UserSummary{

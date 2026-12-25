@@ -216,11 +216,19 @@ document.addEventListener("securitypolicyviolation", e => {
 	if moved.ForumID != announcements.ID {
 		t.Fatalf("browser move target forum = %d, want %d", moved.ForumID, announcements.ID)
 	}
-	run(`document.getElementById("mod-delete-form").requestSubmit()`)
+	const deletePanel = `document.getElementById("delete-topic-panel")`
+	const deleteWarning = `document.body.innerText.includes("Deleting this topic hides the entire discussion, including any replies.")`
+	wait(deletePanel + `?.open === false && !` + deleteWarning)
+	run(deletePanel + `.querySelector("summary").click()`)
+	wait(deletePanel + `.open && ` + deleteWarning)
+	run(deletePanel + `.querySelector("summary").click()`)
+	wait(deletePanel + `.open === false && !` + deleteWarning)
+	run(deletePanel + `.querySelector("summary").click()`)
+	run(`document.querySelector("#delete-topic-form button[type=submit]").click()`)
 	forumPath := forumHref(announcements)
 	wait(`location.pathname === ` + strconv.Quote(forumPath) + ` && document.body.textContent.includes("Topic deleted.") && document.body.textContent.includes("Browser moderation") && document.body.textContent.includes("Deleted") && !!document.querySelector('form[action="` + modTopicBase + `/restore"]')`)
 	run(`document.querySelector('form[action="` + modTopicBase + `/restore"]').requestSubmit()`)
-	wait(`location.pathname === ` + strconv.Quote(topicPath) + ` && document.body.textContent.includes("Topic restored.") && document.body.textContent.includes("First browser body")`)
+	wait(`location.pathname === ` + strconv.Quote(topicPath) + ` && document.body.textContent.includes("Topic restored.") && document.body.textContent.includes("First browser body") && document.body.textContent.includes("Reply browser body")`)
 
 	// Ensure no CSP violations occurred during the moderation flows.
 	var csp []string

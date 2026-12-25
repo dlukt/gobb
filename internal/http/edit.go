@@ -247,6 +247,8 @@ func (h *handler) renderEditPostError(w http.ResponseWriter, r *http.Request, ac
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		h.renderStatus(w, r, http.StatusNotFound, "Page not found", "The page you requested could not be found.")
+	case errors.Is(err, forum.ErrTopicHasOtherAuthors):
+		h.renderStatus(w, r, http.StatusForbidden, "Permission denied", pages.TopicDeleteRestriction)
 	case errors.Is(err, forum.ErrForbidden):
 		h.renderStatus(w, r, http.StatusForbidden, "Permission denied", "You do not have permission to edit or delete that post.")
 	case errors.Is(err, forum.ErrEditWindowExpired):

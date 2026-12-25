@@ -207,9 +207,12 @@ func (h *handler) renderTopicView(w http.ResponseWriter, r *http.Request, viewer
 				if (isOwner && forum.CanEditAt(post.CreatedAt, now, editWindowMinutes)) || canModerate {
 					card.EditHref = fmt.Sprintf("/posts/%d/edit", post.ID)
 				}
-				if canModerate {
+				switch {
+				case post.PostNumber > 1 && canModerate:
 					card.DeleteAction = fmt.Sprintf("/mod/posts/%d/delete", post.ID)
-				} else if isOwner {
+				case isOwner && !canModerate && listing.TopicDeleteBlocked:
+					card.TopicDeleteBlocked = true
+				case isOwner && !canModerate:
 					card.DeleteAction = fmt.Sprintf("/posts/%d/delete", post.ID)
 				}
 			}
