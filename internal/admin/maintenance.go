@@ -19,11 +19,7 @@ const (
 	ActionMaintenanceCleanupUploads  = "admin.maintenance.cleanup_uploads"
 )
 
-const (
-	maintenanceCleanupBatchSize = 100
-	orphanUploadMaxAge          = 24 * time.Hour
-	maintenanceMaxAttempts      = 5
-)
+const maintenanceMaxAttempts = 5
 
 // CounterRecountResult summarizes the rows reconciled by RecountCounters.
 type CounterRecountResult struct {
@@ -187,8 +183,8 @@ func (s *MaintenanceService) RecountCounters(ctx context.Context, viewer *appaut
 	return result, nil
 }
 
-// CleanupOrphanUploads deletes pending attachment rows and their stored files
-// older than 24 hours, records an audit entry, and leaves bound uploads intact.
+// CleanupOrphanUploads removes expired or untracked upload files and retries
+// recorded removals. Completed cleanup is recorded in the audit log.
 func (s *MaintenanceService) CleanupOrphanUploads(ctx context.Context, viewer *appauth.Viewer) (int64, error) {
 	if err := RequireAdmin(viewer); err != nil {
 		return 0, err
@@ -199,50 +195,17 @@ func (s *MaintenanceService) CleanupOrphanUploads(ctx context.Context, viewer *a
 	if err := s.requireMedia(); err != nil {
 		return 0, err
 	}
-	cutoff := time.Now().UTC().Add(-orphanUploadMaxAge)
-	var removed int64
-	err := s.Store.WithTx(ctx, func(tx store.Store) error {
-		removed = 0
-		if err := requireAdminState(ctx, tx, viewer); err != nil {
-			return err
-		}
-		for {
-			rows, err := tx.ListPendingAttachmentsBefore(ctx, cutoff, maintenanceCleanupBatchSize)
-			if err != nil {
-				return err
-			}
-			if len(rows) == 0 {
-				break
-			}
-			for _, row := range rows {
-				deleted, err := tx.DeletePendingAttachment(ctx, row.ID)
-				if errors.Is(err, store.ErrNotFound) {
-					continue
-				}
-				if err != nil {
-					return err
-				}
-				// Delete the file before committing the row deletion so a file
-				// deletion failure rolls the row back for a later retry instead
-				// of leaving an unreferenced file behind.
-				if err := s.media.Delete(ctx, storage.BucketUploads, deleted.StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
-					return err
-				}
-				removed++
-			}
-			if len(rows) < maintenanceCleanupBatchSize {
-				break
-			}
-		}
-		_, err := RecordAudit(ctx, tx, viewer, AuditAction{
-			Action:     ActionMaintenanceCleanupUploads,
-			TargetType: "system",
-			Metadata:   map[string]any{"removed_uploads": removed},
-		})
-		return err
-	})
-	if err != nil {
+	if err := requireAdminState(ctx, s.Store, viewer); err != nil {
 		return 0, err
 	}
-	return removed, nil
+	removed, cleanupErr := forum.CleanupOrphanUploads(ctx, s.Store, s.media, time.Now().UTC())
+	if removed == 0 && cleanupErr != nil {
+		return 0, cleanupErr
+	}
+	_, auditErr := RecordAudit(ctx, s.Store, viewer, AuditAction{
+		Action:     ActionMaintenanceCleanupUploads,
+		TargetType: "system",
+		Metadata:   map[string]any{"removed_uploads": removed, "cleanup_incomplete": cleanupErr != nil},
+	})
+	return removed, errors.Join(cleanupErr, auditErr)
 }

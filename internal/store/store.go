@@ -963,9 +963,9 @@ type Store interface {
 	BindAttachmentToPost(ctx context.Context, attachmentID int64, uploaderUserID string, postID int64) (Attachment, error)
 	// ListPendingAttachmentsBefore returns unbound uploads created before the cutoff.
 	ListPendingAttachmentsBefore(ctx context.Context, createdBefore time.Time, limit int64) ([]Attachment, error)
-	// DeletePendingAttachment deletes an unbound attachment row, returning
-	// ErrNotFound when it has since been bound or deleted.
-	DeletePendingAttachment(ctx context.Context, id int64) (Attachment, error)
+	// MarkPendingAttachmentRemoved makes an owned upload unbindable while
+	// retaining its storage key. Bound or already removed uploads are skipped.
+	MarkPendingAttachmentRemoved(ctx context.Context, id int64, uploaderUserID string, removedAt time.Time) (Attachment, error)
 	// MarkPublishedAttachmentRemoved hides an attachment belonging to postID,
 	// retaining its storage key until the file can be deleted.
 	MarkPublishedAttachmentRemoved(ctx context.Context, postID, id int64, removedAt time.Time) (Attachment, error)
@@ -973,4 +973,9 @@ type Store interface {
 	ListRemovedAttachments(ctx context.Context, afterID, limit int64) ([]Attachment, error)
 	// PurgeRemovedAttachment removes a tombstone after its file is gone.
 	PurgeRemovedAttachment(ctx context.Context, id int64) (bool, error)
+	// LockAttachmentStorageKey serializes upload and orphan-file checks for a
+	// key. Call it before any other work in a transaction.
+	LockAttachmentStorageKey(ctx context.Context, key string) error
+	// AttachmentStorageKeyExists reports references of any attachment state.
+	AttachmentStorageKeyExists(ctx context.Context, key string) (bool, error)
 }

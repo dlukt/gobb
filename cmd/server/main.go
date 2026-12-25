@@ -88,9 +88,6 @@ func run(ctx context.Context, getenv func(string) string, ready io.Writer) error
 	if err != nil {
 		return err
 	}
-	if _, err := forum.CleanupRemovedAttachments(ctx, st, mediaStore); err != nil {
-		logger.Warn("removed attachment cleanup failed", "error", err)
-	}
 	if _, err := forum.CleanupOrphanUploads(ctx, st, mediaStore, time.Now().UTC()); err != nil {
 		logger.Warn("orphan upload cleanup failed", "error", err)
 	}

@@ -439,19 +439,18 @@ func testMaintenanceCleanupOrphanUploads(t *testing.T, h *testdb.Harness) {
 		t.Fatalf("cleanup audit metadata = %q err=%v", entries[0].Metadata, err)
 	}
 
-	// A file deletion failure rolls back the row deletion and audit record so a
-	// later retry can complete cleanup.
+	// A file deletion failure retains a removal record for the next cleanup.
 	retryKey := strings.Repeat("d", 32)
 	retryAtt := createStoredAttachment(retryKey, now.Add(-25*time.Hour), nil)
 	svc.ConfigureMedia(failingDeleteStorage{Store: media})
 	if removed, err := svc.CleanupOrphanUploads(ctx, adminViewer); removed != 0 || err == nil || !strings.Contains(err.Error(), "delete failed") {
-		t.Fatalf("failing cleanup = %d, %v; want rollback error", removed, err)
+		t.Fatalf("failing cleanup = %d, %v; want storage error", removed, err)
 	}
-	if _, err := st.GetAttachmentByID(ctx, retryAtt.ID); err != nil {
-		t.Fatalf("pending attachment rolled back on file failure: %v", err)
+	if row, err := st.GetAttachmentByID(ctx, retryAtt.ID); err != nil || row.DeletedAt == nil {
+		t.Fatalf("retained removal record = %+v, %v", row, err)
 	}
 	if _, total, err := st.ListAuditPage(ctx, store.AuditFilter{Action: admin.ActionMaintenanceCleanupUploads, ViewerUserID: h.UserID, Limit: 10}); err != nil || total != 1 {
-		t.Fatalf("cleanup audit after rollback total=%d err=%v", total, err)
+		t.Fatalf("cleanup audit after storage failure total=%d err=%v", total, err)
 	}
 	svc.ConfigureMedia(media)
 	if removed, err := svc.CleanupOrphanUploads(ctx, adminViewer); removed != 1 || err != nil {

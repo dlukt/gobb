@@ -107,3 +107,33 @@ func TestLocalStoreCleansTemporaryFilesOnStartup(t *testing.T) {
 		t.Fatalf("non-temporary file was removed: %v", err)
 	}
 }
+
+func TestLocalStartupSkipsTemporaryFilesWhileWriterIsActive(t *testing.T) {
+	root := t.TempDir()
+	local, err := NewLocal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uploads := filepath.Join(root, BucketUploads)
+	writerLock := bucketWriteLock(uploads)
+	if err := writerLock.RLock(); err != nil {
+		t.Fatal(err)
+	}
+	defer writerLock.Close()
+	temp := filepath.Join(uploads, ".tmp-active")
+	if err := os.WriteFile(temp, []byte("in flight"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewLocal(root); err != nil {
+		t.Fatalf("second startup: %v", err)
+	}
+	if _, err := os.Stat(temp); err != nil {
+		t.Fatalf("active temporary file after startup: %v", err)
+	}
+	if err := writerLock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := local.CleanupTemp(context.Background()); err != nil || count != 1 {
+		t.Fatalf("temporary cleanup after writer stopped = %d, %v", count, err)
+	}
+}

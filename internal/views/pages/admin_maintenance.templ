@@ -45,7 +45,7 @@ templ AdminMaintenance(data AdminMaintenanceData) {
 			<h2 id="maintenance-uploads-heading" class="text-xl font-semibold tracking-tight">Orphaned uploads</h2>
 			@card.Card() {
 				@card.Content(card.ContentProps{Class: "space-y-3"}) {
-					<p class="text-sm text-muted-foreground">Delete pending attachment uploads older than 24 hours and their stored files. Bound attachments are left unchanged. This records an audit entry.</p>
+					<p class="text-sm text-muted-foreground">Delete expired pending uploads and untracked attachment files older than 24 hours. Retry previous attachment removals.</p>
 					<form id="maintenance-cleanup-uploads-form" method="post" action="/admin/maintenance/uploads/cleanup">
 						@partials.CSRFInput()
 						@button.Button(button.Props{Type: button.TypeSubmit}) {

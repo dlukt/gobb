@@ -149,7 +149,7 @@ Restore the matching `uploads/` and `avatars/` directories and `app_secret` with
 ### Upgrades and maintenance
 
 - Back up before upgrading. Migrations are forward-only. The auth package applies its own embedded migrations whenever it opens; forum migrations from `db/migrations/{sqlite,postgres}` run automatically at startup (and by `create-admin`) when `AUTO_MIGRATE=true`. There is no separate `migrate` subcommand; with `AUTO_MIGRATE=false`, apply the forum goose migrations externally before starting the new binary.
-- `/admin/maintenance` provides audited actions to rebuild the search index, recount forum/topic/user counters and last-post pointers, and clean pending orphan uploads older than 24 hours. Startup also removes leftover temporary files and expired pending uploads.
+- `/admin/maintenance` provides audited actions to rebuild the search index, recount forum/topic/user counters and last-post pointers, and clean expired pending uploads and untracked attachment files older than 24 hours. Startup also runs attachment cleanup and removes leftover temporary files from storage buckets without an active writer. Failed attachment deletions are retried on subsequent cleanups.
 
 ### Security notes
 
