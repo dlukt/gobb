@@ -740,6 +740,9 @@ type Store interface {
 	GetTopicByID(ctx context.Context, id int64) (Topic, error)
 	GetTopicBySlug(ctx context.Context, forumID int64, slug string) (Topic, error)
 	ListTopicsByForum(ctx context.Context, forumID, limit, offset int64) ([]Topic, error)
+	// ListMergeTargets pages live topics matching title in the supplied eligible forums.
+	// An empty page has a zero total.
+	ListMergeTargets(ctx context.Context, sourceTopicID int64, forumIDs []int64, title string, limit, offset int64) ([]Topic, int64, error)
 	// ListAllTopics returns every topic including soft-deleted and merged
 	// redirects, ordered by ID, for administrative counter recounts.
 	ListAllTopics(ctx context.Context) ([]Topic, error)

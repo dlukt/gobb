@@ -364,6 +364,10 @@ plain HTML; Datastar requests receive patched fragments.
   `POST /mod/reports/{id}/resolve` (`action=resolve|dismiss`) for report
   handling; `/admin/reports` mirrors the queue for administrators with
   `/admin/reports/{id}/resolve`.
+- `GET /mod/topics/{id}/split` opens the paginated reply picker. Page controls
+  carry the selected replies, and submitting the split moves them together.
+- `GET /mod/topics/{id}/merge` searches eligible destinations by title. The
+  preview shows both topics before the moderator confirms the merge.
 - `POST /mod/topics/{id}/{pin|lock|move|delete|restore|split|merge}`.
 - `POST /mod/posts/{id}/{delete|restore}`.
 - `/admin/categories`, `/admin/forums`, `/admin/groups`, `/admin/users`,

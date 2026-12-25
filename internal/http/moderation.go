@@ -21,7 +21,9 @@ func (h *handler) registerModerationRoutes() {
 	h.mux.HandleFunc("POST /mod/topics/{id}/move", h.requireWriteAccessHandler(h.modTopicMove))
 	h.mux.HandleFunc("POST /mod/topics/{id}/delete", h.requireWriteAccessHandler(h.modTopicDelete))
 	h.mux.HandleFunc("POST /mod/topics/{id}/restore", h.requireWriteAccessHandler(h.modTopicRestore))
+	h.mux.HandleFunc("GET /mod/topics/{id}/split", h.requireWriteAccessHandler(h.modTopicSplitPicker))
 	h.mux.HandleFunc("POST /mod/topics/{id}/split", h.requireWriteAccessHandler(h.modTopicSplit))
+	h.mux.HandleFunc("GET /mod/topics/{id}/merge", h.requireWriteAccessHandler(h.modTopicMergePicker))
 	h.mux.HandleFunc("POST /mod/topics/{id}/merge", h.requireWriteAccessHandler(h.modTopicMerge))
 	h.mux.HandleFunc("POST /mod/posts/{id}/delete", h.requireWriteAccessHandler(h.modPostDelete))
 	h.mux.HandleFunc("POST /mod/posts/{id}/restore", h.requireWriteAccessHandler(h.modPostRestore))
@@ -250,17 +252,13 @@ func (h *handler) modTopicSplit(w http.ResponseWriter, r *http.Request) {
 		h.renderModerationError(w, r, "split_topic", &forum.ValidationError{Field: "form", Message: "The submitted form could not be parsed."})
 		return
 	}
-	title := r.PostFormValue("title")
 	rawForum := firstNonEmpty(
 		r.PostFormValue("forum_id"),
 		r.PostFormValue("destination_forum_id"),
 		r.PostFormValue("to_forum_id"),
 	)
-	forumID, valid := parsePositiveInt(rawForum)
-	if !valid {
-		h.renderModerationError(w, r, "split_topic", &forum.ValidationError{Field: "forum_id", Message: "Choose a destination forum."})
-		return
-	}
+	forumID, forumValid := parsePositiveInt(rawForum)
+	pickerPage, _ := parsePositiveInt(r.PostFormValue("picker_page"))
 	rawIDs := make([]string, 0, len(r.PostForm["post_ids"]))
 	rawIDs = append(rawIDs, r.PostForm["post_ids"]...)
 	rawIDs = append(rawIDs, r.PostForm["post_id"]...)
@@ -270,9 +268,38 @@ func (h *handler) modTopicSplit(w http.ResponseWriter, r *http.Request) {
 		h.renderModerationError(w, r, "split_topic", &forum.ValidationError{Field: "posts", Message: "Select live posts from this topic."})
 		return
 	}
-	result, err := h.forums.SplitTopic(r.Context(), appauth.ViewerFromContext(r.Context()), id, title, forumID, postIDs)
+	draft := splitTopicDraft{title: r.PostFormValue("title"), forumID: forumID, postIDs: postIDs, page: pickerPage}
+	if next := r.PostFormValue("selection_page"); next != "" {
+		var ok bool
+		draft.page, ok = parsePositiveInt(next)
+		if !ok {
+			h.notFound(r, w)
+			return
+		}
+		h.renderSplitPicker(w, r, id, draft, http.StatusOK, "")
+		return
+	}
+	if pickerPage > 0 && r.PostFormValue("clear_selection") == "1" {
+		draft.postIDs = nil
+		h.renderSplitPicker(w, r, id, draft, http.StatusOK, "")
+		return
+	}
+	if !forumValid {
+		err := &forum.ValidationError{Field: "forum_id", Message: "Choose a destination forum."}
+		if pickerPage > 0 {
+			h.renderSplitPicker(w, r, id, draft, http.StatusBadRequest, err.Error())
+		} else {
+			h.renderModerationError(w, r, "split_topic", err)
+		}
+		return
+	}
+	result, err := h.forums.SplitTopic(r.Context(), appauth.ViewerFromContext(r.Context()), id, draft.title, forumID, postIDs)
 	if err != nil {
-		h.renderModerationError(w, r, "split_topic", err)
+		if pickerPage > 0 && errors.Is(err, forum.ErrValidation) {
+			h.renderSplitPicker(w, r, id, draft, http.StatusBadRequest, err.Error())
+		} else {
+			h.renderModerationError(w, r, "split_topic", err)
+		}
 		return
 	}
 	h.redirectWithFlash(w, r, topicHref(result.NewTopic), "success", "Posts split into a new topic.")

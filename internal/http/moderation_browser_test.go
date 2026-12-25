@@ -4,7 +4,6 @@ import (
 	"context"
 	"os/exec"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +20,9 @@ func TestModerationActionsBrowser(t *testing.T) {
 	ctx := context.Background()
 	general := fx.Forums["general"]
 	announcements := fx.Forums["announcements"]
+	if err := fx.Store.SetSetting(ctx, "pagination.posts_per_page", "2"); err != nil {
+		t.Fatal(err)
+	}
 
 	// Grant the logged-in fixture user (alice) moderator permissions on both forums.
 	moderators, err := fx.Store.GetGroupBySlug(ctx, "moderators")
@@ -49,8 +51,19 @@ func TestModerationActionsBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := svc.CreateReply(ctx, bobViewer, created.Topic.ID, "Unselected middle reply", nil); err != nil {
+		t.Fatal(err)
+	}
+	last, err := svc.CreateReply(ctx, bobViewer, created.Topic.ID, "Last browser reply with \x60<em id=split-excerpt-probe>markup</em>\x60", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateTopic(ctx, fx.Users["admin"].Viewer(), fx.Forums["private"].ID, "Browser moderation private target", "Hidden from the merge picker."); err != nil {
+		t.Fatal(err)
+	}
 	topicPath := topicHref(created.Topic)
 	replyID := strconv.FormatInt(reply.Post.ID, 10)
+	lastID := strconv.FormatInt(last.Post.ID, 10)
 	replyDeleteAction := "/mod/posts/" + replyID + "/delete"
 	replyRestoreAction := "/mod/posts/" + replyID + "/restore"
 	topicID := strconv.FormatInt(created.Topic.ID, 10)
@@ -167,38 +180,73 @@ document.addEventListener("securitypolicyviolation", e => {
 	run(`document.querySelector('form[action="` + replyRestoreAction + `"]').requestSubmit()`)
 	wait(`location.pathname === ` + strconv.Quote(topicPath) + ` && document.body.textContent.includes("Post restored.") && document.body.textContent.includes("Reply browser body")`)
 
-	// Split the reply into a new topic in Announcements.
+	// Select one reply on each page, then return to the first page to confirm.
+	run(`document.querySelector('a[href="` + modTopicBase + `/split"]').click()`)
+	wait(`location.pathname === ` + strconv.Quote(modTopicBase+"/split") + ` && document.querySelector('#mod-split-form input[type=checkbox][value="` + replyID + `"]')?.closest("label").textContent.includes("Post #2 by bob")`)
 	run(`(() => {
-		const details = document.getElementById("mod-split-panel");
-		if (details) details.open = true;
 		const form = document.getElementById("mod-split-form");
 		form.elements.title.value = "Browser split";
 		form.elements.forum_id.value = ` + strconv.FormatInt(announcements.ID, 10) + `;
-		const checkbox = form.querySelector('input[name="post_ids"][value="` + replyID + `"]');
-		checkbox.checked = true;
-		form.requestSubmit();
+		form.querySelector('input[type=checkbox][value="` + replyID + `"]').click();
+		form.querySelector('button[name=selection_page][value="2"]').click();
 	})()`)
-	wait(`location.pathname.startsWith("/t/") && location.pathname.includes("-browser-split") && document.body.textContent.includes("Posts split into a new topic.") && document.body.textContent.includes("Browser split") && document.body.textContent.includes("Reply browser body")`)
-	splitPath := ""
-	var splitLocation struct {
-		Pathname string `json:"pathname"`
-	}
-	if err := browser.evalInto(runCtx, session, `({pathname: location.pathname})`, &splitLocation); err != nil {
+	wait(`(() => {
+		const form = document.getElementById("mod-split-form");
+		const choice = form?.querySelector('input[type=checkbox][value="` + lastID + `"]')?.closest("label");
+		return choice?.textContent.includes("Post #4 by bob") &&
+			choice.textContent.includes("<em id=split-excerpt-probe>markup</em>") &&
+			!choice.querySelector("#split-excerpt-probe") &&
+			form.textContent.includes("1 selected on other pages") &&
+			form.elements.title.value === "Browser split" &&
+			form.elements.forum_id.value === "` + strconv.FormatInt(announcements.ID, 10) + `";
+	})()`)
+	run(`document.querySelector('#mod-split-form input[type=checkbox][value="` + lastID + `"]').click();
+		document.querySelector('#mod-split-form button[name=selection_page][value="1"]').click()`)
+	wait(`document.querySelector('#mod-split-form input[type=checkbox][value="` + replyID + `"]')?.checked &&
+		document.querySelector('#mod-split-form input[type=hidden][name=post_ids][value="` + lastID + `"]') &&
+		document.querySelector('#mod-split-form')?.textContent.includes("1 selected on other pages")`)
+	run(`document.querySelector('#mod-split-form button[type=submit]:not([name])').click()`)
+	wait(`location.pathname.startsWith("/t/") && location.pathname.includes("-browser-split") &&
+		document.body.textContent.includes("Posts split into a new topic.") &&
+		document.body.textContent.includes("Reply browser body") && document.body.textContent.includes("Last browser reply")`)
+	var splitPath string
+	if err := browser.evalInto(runCtx, session, `location.pathname`, &splitPath); err != nil {
 		t.Fatal(err)
 	}
-	splitPath = splitLocation.Pathname
 	splitID := topicIDFromLocation(t, splitPath)
-	splitTopicID := strconv.FormatInt(splitID, 10)
+	checkPermalinks := func(path, query string) {
+		t.Helper()
+		for _, id := range []string{replyID, lastID} {
+			call("Page.navigate", map[string]any{"url": srv.URL + "/p/" + id})
+			wait(`location.pathname === ` + strconv.Quote(path) + ` && location.search === ` + strconv.Quote(query) + `
+				&& location.hash === "#post-` + id + `" && !!document.getElementById("post-` + id + `")`)
+		}
+	}
+	checkPermalinks(splitPath, "")
 
-	// Merge the split topic back into the original topic.
-	run(`(() => {
-		const details = document.getElementById("mod-merge-panel");
-		if (details) details.open = true;
-		const form = document.getElementById("mod-merge-form");
-		form.elements.target_topic_id.value = ` + topicID + `;
-		form.requestSubmit();
-	})()`)
-	wait(`location.pathname === ` + strconv.Quote(topicPath) + ` && document.body.textContent.includes("Topics merged.") && document.body.textContent.includes("Reply browser body") && document.body.textContent.includes("Post #2")`)
+	// Search allowed destinations, review both topics, then explicitly confirm.
+	mergePath := topicModerationPath(splitID, "merge")
+	run(`document.querySelector('a[href="` + mergePath + `"]').click()`)
+	wait(`location.pathname === ` + strconv.Quote(mergePath) + ` && !!document.getElementById("mod-merge-search") && !document.getElementById("mod-merge-form")`)
+	run(`document.getElementById("mod-merge-query").value = "bRoWsEr MoDeRaTiOn";
+		document.querySelector('#mod-merge-search button[type=submit]').click()`)
+	wait(`new URLSearchParams(location.search).get("q") === "bRoWsEr MoDeRaTiOn" &&
+		document.querySelector('ul[aria-label="Destination topics"] a[aria-label="Preview merge into Browser moderation"]') &&
+		!document.body.textContent.includes("Browser moderation private target")`)
+	run(`document.querySelector('a[aria-label="Preview merge into Browser moderation"]').click()`)
+	wait(`document.querySelector('#mod-merge-form input[name=target_topic_id]')?.value === "` + topicID + `" &&
+		document.querySelector("main dl")?.textContent.includes("Browser split") &&
+		document.querySelector("main dl")?.textContent.includes("Browser moderation") &&
+		document.querySelector("main dl")?.textContent.includes("Announcements") &&
+		document.querySelector("main dl")?.textContent.includes("General discussion") &&
+		document.querySelector('#mod-merge-form button[type=submit]')?.textContent.includes("Confirm merge")`)
+	splitBeforeMerge, err := fx.Store.GetTopicByID(ctx, splitID)
+	if err != nil || splitBeforeMerge.MergedIntoTopicID != nil {
+		t.Fatalf("preview changed the source topic: %+v, %v", splitBeforeMerge, err)
+	}
+	run(`document.querySelector('#mod-merge-form button[type=submit]').click()`)
+	wait(`location.pathname === ` + strconv.Quote(topicPath) + ` && document.body.textContent.includes("Topics merged.") && document.body.textContent.includes("Unselected middle reply")`)
+	checkPermalinks(topicPath, "?page=2")
 
 	// Move to Announcements, delete the topic, then restore it from the forum list.
 	run(`(() => {
@@ -228,7 +276,7 @@ document.addEventListener("securitypolicyviolation", e => {
 	forumPath := forumHref(announcements)
 	wait(`location.pathname === ` + strconv.Quote(forumPath) + ` && document.body.textContent.includes("Topic deleted.") && document.body.textContent.includes("Browser moderation") && document.body.textContent.includes("Deleted") && !!document.querySelector('form[action="` + modTopicBase + `/restore"]')`)
 	run(`document.querySelector('form[action="` + modTopicBase + `/restore"]').requestSubmit()`)
-	wait(`location.pathname === ` + strconv.Quote(topicPath) + ` && document.body.textContent.includes("Topic restored.") && document.body.textContent.includes("First browser body") && document.body.textContent.includes("Reply browser body")`)
+	wait(`location.pathname === ` + strconv.Quote(topicPath) + ` && document.body.textContent.includes("Topic restored.") && document.body.textContent.includes("First browser body") && document.body.textContent.includes("Unselected middle reply")`)
 
 	// Ensure no CSP violations occurred during the moderation flows.
 	var csp []string
@@ -238,6 +286,4 @@ document.addEventListener("securitypolicyviolation", e => {
 	if len(csp) != 0 {
 		t.Fatalf("moderation page CSP violations = %v", csp)
 	}
-	_ = splitTopicID
-	_ = strings.TrimSpace
 }

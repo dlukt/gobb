@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -115,13 +116,9 @@ func TestModerationHTTPActionsAndPermissions(t *testing.T) {
 		`action="/mod/topics/`+strconv.FormatInt(topicID, 10)+`/lock"`,
 		`action="/mod/topics/`+strconv.FormatInt(topicID, 10)+`/delete"`,
 		`action="/mod/topics/`+strconv.FormatInt(topicID, 10)+`/move"`,
-		`action="/mod/topics/`+strconv.FormatInt(topicID, 10)+`/split"`,
-		`action="/mod/topics/`+strconv.FormatInt(topicID, 10)+`/merge"`,
+		`href="/mod/topics/`+strconv.FormatInt(topicID, 10)+`/split"`,
+		`href="/mod/topics/`+strconv.FormatInt(topicID, 10)+`/merge"`,
 		`id="mod-move-form"`,
-		`id="mod-split-form"`,
-		`id="mod-merge-form"`,
-		`name="post_ids"`,
-		`name="target_topic_id"`,
 		`action="/mod/posts/`+strconv.FormatInt(reply.Post.ID, 10)+`/delete"`,
 	)
 	mustContainNone(t, page.Body.String(), "Moderate Only Forum")
@@ -378,4 +375,114 @@ func TestModerationRestoreRedirectsToPostPage(t *testing.T) {
 	if got := restore.Header().Get("Location"); got != want {
 		t.Fatalf("restore Location = %q, want %q", got, want)
 	}
+}
+
+func TestModerationMergePickerScope(t *testing.T) {
+	runAccountDBTests(t, func(t *testing.T, fx *accountFixture) {
+		ctx := context.Background()
+		wf := newWriteFixture(t, fx)
+		general := wf.board.Forums["general"]
+		announcements := wf.board.Forums["announcements"]
+		archived := wf.createForum("merge-archived", true)
+		moderators := wf.board.Groups["moderators"]
+		if err := fx.store.EnsureUserGroup(ctx, wf.aliceID, moderators.ID); err != nil {
+			t.Fatal(err)
+		}
+		for _, board := range []store.Forum{general, announcements, archived, wf.board.Forums["hidden"]} {
+			for _, permission := range []forum.Permission{forum.PermissionView, forum.PermissionModerate} {
+				if err := fx.store.EnsureForumPermission(ctx, board.ID, moderators.ID, string(permission)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+
+		createTopic := func(board store.Forum, name string) store.Topic {
+			t.Helper()
+			topic, err := fx.store.CreateTopic(ctx, store.Topic{
+				ForumID: board.ID, AuthorUserID: wf.aliceID,
+				Title: "Merge candidate " + name, Slug: "merge-candidate-" + name,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return topic
+		}
+		source := createTopic(general, "source")
+		allowed := createTopic(announcements, "destination")
+		if _, err := fx.store.CreateTopic(ctx, store.Topic{
+			ForumID: announcements.ID, AuthorUserID: wf.aliceID,
+			Title: "Éclair destination", Slug: "eclair-destination",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		private := createTopic(wf.board.Forums["private"], "view-only")
+		hidden := createTopic(wf.board.Forums["hidden"], "hidden")
+		archivedTarget := createTopic(archived, "archived")
+		deleted := createTopic(announcements, "deleted")
+		if _, err := fx.store.SoftDeleteTopic(ctx, deleted.ID, wf.aliceID, wf.board.BaseTime); err != nil {
+			t.Fatal(err)
+		}
+		for i := int64(0); i < mergeTargetsPerPage; i++ {
+			createTopic(announcements, "extra-"+strconv.FormatInt(i, 10))
+		}
+
+		path := topicModerationPath(source.ID, "merge")
+		for _, query := range []string{"Éclair", "éclair"} {
+			page := wf.alice.get(path + "?" + url.Values{"q": {query}}.Encode())
+			if page.Code != http.StatusOK {
+				t.Fatalf("merge picker for %q status = %d, want 200", query, page.Code)
+			}
+			mustContainAll(t, page.Body.String(), "Preview merge into Éclair destination")
+		}
+		params := url.Values{"q": {"MERGE CANDIDATE"}}
+		list := wf.alice.get(path + "?" + params.Encode())
+		if list.Code != http.StatusOK {
+			t.Fatalf("merge picker status = %d, body = %s", list.Code, list.Body.String())
+		}
+		mustContainAll(t, list.Body.String(), "Merge candidate extra-0", "Page 1 of 2", `rel="next"`)
+		mustContainNone(t, list.Body.String(), private.Title, hidden.Title, archivedTarget.Title, deleted.Title,
+			"Preview merge into "+source.Title, "Confirm merge")
+		params.Set("page", "2")
+		lastPage := wf.alice.get(path + "?" + params.Encode())
+		if lastPage.Code != http.StatusOK {
+			t.Fatalf("second page status = %d, body = %s", lastPage.Code, lastPage.Body.String())
+		}
+		backPath := path + "?" + params.Encode()
+		params.Set("target", strconv.FormatInt(allowed.ID, 10))
+		previewPath := path + "?" + params.Encode()
+		mustContainAll(t, lastPage.Body.String(), allowed.Title, "Page 2 of 2", `rel="prev"`,
+			`href="`+html.EscapeString(previewPath)+`"`)
+		mustContainNone(t, lastPage.Body.String(), "Merge candidate extra-0")
+
+		if guest := newAccountClient(fx).get(path); guest.Code != http.StatusForbidden {
+			t.Fatalf("guest merge picker status = %d, want 403", guest.Code)
+		}
+		for _, target := range []struct {
+			id     int64
+			status int
+		}{
+			{source.ID, http.StatusBadRequest},
+			{private.ID, http.StatusForbidden},
+			{hidden.ID, http.StatusNotFound},
+			{archivedTarget.ID, http.StatusForbidden},
+			{deleted.ID, http.StatusNotFound},
+			{allowed.ID, http.StatusOK},
+		} {
+			targetPath := path + "?target=" + strconv.FormatInt(target.id, 10)
+			if target.status == http.StatusOK {
+				targetPath = previewPath
+			}
+			preview := wf.alice.get(targetPath)
+			if preview.Code != target.status {
+				t.Fatalf("merge preview for topic %d status = %d, want %d", target.id, preview.Code, target.status)
+			}
+			if target.status == http.StatusOK {
+				mustContainAll(t, preview.Body.String(), source.Title, allowed.Title, general.Title, announcements.Title,
+					`id="mod-merge-form"`, `name="target_topic_id"`, "Confirm merge",
+					`href="`+html.EscapeString(backPath)+`"`, "Change destination")
+			} else {
+				mustContainNone(t, preview.Body.String(), `id="mod-merge-form"`, "Confirm merge")
+			}
+		}
+	})
 }

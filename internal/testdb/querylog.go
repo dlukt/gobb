@@ -14,7 +14,6 @@ import (
 	sqlitestore "github.com/dlukt/gobb/internal/store/sqlite"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"modernc.org/sqlite"
 )
 
 // QueryLog records statements sent by an instrumented store to the database.
@@ -43,7 +42,7 @@ func OpenTracedStore(t *testing.T, h *Harness) (store.Store, *QueryLog) {
 	log := &QueryLog{}
 	switch h.Config.DatabaseDriver {
 	case "sqlite":
-		db := sql.OpenDB(sqliteLogConnector{dsn: database.SQLiteDSN(h.Config.DatabaseURL), log: log})
+		db := sql.OpenDB(sqliteLogConnector{dsn: database.SQLiteDSN(h.Config.DatabaseURL), log: log, driver: h.DB.SQLite.Driver()})
 		db.SetMaxOpenConns(1)
 		db.SetMaxIdleConns(1)
 		t.Cleanup(func() { _ = db.Close() })
@@ -67,11 +66,12 @@ func OpenTracedStore(t *testing.T, h *Harness) (store.Store, *QueryLog) {
 }
 
 type sqliteLogConnector struct {
-	dsn string
-	log *QueryLog
+	dsn    string
+	log    *QueryLog
+	driver driver.Driver
 }
 
-func (c sqliteLogConnector) Driver() driver.Driver { return &sqlite.Driver{} }
+func (c sqliteLogConnector) Driver() driver.Driver { return c.driver }
 
 func (c sqliteLogConnector) Connect(context.Context) (driver.Conn, error) {
 	conn, err := c.Driver().Open(c.dsn)
