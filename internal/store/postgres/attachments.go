@@ -115,6 +115,44 @@ func (s *Store) DeletePendingAttachment(ctx context.Context, id int64) (store.At
 	return store.Attachment{ID: row.ID, StorageKey: row.StorageKey}, nil
 }
 
+func (s *Store) MarkPublishedAttachmentRemoved(ctx context.Context, postID, id int64, removedAt time.Time) (store.Attachment, error) {
+	row, err := s.q.MarkPublishedAttachmentRemoved(ctx, dbgen.MarkPublishedAttachmentRemovedParams{
+		RemovedAt: removedAt.UTC(),
+		ID:        id,
+		PostID:    postID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Attachment{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Attachment{}, err
+	}
+	return convertAttachment(row), nil
+}
+
+func (s *Store) ListRemovedAttachments(ctx context.Context, afterID, limit int64) ([]store.Attachment, error) {
+	if limit < 0 {
+		return nil, store.ErrInvalidPagination
+	}
+	rows, err := s.q.ListRemovedAttachments(ctx, dbgen.ListRemovedAttachmentsParams{
+		AfterID:  afterID,
+		RowLimit: limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	attachments := make([]store.Attachment, 0, len(rows))
+	for _, row := range rows {
+		attachments = append(attachments, convertAttachment(row))
+	}
+	return attachments, nil
+}
+
+func (s *Store) PurgeRemovedAttachment(ctx context.Context, id int64) (bool, error) {
+	count, err := s.q.PurgeRemovedAttachment(ctx, id)
+	return count > 0, err
+}
+
 func (s *Store) UpdateUserAvatar(ctx context.Context, userID, avatarKey string, updatedAt time.Time) (store.UserProfile, error) {
 	uid, err := uuid.Parse(userID)
 	if err != nil {

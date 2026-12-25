@@ -30,7 +30,7 @@ func (h *handler) editPostForm(w http.ResponseWriter, r *http.Request) {
 		h.renderEditPostError(w, r, "load_edit_post", err)
 		return
 	}
-	h.renderEditPostForm(w, r, http.StatusOK, viewer, view, view.Post.BodyMD, "", "", "", "")
+	h.renderEditPostForm(w, r, http.StatusOK, viewer, view, view.Post.BodyMD, "", "", "", "", nil)
 }
 
 func (h *handler) editPostSubmit(w http.ResponseWriter, r *http.Request) {
@@ -56,27 +56,32 @@ func (h *handler) editPostSubmit(w http.ResponseWriter, r *http.Request) {
 	reasonRaw := r.PostFormValue("edit_reason")
 	_, bodyErr := forum.ValidatePostBody(bodyRaw)
 	_, reasonErr := forum.ValidateEditReason(reasonRaw)
-	loadRevisions := func() {
+	removedIDs, validRemovals := selectedAttachmentRemovals(r.PostForm["remove_attachments"], view.Attachments)
+	renderInvalid := func(bodyError, reasonError, attachmentError string) {
 		if full, err := h.forums.GetEditablePost(r.Context(), viewer, postID); err == nil {
 			view = full
 		}
+		h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, bodyRaw, reasonRaw, bodyError, reasonError, attachmentError, removedIDs)
+	}
+	if !validRemovals {
+		renderInvalid(errorMessage(bodyErr), errorMessage(reasonErr), "One or more selected attachments are no longer available on this post.")
+		return
 	}
 	if bodyErr != nil || reasonErr != nil {
-		loadRevisions()
-		h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, bodyRaw, reasonRaw, errorMessage(bodyErr), errorMessage(reasonErr), "")
+		renderInvalid(errorMessage(bodyErr), errorMessage(reasonErr), "")
 		return
 	}
 	files := attachmentFiles(r)
-	maxAttachments, err := h.maxAttachmentsPerPost(r)
-	if err != nil {
-		h.renderBoardError(w, r, err)
-		return
-	}
-	if int64(len(view.Attachments))+int64(len(files)) > maxAttachments {
-		h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, bodyRaw, reasonRaw, "", "", fmt.Sprintf("You can attach at most %d files to a post.", maxAttachments))
-		return
-	}
 	if len(files) > 0 {
+		maxAttachments, err := h.maxAttachmentsPerPost(r)
+		if err != nil {
+			h.renderBoardError(w, r, err)
+			return
+		}
+		if int64(len(view.Attachments)-len(removedIDs))+int64(len(files)) > maxAttachments {
+			renderInvalid("", "", fmt.Sprintf("You can attach at most %d files to a post.", maxAttachments))
+			return
+		}
 		allowed, err := h.forums.Authorizer().Can(r.Context(), viewer, view.Forum.ID, forum.PermissionAttach)
 		if err != nil {
 			h.renderBoardError(w, r, err)
@@ -93,14 +98,17 @@ func (h *handler) editPostSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	if uploadErr != nil {
 		if errors.Is(uploadErr, forum.ErrValidation) {
-			h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, bodyRaw, reasonRaw, "", "", errorMessage(uploadErr))
+			renderInvalid("", "", errorMessage(uploadErr))
 			return
 		}
 		h.renderEditPostError(w, r, "edit_post", uploadErr)
 		return
 	}
-	result, err := h.forums.EditPost(r.Context(), viewer, postID, bodyRaw, reasonRaw, attachmentIDs...)
+	result, err := h.forums.EditPostWithAttachments(r.Context(), viewer, postID, bodyRaw, reasonRaw, attachmentIDs, removedIDs)
 	if err != nil {
+		if discardErr := h.forums.DiscardPendingAttachments(r.Context(), viewer, attachmentIDs); discardErr != nil {
+			h.logger.Warn("discard failed post edit uploads", "post_id", postID, "error", discardErr)
+		}
 		if errors.Is(err, forum.ErrValidation) {
 			bodyError, reasonError, attachmentError := "", "", ""
 			switch validationField(err) {
@@ -111,12 +119,14 @@ func (h *handler) editPostSubmit(w http.ResponseWriter, r *http.Request) {
 			default:
 				bodyError = errorMessage(err)
 			}
-			loadRevisions()
-			h.renderEditPostForm(w, r, http.StatusBadRequest, viewer, view, bodyRaw, reasonRaw, bodyError, reasonError, attachmentError)
+			renderInvalid(bodyError, reasonError, attachmentError)
 			return
 		}
 		h.renderEditPostError(w, r, "edit_post", err)
 		return
+	}
+	if result.AttachmentCleanupError != nil {
+		h.logger.Warn("remove attachment files after post edit", "post_id", postID, "error", result.AttachmentCleanupError)
 	}
 	location := topicHref(result.Topic)
 	if perPage, err := h.postsPerPage(r.Context(), viewer); err == nil {
@@ -129,6 +139,31 @@ func (h *handler) editPostSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	location = fmt.Sprintf("%s#post-%d", location, result.Post.ID)
 	h.redirectWithFlash(w, r, location, "success", "Post updated.")
+}
+
+func selectedAttachmentRemovals(values []string, attachments []store.Attachment) ([]int64, bool) {
+	if len(values) == 0 {
+		return nil, true
+	}
+	available := make(map[int64]bool, len(attachments))
+	for _, attachment := range attachments {
+		available[attachment.ID] = true
+	}
+	var selected []int64
+	valid := true
+	for _, value := range values {
+		id, ok := parsePositiveInt(value)
+		unselected, exists := available[id]
+		if !ok || !exists {
+			valid = false
+			continue
+		}
+		if unselected {
+			selected = append(selected, id)
+			available[id] = false
+		}
+	}
+	return selected, valid
 }
 
 func (h *handler) deletePost(w http.ResponseWriter, r *http.Request) {
@@ -154,7 +189,7 @@ func (h *handler) deletePost(w http.ResponseWriter, r *http.Request) {
 	h.redirectWithFlash(w, r, topicHref(result.Topic), "success", "Post deleted.")
 }
 
-func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, status int, viewer *appauth.Viewer, view forum.PostEditView, body, reason, bodyError, reasonError, attachmentError string) {
+func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, status int, viewer *appauth.Viewer, view forum.PostEditView, body, reason, bodyError, reasonError, attachmentError string, removedIDs []int64) {
 	category, err := h.forums.GetCategory(r.Context(), viewer, view.Forum.CategoryID)
 	if err != nil {
 		h.renderLookupError(w, r, err)
@@ -219,6 +254,10 @@ func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, sta
 		partials.Breadcrumb{Label: view.Topic.Title, Href: topicHref(view.Topic)},
 		partials.Breadcrumb{Label: "Edit post"},
 	)
+	selectedRemovals := make(map[int64]bool, len(removedIDs))
+	for _, id := range removedIDs {
+		selectedRemovals[id] = true
+	}
 	w.Header().Set("Cache-Control", accountPageCacheControl)
 	h.renderPage(w, r, status, "Edit post", "", canonical, func(page layouts.Page) templ.Component {
 		return pages.EditPost(pages.EditPostData{
@@ -234,6 +273,7 @@ func (h *handler) renderEditPostForm(w http.ResponseWriter, r *http.Request, sta
 			BodyError:       bodyError,
 			ReasonError:     reasonError,
 			Attachments:     attachmentCards(view.Attachments),
+			RemoveSelected:  selectedRemovals,
 			CanAttach:       canAttach && viewer.IsAuthenticated() && viewer.CanWrite(),
 			MaxAttachments:  maxAttachments,
 			AttachmentError: attachmentError,

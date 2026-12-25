@@ -36,6 +36,7 @@ type EditPostData struct {
 	BodyError       string
 	ReasonError     string
 	Attachments     []AttachmentCard
+	RemoveSelected  map[int64]bool
 	CanAttach       bool
 	MaxAttachments  int64
 	AttachmentError string

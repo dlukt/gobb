@@ -56,6 +56,10 @@ type PostEditResult struct {
 	Post  store.Post
 	Topic store.Topic
 	Forum store.Forum
+
+	// AttachmentCleanupError reports a failure after the edit committed.
+	// Removed attachments are inaccessible and their cleanup can be retried.
+	AttachmentCleanupError error
 }
 
 // PostDeleteResult is the soft-deleted post plus its updated topic/forum
@@ -297,6 +301,12 @@ func loadEditablePost(ctx context.Context, st store.Store, viewer *auth.Viewer, 
 // EditPost validates and saves an edit to the viewer's own post (or any post
 // for a moderator), snapshotting the previous body as a revision first.
 func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int64, rawBody, rawReason string, attachmentIDs ...int64) (PostEditResult, error) {
+	return s.EditPostWithAttachments(ctx, viewer, postID, rawBody, rawReason, attachmentIDs, nil)
+}
+
+// EditPostWithAttachments saves the edit, binding pending uploads and removing
+// published attachments in the same transaction.
+func (s *Service) EditPostWithAttachments(ctx context.Context, viewer *auth.Viewer, postID int64, rawBody, rawReason string, attachmentIDs, removedIDs []int64) (PostEditResult, error) {
 	if !viewer.IsAuthenticated() || !viewer.CanWrite() {
 		return PostEditResult{}, ErrForbidden
 	}
@@ -321,6 +331,7 @@ func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int6
 	var lastErr error
 	for attempt := 0; attempt < 5; attempt++ {
 		result = PostEditResult{}
+		var removed []store.Attachment
 		lastErr = s.store.WithTx(ctx, func(tx store.Store) error {
 			// Lock order: category -> topic -> forum -> post. Holding the
 			// category share lock serializes with admin archive/move/hide
@@ -436,6 +447,12 @@ func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int6
 			if err := syncPostSearch(ctx, tx, updated, topic.Title); err != nil {
 				return err
 			}
+			if len(removedIDs) > 0 {
+				removed, err = markPublishedAttachmentsRemoved(ctx, tx, post.ID, removedIDs, now)
+				if err != nil {
+					return err
+				}
+			}
 			if len(attachmentIDs) > 0 {
 				maxAttachments, err := positiveSetting(ctx, tx, settingMaxAttachmentsPerPost, defaultAttachmentsPerPost)
 				if err != nil {
@@ -455,6 +472,10 @@ func (s *Service) EditPost(ctx context.Context, viewer *auth.Viewer, postID int6
 			return nil
 		})
 		if lastErr == nil {
+			for _, attachment := range removed {
+				_, err := cleanupRemovedAttachment(ctx, s.store, s.media, attachment)
+				result.AttachmentCleanupError = errors.Join(result.AttachmentCleanupError, err)
+			}
 			return result, nil
 		}
 		if !errors.Is(lastErr, errForumStructureChanged) {

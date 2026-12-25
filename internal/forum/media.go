@@ -585,7 +585,7 @@ func (s *Service) GetAttachmentForDownload(ctx context.Context, viewer *auth.Vie
 	if err != nil {
 		return AttachmentDownload{}, err
 	}
-	if attachment.PostID == nil {
+	if attachment.PostID == nil || attachment.DeletedAt != nil {
 		return AttachmentDownload{}, store.ErrNotFound
 	}
 	post, err := s.store.GetPostByID(ctx, *attachment.PostID)
@@ -619,7 +619,7 @@ func (s *Service) GetAttachmentForDownload(ctx context.Context, viewer *auth.Vie
 	if !permissions.Has(PermissionView) {
 		return AttachmentDownload{}, store.ErrNotFound
 	}
-	hidden := attachment.DeletedAt != nil || post.DeletedAt != nil || topic.DeletedAt != nil
+	hidden := post.DeletedAt != nil || topic.DeletedAt != nil
 	if hidden && !permissions.Has(PermissionModerate) {
 		return AttachmentDownload{}, store.ErrNotFound
 	}
