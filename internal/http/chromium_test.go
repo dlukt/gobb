@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -70,6 +71,15 @@ type cdpConn struct {
 	conn net.Conn
 	r    *bufio.Reader
 	next int
+}
+
+type cdpProtocolError struct {
+	method  string
+	message string
+}
+
+func (err *cdpProtocolError) Error() string {
+	return err.method + ": " + err.message
 }
 
 func dialCDP(ctx context.Context, wsURL string) (*cdpConn, error) {
@@ -144,7 +154,7 @@ func (c *cdpConn) callSession(ctx context.Context, sessionID, method string, par
 			continue
 		}
 		if env.Error != nil {
-			return fmt.Errorf("%s: %s", method, env.Error.Message)
+			return &cdpProtocolError{method: method, message: env.Error.Message}
 		}
 		if out != nil && len(env.Result) > 0 {
 			return json.Unmarshal(env.Result, out)
@@ -158,9 +168,14 @@ func (c *cdpConn) waitExpr(ctx context.Context, sessionID, expression string) er
 	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
 		deadline = dl
 	}
-	var ready bool
+	// The new URL can be visible before Chromium finishes parsing the document.
+	condition := "document.readyState !== 'loading' && Boolean((\n" + expression + "\n))"
 	for {
-		if err := c.evalInto(ctx, sessionID, expression, &ready); err != nil {
+		var ready bool
+		err := c.evalInto(ctx, sessionID, condition, &ready)
+		var protocolErr *cdpProtocolError
+		// Chromium can replace the execution context during the evaluation.
+		if err != nil && (!errors.As(err, &protocolErr) || protocolErr.message != "Inspected target navigated or closed") {
 			return err
 		}
 		if ready {
@@ -174,27 +189,40 @@ func (c *cdpConn) waitExpr(ctx context.Context, sessionID, expression string) er
 }
 
 func (c *cdpConn) eval(ctx context.Context, sessionID, expression string) error {
-	var ignored json.RawMessage
-	return c.evalRaw(ctx, sessionID, expression, &ignored)
+	return c.evalInto(ctx, sessionID, expression, nil)
 }
 
 func (c *cdpConn) evalInto(ctx context.Context, sessionID, expression string, out any) error {
 	var result struct {
 		Result struct {
-			Value json.RawMessage `json:"value"`
+			Value       json.RawMessage `json:"value"`
+			Type        string          `json:"type"`
+			Description string          `json:"description"`
 		} `json:"result"`
+		ExceptionDetails *struct {
+			Text string `json:"text"`
+		} `json:"exceptionDetails"`
 	}
-	if err := c.evalRaw(ctx, sessionID, expression, &result); err != nil {
-		return err
-	}
-	return json.Unmarshal(result.Result.Value, out)
-}
-
-func (c *cdpConn) evalRaw(ctx context.Context, sessionID, expression string, out any) error {
-	return c.callSession(ctx, sessionID, "Runtime.evaluate", map[string]any{
+	if err := c.callSession(ctx, sessionID, "Runtime.evaluate", map[string]any{
 		"expression":    expression,
 		"returnByValue": true,
-	}, out)
+	}, &result); err != nil {
+		return err
+	}
+	if result.ExceptionDetails != nil {
+		description := result.Result.Description
+		if description == "" {
+			description = result.ExceptionDetails.Text
+		}
+		return fmt.Errorf("evaluating %q: %s", expression, description)
+	}
+	if out == nil {
+		return nil
+	}
+	if len(result.Result.Value) == 0 {
+		return fmt.Errorf("evaluating %q: no JSON value for JavaScript type %q", expression, result.Result.Type)
+	}
+	return json.Unmarshal(result.Result.Value, out)
 }
 
 func (c *cdpConn) writeJSON(v any) error {

@@ -24,8 +24,8 @@ func TestDatastarServerNavigationBrowser(t *testing.T) {
 		t.Skip("no Chromium found; set CHROME to verify enhanced GET navigation")
 	}
 
-	entered := make(chan struct{}, 1)
-	release := make(chan struct{})
+	pearEntered := make(chan struct{}, 1)
+	pearCanceled := make(chan struct{}, 1)
 	nativeEntered := make(chan struct{}, 1)
 	var partialRequests atomic.Int32
 	var transportDrops atomic.Int32
@@ -44,14 +44,15 @@ func TestDatastarServerNavigationBrowser(t *testing.T) {
 			switch r.URL.Query().Get("q") {
 			case "pear":
 				select {
-				case entered <- struct{}{}:
+				case pearEntered <- struct{}{}:
 				default:
 				}
+				<-r.Context().Done()
 				select {
-				case <-release:
-				case <-r.Context().Done():
-					return
+				case pearCanceled <- struct{}{}:
+				default:
 				}
+				return
 			case "offline":
 				http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
 				return
@@ -210,14 +211,14 @@ document.addEventListener("securitypolicyviolation", (e) =>
 		document.querySelector("#result-count")?.textContent === "1 result"`)
 	wait(`document.querySelector('[data-dsx-navigate]')?.dataset.dsxNavigateActive === "true"`)
 
-	// A different-URL request cannot overwrite a more recent filter result.
+	// A new filter cancels the pending request for a different URL.
 	run(`(() => {
 		const form = document.querySelector('[data-dsx-navigate]');
 		form.querySelector('[name=q]').value = 'pear';
 		form.requestSubmit();
 	})()`)
 	select {
-	case <-entered:
+	case <-pearEntered:
 	case <-ctx.Done():
 		t.Fatal("first enhanced request never reached the server")
 	}
@@ -226,10 +227,14 @@ document.addEventListener("securitypolicyviolation", (e) =>
 		form.querySelector('[name=q]').value = 'apple';
 		form.requestSubmit();
 	})()`)
+	select {
+	case <-pearCanceled:
+	case <-ctx.Done():
+		t.Fatal("the replacement request did not cancel the pending pear request")
+	}
 	wait(`location.search === "?q=apple" &&
-		document.querySelector("#results")?.textContent.includes("Apple")`)
-	close(release)
-	time.Sleep(150 * time.Millisecond)
+		document.querySelector("#results")?.textContent.includes("Apple") &&
+		document.querySelector("[data-dsx-navigation-status]")?.textContent === ""`)
 	var result string
 	if err := browser.evalInto(ctx, session, `JSON.stringify({
 		path: location.pathname + location.search,
