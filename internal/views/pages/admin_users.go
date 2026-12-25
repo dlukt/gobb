@@ -1,6 +1,9 @@
 package pages
 
-import "github.com/dlukt/gobb/internal/views/layouts"
+import (
+	"github.com/dlukt/gobb/internal/views/layouts"
+	"github.com/dlukt/gobb/internal/views/partials"
+)
 
 // AdminUserRow is one account row in the user administration list.
 type AdminUserRow struct {
@@ -18,9 +21,13 @@ type AdminUserRow struct {
 
 // AdminUsersData is the user administration list and search page model.
 type AdminUsersData struct {
-	Page  layouts.Page
-	Query string
-	Users []AdminUserRow
+	Page       layouts.Page
+	Query      string
+	Users      []AdminUserRow
+	First      int64
+	Last       int64
+	Total      int64
+	Pagination partials.PaginationData
 }
 
 // AdminUserGroupRow is one group membership row on the user detail page.

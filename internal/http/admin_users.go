@@ -70,7 +70,7 @@ func (h *handler) adminUsersList(w http.ResponseWriter, r *http.Request) {
 	if utf8.RuneCountInString(query) > 100 {
 		query = string([]rune(query)[:100])
 	}
-	users, err := h.adminUsers.ListUsers(r.Context(), viewer, query)
+	userPage, err := h.adminUsers.ListUsers(r.Context(), viewer, query, parsePageNumber(r.URL.Query().Get("page")))
 	if err != nil {
 		h.renderAdminUserError(w, r, "admin_users", err)
 		return
@@ -80,8 +80,8 @@ func (h *handler) adminUsersList(w http.ResponseWriter, r *http.Request) {
 		h.renderAdminUserError(w, r, "admin_users", err)
 		return
 	}
-	rows := make([]pages.AdminUserRow, 0, len(users))
-	for _, user := range users {
+	rows := make([]pages.AdminUserRow, 0, len(userPage.Users))
+	for _, user := range userPage.Users {
 		rows = append(rows, pages.AdminUserRow{
 			ID:          user.ID,
 			Username:    user.Username,
@@ -95,8 +95,20 @@ func (h *handler) adminUsersList(w http.ResponseWriter, r *http.Request) {
 			ProfileHref: userHref(forum.UserSummary{ID: user.ID, Username: user.Username}),
 		})
 	}
+	params := url.Values{}
+	if query != "" {
+		params.Set("q", query)
+	}
 	h.renderAdminPage(w, r, http.StatusOK, "Users", "Search users and manage roles, usernames, sessions, groups, and bans.", "/admin/users", func(page layouts.Page) templ.Component {
-		return pages.AdminUsers(pages.AdminUsersData{Page: page, Query: query, Users: rows})
+		return pages.AdminUsers(pages.AdminUsersData{
+			Page:       page,
+			Query:      query,
+			Users:      rows,
+			First:      userPage.First,
+			Last:       userPage.Last,
+			Total:      userPage.Total,
+			Pagination: paginationDataWithQuery("/admin/users", params, userPage.Page, userPage.TotalPages),
+		})
 	})
 }
 

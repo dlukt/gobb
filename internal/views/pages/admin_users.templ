@@ -1,6 +1,8 @@
 package pages
 
 import (
+	"strconv"
+
 	"github.com/dlukt/gobb/components/button"
 	"github.com/dlukt/gobb/components/card"
 	"github.com/dlukt/gobb/internal/views/layouts"
@@ -50,9 +52,6 @@ templ AdminUsers(data AdminUsersData) {
 						<span>All users</span>
 					}
 				</h2>
-				if len(data.Users) >= 200 {
-					<p class="mb-2 text-xs text-muted-foreground">Showing the first 200 users. Refine your search to find more.</p>
-				}
 				if len(data.Users) == 0 {
 					@card.Card() {
 						@card.Content(card.ContentProps{Class: "py-2"}) {
@@ -60,6 +59,13 @@ templ AdminUsers(data AdminUsersData) {
 						}
 					}
 				} else {
+					<p class="mb-2 text-xs text-muted-foreground">
+						if data.First == data.Last {
+							Showing { strconv.FormatInt(data.First, 10) } of { countLabel(data.Total, "user") }
+						} else {
+							Showing { strconv.FormatInt(data.First, 10) + "–" + strconv.FormatInt(data.Last, 10) } of { countLabel(data.Total, "user") }
+						}
+					</p>
 					@card.Card() {
 						@card.Content(card.ContentProps{Class: "p-0"}) {
 							<div class="overflow-x-auto">
@@ -110,6 +116,7 @@ templ AdminUsers(data AdminUsersData) {
 							</div>
 						}
 					}
+					@partials.Pagination(data.Pagination)
 				}
 			</section>
 		</div>

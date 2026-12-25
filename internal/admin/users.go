@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 
@@ -18,7 +19,19 @@ const (
 	// for user account administration.
 	ActionUserUsernameUpdate = "admin.user.username.update"
 	ActionUserSessionsRevoke = "admin.user.sessions.revoke"
+
+	adminUsersPerPage int64 = 50
 )
+
+// UserPage is one page of matching accounts and its position in the result set.
+type UserPage struct {
+	Users      []store.AdminUser
+	Total      int64
+	Page       int64
+	TotalPages int64
+	First      int64
+	Last       int64
+}
 
 // UserDetail is the administration view of an auth user account, profile, and
 // group memberships.
@@ -57,16 +70,36 @@ func (s *UserService) requireAuth() error {
 	return nil
 }
 
-// ListUsers searches accounts by username or email substring (case-insensitive).
-// An empty query lists all accounts up to the store's display limit.
-func (s *UserService) ListUsers(ctx context.Context, viewer *appauth.Viewer, query string) ([]store.AdminUser, error) {
+// ListUsers returns one page of accounts by case-insensitive username or email
+// substring. An empty query matches all accounts.
+func (s *UserService) ListUsers(ctx context.Context, viewer *appauth.Viewer, query string, page int64) (UserPage, error) {
 	if err := RequireAdmin(viewer); err != nil {
-		return nil, err
+		return UserPage{}, err
 	}
 	if err := s.requireReady(); err != nil {
-		return nil, err
+		return UserPage{}, err
 	}
-	return s.Store.ListAdminUsers(ctx, strings.TrimSpace(query))
+	if page < 1 {
+		page = 1
+	}
+	if page-1 > math.MaxInt64/adminUsersPerPage {
+		return UserPage{}, store.ErrNotFound
+	}
+	offset := (page - 1) * adminUsersPerPage
+	users, total, err := s.Store.ListAdminUsersPage(ctx, query, adminUsersPerPage, offset)
+	if err != nil {
+		return UserPage{}, err
+	}
+	if page > 1 && offset >= total {
+		return UserPage{}, store.ErrNotFound
+	}
+	result := UserPage{Users: users, Page: page, Total: total}
+	if total > 0 {
+		result.TotalPages = (total-1)/adminUsersPerPage + 1
+		result.First = offset + 1
+		result.Last = offset + int64(len(users))
+	}
+	return result, nil
 }
 
 // GetUser returns one account with its forum profile and group assignments.

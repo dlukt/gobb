@@ -89,31 +89,40 @@ func (s *Store) DeleteRank(ctx context.Context, id int64) error {
 	return err
 }
 
-func (s *Store) ListAdminUsers(ctx context.Context, search string) ([]store.AdminUser, error) {
+func (s *Store) ListAdminUsersPage(ctx context.Context, search string, limit, offset int64) ([]store.AdminUser, int64, error) {
+	if limit < 0 || offset < 0 {
+		return nil, 0, store.ErrInvalidPagination
+	}
 	search = strings.TrimSpace(search)
-	if search == "" {
-		rows, err := s.q.ListAdminUsers(ctx)
+	var users []store.AdminUser
+	var total int64
+	err := s.withReadQueries(ctx, func(q *dbgen.Queries) error {
+		var err error
+		total, err = q.CountAdminUsers(ctx, search)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		users := make([]store.AdminUser, 0, len(rows))
+		if offset >= total {
+			return nil
+		}
+		rows, err := q.ListAdminUsersPage(ctx, dbgen.ListAdminUsersPageParams{
+			Search:      search,
+			LimitCount:  limit,
+			OffsetCount: offset,
+		})
+		if err != nil {
+			return err
+		}
+		users = make([]store.AdminUser, 0, len(rows))
 		for _, row := range rows {
 			users = append(users, convertAdminUser(row.ID.String(), row.Username, row.Email, row.Role, row.IsVerified, row.CreatedAt, row.UpdatedAt, row.VerifiedAt, row.LastLoginAt))
 		}
-		return users, nil
-	}
-	rows, err := s.q.SearchAdminUsers(ctx, dbgen.SearchAdminUsersParams{
-		Lower:   search,
-		Lower_2: search,
+		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	users := make([]store.AdminUser, 0, len(rows))
-	for _, row := range rows {
-		users = append(users, convertAdminUser(row.ID.String(), row.Username, row.Email, row.Role, row.IsVerified, row.CreatedAt, row.UpdatedAt, row.VerifiedAt, row.LastLoginAt))
-	}
-	return users, nil
+	return users, total, nil
 }
 
 func (s *Store) LockAdminUserByID(ctx context.Context, userID string) (store.AdminUser, error) {
