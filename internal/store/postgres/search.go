@@ -65,6 +65,10 @@ func (s *Store) SearchPosts(ctx context.Context, filter store.PostSearchFilter) 
 	if filter.Limit == 0 || len(filter.ForumIDs) == 0 {
 		return []store.PostSearchResult{}, 0, nil
 	}
+	match := appsearch.PostgresMatchQuery(filter.Query)
+	if match == "" {
+		return []store.PostSearchResult{}, 0, nil
+	}
 	var author pgtype.UUID
 	if raw := strings.TrimSpace(filter.AuthorUserID); raw != "" {
 		uid, err := uuid.Parse(raw)
@@ -77,7 +81,7 @@ func (s *Store) SearchPosts(ctx context.Context, filter store.PostSearchFilter) 
 	var total int64
 	err := s.withReadQueries(ctx, func(q *dbgen.Queries) error {
 		count, err := q.CountSearchPosts(ctx, dbgen.CountSearchPostsParams{
-			Query:        filter.Query,
+			Query:        match,
 			ForumIds:     filter.ForumIDs,
 			AuthorUserID: author,
 		})
@@ -87,7 +91,7 @@ func (s *Store) SearchPosts(ctx context.Context, filter store.PostSearchFilter) 
 		total = count
 		if filter.Sort == appsearch.SortRecent {
 			rows, err := q.SearchPostsRecent(ctx, dbgen.SearchPostsRecentParams{
-				Query:        filter.Query,
+				Query:        match,
 				ForumIds:     filter.ForumIDs,
 				AuthorUserID: author,
 				PageOffset:   filter.Offset,
@@ -119,7 +123,7 @@ func (s *Store) SearchPosts(ctx context.Context, filter store.PostSearchFilter) 
 			return nil
 		}
 		rows, err := q.SearchPostsRelevance(ctx, dbgen.SearchPostsRelevanceParams{
-			Query:        filter.Query,
+			Query:        match,
 			ForumIds:     filter.ForumIDs,
 			AuthorUserID: author,
 			PageOffset:   filter.Offset,

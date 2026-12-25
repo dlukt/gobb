@@ -167,47 +167,53 @@ func parseQuery(raw string) parsedQuery {
 	return parsed
 }
 
-func quoteFTS5(token searchToken) string {
-	return `"` + strings.ReplaceAll(token.text, `"`, `""`) + `"`
+// SQLiteMatchQuery converts user search syntax to an FTS5 MATCH expression.
+// An empty result means the query contains no positive terms.
+func SQLiteMatchQuery(raw string) string {
+	quote := func(text string) string {
+		return `"` + strings.ReplaceAll(text, `"`, `""`) + `"`
+	}
+	return parseQuery(raw).format(quote, " AND ", " OR ", " NOT ")
 }
 
-// SQLiteMatchQuery converts user search syntax into a bounded FTS5 MATCH
-// expression. Quoted phrases, AND/OR groups, and -exclusions are supported
-// without ever exposing raw FTS5 syntax errors. An empty result means the
-// query contains no positive terms and should produce no matches.
-func SQLiteMatchQuery(raw string) string {
-	parsed := parseQuery(raw)
-	if len(parsed.groups) == 0 {
+// PostgresMatchQuery converts user search syntax to a to_tsquery expression.
+// Quoting each operand makes PostgreSQL tokenize it as one phrase, with its own
+// dictionary, and leaves Boolean operators under the shared parser's control.
+func PostgresMatchQuery(raw string) string {
+	quote := func(text string) string {
+		text = strings.ReplaceAll(text, `\`, `\\`)
+		return "'" + strings.ReplaceAll(text, "'", "''") + "'"
+	}
+	return parseQuery(raw).format(quote, " & ", " | ", " & !")
+}
+
+func (q parsedQuery) format(quote func(string) string, and, or, exclude string) string {
+	if len(q.groups) == 0 {
 		return ""
 	}
-	groupExprs := make([]string, 0, len(parsed.groups))
-	for _, group := range parsed.groups {
-		parts := make([]string, 0, len(group))
-		for _, token := range group {
-			parts = append(parts, quoteFTS5(token))
+	joinTokens := func(tokens []searchToken, operator string) string {
+		operands := make([]string, 0, len(tokens))
+		for _, token := range tokens {
+			operands = append(operands, quote(token.text))
 		}
-		if len(parts) == 1 {
-			groupExprs = append(groupExprs, parts[0])
-		} else {
-			groupExprs = append(groupExprs, "("+strings.Join(parts, " AND ")+")")
-		}
+		return joinOperands(operands, operator)
 	}
-	expression := groupExprs[0]
-	if len(groupExprs) > 1 {
-		expression = "(" + strings.Join(groupExprs, " OR ") + ")"
+	groups := make([]string, 0, len(q.groups))
+	for _, group := range q.groups {
+		groups = append(groups, joinTokens(group, and))
 	}
-	if len(parsed.negatives) > 0 {
-		negativeParts := make([]string, 0, len(parsed.negatives))
-		for _, token := range parsed.negatives {
-			negativeParts = append(negativeParts, quoteFTS5(token))
-		}
-		negative := negativeParts[0]
-		if len(negativeParts) > 1 {
-			negative = "(" + strings.Join(negativeParts, " OR ") + ")"
-		}
-		expression = expression + " NOT " + negative
+	expression := joinOperands(groups, or)
+	if len(q.negatives) > 0 {
+		expression += exclude + joinTokens(q.negatives, or)
 	}
 	return expression
+}
+
+func joinOperands(operands []string, operator string) string {
+	if len(operands) == 1 {
+		return operands[0]
+	}
+	return "(" + strings.Join(operands, operator) + ")"
 }
 
 const maxHighlightTerms = 32
