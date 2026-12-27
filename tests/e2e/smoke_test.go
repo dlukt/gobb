@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -82,12 +83,23 @@ func TestProductionBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(homeBody)
-	if home.StatusCode != http.StatusOK || !strings.Contains(html, `<main id="main"><h1>`) {
+	if home.StatusCode != http.StatusOK {
 		t.Fatalf("home status=%d body=%s", home.StatusCode, html)
 	}
-	if !strings.Contains(html, "No forums yet") || !strings.Contains(html, `href="/search"`) {
-		t.Fatalf("home did not render the empty board shell: %s", html)
+	requireContains(t, html, "<h1>gobb</h1>", "Board index", "Community", "General Discussion", "Welcome to the forum!",
+		`action="/search"`, "Board statistics", "1 topic", "1 post")
+	guest := newSession(t, base)
+	welcomeID := firstMatchInt(t, html, `href="/t/(\d+)-welcome-to-the-forum"`)
+	welcomePath := fmt.Sprintf("/t/%d-welcome-to-the-forum", welcomeID)
+	welcome := guest.get(welcomePath).requireStatus(t, http.StatusOK)
+	requireContains(t, welcome.text(), "Welcome to the forum!", "Reply here to introduce yourself", "Board.Team", "Pinned")
+	postID := firstMatchInt(t, html, `href="/p/(\d+)"`)
+	permalink := guest.get(fmt.Sprintf("/p/%d", postID)).requireStatus(t, http.StatusFound)
+	if want := fmt.Sprintf("%s#post-%d", welcomePath, postID); permalink.location != want {
+		t.Fatalf("welcome post permalink = %q, want %q", permalink.location, want)
 	}
+	results := guest.get("/search?q=introduce").requireStatus(t, http.StatusOK)
+	requireContains(t, results.text(), "Welcome to the forum!")
 	if !strings.Contains(html, `href="https://example.com/"`) {
 		t.Fatal("binary did not emit the configured canonical URL")
 	}

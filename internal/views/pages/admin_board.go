@@ -131,8 +131,9 @@ func adminInputAttributes(id, hint, errorMessage string) templ.Attributes {
 }
 
 func adminForumRowClass(subforum bool) string {
+	const baseClass = "flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between"
 	if subforum {
-		return forumRowClass(1)
+		return baseClass + " ml-6 border-l-2 border-border pl-3"
 	}
-	return forumRowClass(0)
+	return baseClass
 }

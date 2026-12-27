@@ -27,7 +27,9 @@ templ Category(data CategoryData) {
 					}
 				}
 			} else {
-				@forumList(data.Forums)
+				@card.Card(card.Props{Class: "p-0"}) {
+					@forumList(data.Forums)
+				}
 			}
 		</section>
 	}

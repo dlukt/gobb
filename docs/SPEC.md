@@ -54,7 +54,8 @@ strong defaults, and a single embedded binary.
 ### 3.1 Board Browsing
 
 - Board index listing visible categories/forums with topic/post counts, last
-  post summary, and unread indicators for authenticated users.
+  post links, and unread indicators for authenticated users. Includes search
+  for viewers with search permission and totals for the forums they can see.
 - Category and forum pages with breadcrumbs.
 - Forum topic list: pinned topics first, then most recent activity; columns for
   title, author, reply count, view count, and last post.
@@ -277,13 +278,16 @@ Admin panel (`/admin`, requires auth role `admin`):
 
 ### 3.11 Seeding and Admin CLI
 
-- Startup applies idempotent seeds for system data only: system groups (Guests,
+- Startup applies idempotent seeds for system groups (Guests,
   Registered, Moderators, Administrators), global permissions, default site
   settings, default ranks (seeded once so administrator edits and deletions
   survive restarts), and forum permission defaults. Default global permissions
   are applied only when a system group is first created, so administrator
-  changes (including revoked permissions) survive restarts. No administrator
-  account, categories, or forums are seeded automatically.
+  changes (including revoked permissions) survive restarts.
+- A fresh installation starts with a public Community category, a General
+  Discussion forum, and a pinned welcome topic by the credentialless
+  `Board.Team` author. The starter board is created once. Upgrades and restarts
+  preserve the board’s existing structure, including an empty board.
 - The first administrator is created from the command line:
   - `server create-admin` runs interactively by default, prompting for
     username, email, and password (hidden input), validating with the same
@@ -292,9 +296,8 @@ Admin panel (`/admin`, requires auth role `admin`):
   - It uses the auth service to create a verified account, promotes it to
     `admin`, ensures Administrators group membership, and records an audit
     entry. Duplicate email/username fails with a clear error.
-- The server runs normally without an administrator (empty board); once created,
-  the administrator signs in and configures categories, forums, and site
-  settings through `/admin`.
+- The administrator can manage categories, forums, and site settings through
+  `/admin` after signing in.
 
 ## 4. Information Architecture and Routes
 
@@ -449,7 +452,7 @@ internal/ratelimit/         in-process per-key fixed-window rate limiter
 internal/clientip/          client IP resolution honoring trusted proxies
 internal/markdown/          Markdown render/sanitize + mention pass
 internal/search/            search service and dialect-specific index adapters
-internal/seed/              idempotent system groups, permissions, settings, ranks
+internal/seed/              system defaults and the one-time starter board
 internal/datastar/          Datastar request parsing and HTML/SSE response helpers
 internal/db/postgres/       sqlc-generated pgx/v5 code (do not hand-edit)
 internal/db/sqlite/         sqlc-generated database/sql code (do not hand-edit)
@@ -1031,5 +1034,5 @@ from sanitized Markdown with matched terms highlighted using escaped HTML
 - Email verification defaults to required; unverified accounts can browse and
   manage their account but cannot write content, report, PM, or upload.
 - Reports cover posts only in v1.
-- Admin bootstrap is CLI-only (`server create-admin`); no browser setup wizard.
-  Startup seeds system data only; categories/forums are created via `/admin`.
+- Admin bootstrap uses `server create-admin`. Administrators manage categories
+  and forums through `/admin`.

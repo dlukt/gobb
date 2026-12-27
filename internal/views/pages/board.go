@@ -13,8 +13,17 @@ type HomeData struct {
 	Page              layouts.Page
 	Breadcrumbs       []partials.Breadcrumb
 	Categories        []CategorySection
+	Statistics        BoardStatistics
+	CanSearch         bool
 	CanMarkAllRead    bool
 	MarkAllReadAction string
+}
+
+// BoardStatistics totals the forums and posts visible on the board index.
+type BoardStatistics struct {
+	ForumCount int64
+	TopicCount int64
+	PostCount  int64
 }
 
 // CategorySection is one category block on the board index.
@@ -28,20 +37,22 @@ type CategorySection struct {
 
 // ForumSummary is a forum row on the board index or category page.
 type ForumSummary struct {
-	Title          string
-	Href           string
-	Description    string
-	TopicCount     int64
-	PostCount      int64
-	IsArchived     bool
-	HasLastPost    bool
-	LastTopicTitle string
-	LastTopicHref  string
-	LastPosterName string
-	LastPosterHref string
-	LastPostTime   string
-	Unread         bool
-	Depth          int
+	Title            string
+	Href             string
+	Description      string
+	TopicCount       int64
+	PostCount        int64
+	IsArchived       bool
+	HasLastPost      bool
+	LastTopicTitle   string
+	LastTopicHref    string
+	LastPostHref     string
+	LastPosterName   string
+	LastPosterHref   string
+	LastPostTime     string
+	LastPostDateTime string
+	Unread           bool
+	Depth            int
 }
 
 // CategoryData is the category page model.
@@ -106,15 +117,6 @@ func countLabel(count int64, singular string) string {
 		plural = strings.TrimSuffix(singular, "y") + "ies"
 	}
 	return strconv.FormatInt(count, 10) + " " + plural
-}
-
-const forumRowBaseClass = "flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between"
-
-func forumRowClass(depth int) string {
-	if depth > 0 {
-		return forumRowBaseClass + " ml-6 border-l-2 border-border pl-3"
-	}
-	return forumRowBaseClass
 }
 
 func topicCountLabel(count int64) string {

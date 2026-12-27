@@ -146,7 +146,7 @@ func TestCreateAdminDuplicateFailures(t *testing.T) {
 	}
 	defer db.Close()
 	var users, audits, memberships int
-	if err := db.SQLite.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM users`).Scan(&users); err != nil {
+	if err := db.SQLite.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM users WHERE email <> ''`).Scan(&users); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.SQLite.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_log`).Scan(&audits); err != nil {

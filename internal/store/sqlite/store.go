@@ -78,6 +78,14 @@ func (s *Store) ListSettings(ctx context.Context) (map[string]string, error) {
 	return settings, nil
 }
 
+func (s *Store) CreateStarterAuthor(ctx context.Context, id, username string, at time.Time) error {
+	return s.q.CreateStarterAuthor(ctx, dbgen.CreateStarterAuthorParams{
+		ID:       id,
+		Username: username,
+		At:       at.Format(time.RFC3339Nano),
+	})
+}
+
 func (s *Store) EnsureGroup(ctx context.Context, seed store.GroupSeed) (store.Group, error) {
 	now := time.Now().UTC()
 	group, err := s.q.EnsureGroup(ctx, dbgen.EnsureGroupParams{

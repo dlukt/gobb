@@ -17,6 +17,8 @@ make dev
 
 Open [the home page](http://127.0.0.1:8080/) or check `/healthz` for `ok`.
 
+On a new installation, the board index opens with a Community category, a General Discussion forum, and a pinned welcome topic. The welcome post is attributed to the built-in `Board.Team` author, which has no sign-in credentials. Administrators can edit the starter content through the board and admin panel.
+
 For a new project created from this template:
 
 ```sh
@@ -199,7 +201,7 @@ Default site settings (site name/tagline, registration and verification toggles,
 | `internal/markdown` | Goldmark GFM rendering, strict HTML sanitization, mention hooks, and plain-text extraction |
 | `internal/ratelimit` | In-process fixed-window per-key rate limiter |
 | `internal/clientip` | Effective client IP resolution honoring trusted proxy prefixes |
-| `internal/seed` | Idempotent system groups, permissions, settings, and default definitions |
+| `internal/seed` | System defaults and the one-time starter board |
 | `internal/store` | Dialect-independent store interfaces plus SQLite/PostgreSQL implementations and shared behavior tests |
 | `internal/testdb` | Isolated SQLite/PostgreSQL test database harness |
 | `internal/testboard` | Deterministic seeded board content fixture for tests and development helpers (never used by production seeding) |

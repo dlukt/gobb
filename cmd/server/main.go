@@ -196,7 +196,7 @@ func prepareForum(ctx context.Context, db *database.DB, autoMigrate bool) (store
 	if err != nil {
 		return nil, err
 	}
-	if err := seed.Apply(ctx, st); err != nil {
+	if err := seed.ApplyInstallation(ctx, st); err != nil {
 		return nil, err
 	}
 	if err := search.BackfillIndex(ctx, st); err != nil {

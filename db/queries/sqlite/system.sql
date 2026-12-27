@@ -15,6 +15,10 @@ SELECT key, value
 FROM site_settings
 ORDER BY key;
 
+-- name: CreateStarterAuthor :exec
+INSERT INTO users (id, username, email, password_hash, role, created_at, updated_at)
+VALUES (sqlc.arg(id), sqlc.arg(username), '', '!', 'user', sqlc.arg(at), sqlc.arg(at));
+
 -- name: EnsureGroup :one
 INSERT INTO groups (name, slug, description, is_system, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?)

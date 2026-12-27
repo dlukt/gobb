@@ -70,7 +70,7 @@ func TestHomeEmptyBoardShell(t *testing.T) {
 		"<h2 id=\"board-heading",
 		"Forums",
 		"No forums yet",
-		"board is empty",
+		"There are no forums available to you yet.",
 		`href="/search"`,
 		`href="/login"`,
 		`href="/register"`,

@@ -297,7 +297,7 @@ func TestAdminForumHTTPFlow(t *testing.T) {
 		if categoryPage.Code != http.StatusOK {
 			t.Fatalf("guest category page status = %d", categoryPage.Code)
 		}
-		mustContainAll(t, categoryPage.Body.String(), "General Discussion", "Subforum", "ml-6 border-l-2 border-border pl-3")
+		mustContainAll(t, categoryPage.Body.String(), "General Discussion", `class="sr-only">Subforum: </span>`, "forum-index-branch")
 		categoryBody := categoryPage.Body.String()
 		generalPos := strings.Index(categoryBody, `href="`+forumHref(general)+`"`)
 		subPos := strings.Index(categoryBody, `href="`+forumHref(sub)+`"`)
