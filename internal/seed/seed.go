@@ -10,8 +10,10 @@ import (
 	"github.com/dlukt/gobb/internal/store"
 )
 
-// ranksSeededSettingKey records completion of the one-time default rank seed.
-const ranksSeededSettingKey = "_seed.ranks_initialized"
+const (
+	ranksSeededSettingKey = "_seed.ranks_initialized"
+	siteNameSettingKey    = "site.name"
+)
 
 // SystemGroup describes a built-in group and its default global permissions.
 type SystemGroup struct {
@@ -58,7 +60,7 @@ type Setting struct {
 // DefaultSettings are inserted only when the key does not already exist.
 // Values and their meanings are documented in docs/SPEC.md §13.
 var DefaultSettings = []Setting{
-	{Key: "site.name", Value: "gobb"},
+	{Key: siteNameSettingKey, Value: "gobb"},
 	{Key: "site.tagline", Value: ""},
 	{Key: "registration.enabled", Value: "true"},
 	{Key: "verification.require_email", Value: "true"},
@@ -132,7 +134,6 @@ var DefaultRanks = []Rank{
 
 // DefaultForumPermissions maps group slugs to the permissions granted when a
 // public forum is created. Administrators bypass forum permission checks.
-// Consumed when forum creation is implemented in M2.
 var DefaultForumPermissions = map[string][]string{
 	"guests":     {"view"},
 	"registered": {"view", "post_topic", "reply", "attach"},
@@ -142,7 +143,30 @@ var DefaultForumPermissions = map[string][]string{
 // settings, and the initial rank set in one transaction. Existing rows and
 // settings are left unchanged.
 func Apply(ctx context.Context, st store.Store) error {
+	return apply(ctx, st, false)
+}
+
+// ApplyInstallation applies system defaults and seeds the starter board on
+// the first startup of a fresh installation.
+func ApplyInstallation(ctx context.Context, st store.Store) error {
+	return apply(ctx, st, true)
+}
+
+func apply(ctx context.Context, st store.Store, seedStarterBoard bool) error {
 	return st.WithTx(ctx, func(tx store.Store) error {
+		var firstStartup bool
+		if seedStarterBoard {
+			if err := tx.LockSettingsGate(ctx); err != nil {
+				return fmt.Errorf("lock seed settings: %w", err)
+			}
+			// Every prior installation already seeded a site name, including
+			// boards whose administrators never created any categories.
+			_, err := tx.GetSetting(ctx, siteNameSettingKey)
+			firstStartup = errors.Is(err, store.ErrNotFound)
+			if err != nil && !firstStartup {
+				return fmt.Errorf("check installation settings: %w", err)
+			}
+		}
 		for _, systemGroup := range SystemGroups {
 			// Seed default global permissions only when creating a system group.
 			// Administrators may later revoke them and a restart must not restore
@@ -212,6 +236,11 @@ func Apply(ctx context.Context, st store.Store) error {
 			}
 		default:
 			return fmt.Errorf("read rank seed marker: %w", markerErr)
+		}
+		if firstStartup {
+			if err := applyStarterBoard(ctx, tx); err != nil {
+				return fmt.Errorf("seed starter board: %w", err)
+			}
 		}
 		return nil
 	})

@@ -99,7 +99,7 @@ document.addEventListener("securitypolicyviolation", e =>
 	})
 	call("Page.navigate", map[string]any{"url": srv.URL + "/"})
 	wait(`document.readyState === "complete" && document.querySelector("h1")?.textContent === "gobb"`)
-	wait(`document.querySelector('nav[aria-label="Breadcrumb"]')?.textContent.includes("Forums")`)
+	wait(`document.querySelector('nav[aria-label="Breadcrumb"]')?.textContent.includes("Board index")`)
 
 	generalHref := forumHref(fx.forums["general"])
 	categoryPath := categoryHref(fx.categories["general"])
@@ -129,6 +129,19 @@ document.addEventListener("securitypolicyviolation", e =>
 	if len(home.CSP) != 0 {
 		t.Fatalf("home CSP violations = %v", home.CSP)
 	}
+	wait(`getComputedStyle(document.querySelector(".forum-index-columns")).display === "grid"`)
+	call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 320, "height": 800, "deviceScaleFactor": 1, "mobile": true,
+	})
+	wait(`getComputedStyle(document.querySelector(".forum-index-columns")).display === "none" &&
+		document.documentElement.scrollWidth === document.documentElement.clientWidth &&
+		[...document.querySelectorAll(".forum-index-count")].some(count => count.innerText.trim() === "4 topics")`)
+	call("Emulation.clearDeviceMetricsOverride", nil)
+
+	run(`const search = document.querySelector("#board-search"); search.value = "discussion"; search.form.requestSubmit()`)
+	wait(`location.pathname + location.search === "/search?q=discussion" && document.querySelector("h1")?.textContent === "Search"`)
+	call("Page.navigate", map[string]any{"url": srv.URL + "/"})
+	wait(`document.readyState === "complete" && document.querySelector("h1")?.textContent === "gobb"`)
 
 	run(`document.querySelector('a[href="` + generalHref + `"]').click()`)
 	wait(`location.pathname === "` + forumHref(fx.forums["general"]) + `" && document.querySelector("h1")?.textContent === "General discussion" && document.querySelectorAll("tbody tr").length === 2`)

@@ -1,5 +1,5 @@
--- Auth-owned table (managed by deicod/auth); defined here for read-only sqlc
--- lookups of usernames on board pages.
+-- Auth-owned table (managed by deicod/auth); defined here for board lookups
+-- and the one-time starter post attribution.
 CREATE TABLE users (
     id TEXT PRIMARY KEY,
     email TEXT NOT NULL UNIQUE,

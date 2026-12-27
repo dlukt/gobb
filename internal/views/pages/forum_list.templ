@@ -1,60 +1,105 @@
 package pages
 
-import "github.com/dlukt/gobb/components/card"
+import (
+	"strconv"
+
+	"github.com/dlukt/gobb/components/icon"
+)
 
 templ forumList(forums []ForumSummary) {
-	@card.Card() {
-		@card.Content(card.ContentProps{Class: "p-0"}) {
-			<ul class="divide-y divide-border">
-				for _, forum := range forums {
-					<li class={ forumRowClass(forum.Depth) }>
-						<div class="min-w-0 flex-1">
-							<div class="flex flex-wrap items-center gap-2">
-								<h4 class="text-base font-medium">
-									<a href={ templ.SafeURL(forum.Href) } class="hover:underline">{ forum.Title }</a>
-								</h4>
+	<div class="forum-index-list">
+		<div aria-hidden="true" class="forum-index-columns">
+			<span>Forum</span>
+			<span>Topics</span>
+			<span>Posts</span>
+			<span>Last post</span>
+		</div>
+		<ul role="list" class="forum-index-rows">
+			for _, forum := range forums {
+				<li class="forum-index-row" data-unread?={ forum.Unread }>
+					<div class="forum-index-forum">
+						if forum.Depth > 0 {
+							@icon.CornerDownRight(icon.Props{Size: 14, Class: "forum-index-branch", Attributes: templ.Attributes{"aria-hidden": "true"}})
+						}
+						<span class="forum-index-icon" aria-hidden="true">
+							if forum.IsArchived {
+								@icon.Archive(icon.Props{Size: 20})
+							} else if forum.Unread {
+								@icon.MessageSquareDot(icon.Props{Size: 20})
+							} else {
+								@icon.MessagesSquare(icon.Props{Size: 20})
+							}
+						</span>
+						<div>
+							<div class="forum-index-name">
+								<a href={ templ.SafeURL(forum.Href) }>
+									if forum.Depth > 0 {
+										<span class="sr-only">Subforum: </span>
+									}
+									{ forum.Title }
+								</a>
 								if forum.Unread {
-									<span class="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground" aria-label="Unread forum">Unread</span>
+									<span class="forum-index-state forum-index-unread" aria-label="Unread forum">Unread</span>
 								}
 								if forum.IsArchived {
-									<span class="rounded-md border border-border px-1.5 py-0.5 text-xs text-muted-foreground">Archived</span>
+									<span class="forum-index-state">Archived</span>
 								}
 							</div>
 							if forum.Description != "" {
-								<p class="mt-1 max-w-2xl text-sm text-muted-foreground">{ forum.Description }</p>
-							}
-							<p class="mt-2 text-xs text-muted-foreground">{ topicCountLabel(forum.TopicCount) } · { postCountLabel(forum.PostCount) }</p>
-						</div>
-						<div class="shrink-0 text-sm sm:max-w-xs sm:text-right">
-							if forum.HasLastPost {
-								<p class="text-xs text-muted-foreground">Last post</p>
-								<p class="mt-0.5">
-									<a href={ templ.SafeURL(forum.LastTopicHref) } class="font-medium hover:underline">{ forum.LastTopicTitle }</a>
-								</p>
-								if forum.LastPosterName != "" || forum.LastPostTime != "" {
-									<p class="mt-0.5 text-xs text-muted-foreground">
-										if forum.LastPosterName != "" {
-											if forum.LastPosterHref != "" {
-												<a href={ templ.SafeURL(forum.LastPosterHref) } class="hover:text-foreground hover:underline">{ forum.LastPosterName }</a>
-											} else {
-												<span>{ forum.LastPosterName }</span>
-											}
-										}
-										if forum.LastPosterName != "" && forum.LastPostTime != "" {
-											<span>· </span>
-										}
-										if forum.LastPostTime != "" {
-											<span>{ forum.LastPostTime }</span>
-										}
-									</p>
-								}
-							} else {
-								<p class="text-xs text-muted-foreground">No posts yet</p>
+								<p class="forum-index-description">{ forum.Description }</p>
 							}
 						</div>
-					</li>
+					</div>
+					@forumIndexCount(forum.TopicCount, topicCountLabel(forum.TopicCount))
+					@forumIndexCount(forum.PostCount, postCountLabel(forum.PostCount))
+					@forumIndexLastPost(forum)
+				</li>
+			}
+		</ul>
+	</div>
+}
+
+templ forumIndexCount(count int64, label string) {
+	<p class="forum-index-count">
+		<span class="hidden sm:inline" aria-hidden="true">{ strconv.FormatInt(count, 10) }</span>
+		<span class="sm:sr-only">{ label }</span>
+	</p>
+}
+
+templ forumIndexLastPost(forum ForumSummary) {
+	<div class="forum-index-last-post">
+		if forum.HasLastPost {
+			<p class="sr-only">Last post</p>
+			<div class="forum-index-last-title">
+				<a href={ templ.SafeURL(forum.LastTopicHref) }>{ forum.LastTopicTitle }</a>
+				if forum.LastPostHref != "" {
+					<a href={ templ.SafeURL(forum.LastPostHref) } class="forum-index-post-link" aria-label={ "Jump to latest post in " + forum.LastTopicTitle } title="Jump to latest post">
+						@icon.ArrowUpRight(icon.Props{Size: 14, Attributes: templ.Attributes{"aria-hidden": "true"}})
+					</a>
 				}
-			</ul>
+			</div>
+			if forum.LastPosterName != "" || forum.LastPostTime != "" {
+				<p class="forum-index-post-meta">
+					if forum.LastPosterName != "" {
+						<span>
+							{ "by " }
+							if forum.LastPosterHref != "" {
+								<a href={ templ.SafeURL(forum.LastPosterHref) }>{ forum.LastPosterName }</a>
+							} else {
+								{ forum.LastPosterName }
+							}
+						</span>
+					}
+					if forum.LastPosterName != "" && forum.LastPostTime != "" {
+						<span aria-hidden="true">·</span>
+					}
+					if forum.LastPostTime != "" {
+						<time datetime={ forum.LastPostDateTime }>{ forum.LastPostTime }</time>
+					}
+				</p>
+			}
+		} else {
+			<p class="forum-index-post-meta">No posts yet</p>
 		}
-	}
+	</div>
 }

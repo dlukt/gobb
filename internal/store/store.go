@@ -573,6 +573,8 @@ type Store interface {
 	GetSetting(ctx context.Context, key string) (string, error)
 	SetSetting(ctx context.Context, key, value string) error
 	ListSettings(ctx context.Context) (map[string]string, error)
+	// CreateStarterAuthor inserts the credentialless author for the welcome post.
+	CreateStarterAuthor(ctx context.Context, id, username string, at time.Time) error
 
 	EnsureGroup(ctx context.Context, seed GroupSeed) (Group, error)
 	GetGroupByID(ctx context.Context, id int64) (Group, error)

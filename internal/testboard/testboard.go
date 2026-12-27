@@ -1,7 +1,5 @@
 // Package testboard builds deterministic seeded board content for tests and
-// development helpers. Production startup never imports this package; the
-// production seed package remains limited to system groups, permissions, and
-// site settings.
+// development helpers. Production startup uses its own starter board seed.
 package testboard
 
 import (

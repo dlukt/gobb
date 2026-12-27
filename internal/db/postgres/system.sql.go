@@ -13,6 +13,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createStarterAuthor = `-- name: CreateStarterAuthor :exec
+INSERT INTO users (id, username, email, password_hash, role, created_at, updated_at)
+VALUES ($1, $2, '', '!', 'user', $3, $3)
+`
+
+type CreateStarterAuthorParams struct {
+	ID       uuid.UUID
+	Username string
+	At       time.Time
+}
+
+func (q *Queries) CreateStarterAuthor(ctx context.Context, arg CreateStarterAuthorParams) error {
+	_, err := q.db.Exec(ctx, createStarterAuthor, arg.ID, arg.Username, arg.At)
+	return err
+}
+
 const ensureGlobalPermission = `-- name: EnsureGlobalPermission :exec
 INSERT INTO global_permissions (group_id, permission)
 VALUES ($1, $2)

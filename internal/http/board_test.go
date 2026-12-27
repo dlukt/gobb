@@ -134,6 +134,12 @@ func TestBoardIndexVisibilityAndSummary(t *testing.T) {
 		"bob",
 		`href="/u/`+fx.bobID+`-bob"`,
 		"2026-01-02 06:04",
+		`datetime="2026-01-02T06:04:05Z"`,
+		`href="/p/`+strconv.FormatInt(fx.posts["recent-2"].ID, 10)+`"`,
+		`action="/search"`,
+		`<dt>Forums</dt><dd>3</dd>`,
+		`<dt>Topics</dt><dd>4</dd>`,
+		`<dt>Posts</dt><dd>5</dd>`,
 		"No posts yet",
 	)
 	mustContainNone(t, guestBody,
@@ -155,6 +161,9 @@ func TestBoardIndexVisibilityAndSummary(t *testing.T) {
 		"Private lounge",
 		`href="`+forumHref(fx.forums["private"])+`"`,
 		"Private topic",
+		`<dt>Forums</dt><dd>4</dd>`,
+		`<dt>Topics</dt><dd>5</dd>`,
+		`<dt>Posts</dt><dd>6</dd>`,
 	)
 	mustContainNone(t, registered.Body.String(),
 		"Staff area",

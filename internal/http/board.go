@@ -30,12 +30,20 @@ const (
 func (h *handler) home(w http.ResponseWriter, r *http.Request) {
 	viewer := appauth.ViewerFromContext(r.Context())
 	var groups []forum.CategoryGroup
+	var canSearch bool
 	if h.forums != nil {
 		var err error
 		groups, err = h.forums.ListCategoryGroups(r.Context(), viewer)
 		if err != nil {
 			h.renderBoardError(w, r, err)
 			return
+		}
+		if len(groups) > 0 {
+			canSearch, err = h.forums.Authorizer().CanGlobal(r.Context(), viewer, forum.GlobalPermissionSearch)
+			if err != nil {
+				h.renderBoardError(w, r, err)
+				return
+			}
 		}
 	}
 	formatter, err := h.displayFormatter(r.Context(), viewer)
@@ -44,10 +52,15 @@ func (h *handler) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sections := make([]pages.CategorySection, 0, len(groups))
+	var stats pages.BoardStatistics
 	for _, group := range groups {
 		forums := make([]pages.ForumSummary, 0, len(group.Forums))
 		for _, listing := range group.Forums {
-			forums = append(forums, forumSummary(listing, formatter))
+			summary := forumSummary(listing, formatter)
+			forums = append(forums, summary)
+			stats.ForumCount++
+			stats.TopicCount += summary.TopicCount
+			stats.PostCount += summary.PostCount
 		}
 		sections = append(sections, pages.CategorySection{
 			HeadingID:   fmt.Sprintf("category-%d", group.Category.ID),
@@ -60,8 +73,10 @@ func (h *handler) home(w http.ResponseWriter, r *http.Request) {
 	h.renderPage(w, r, http.StatusOK, "", "", "/", func(page layouts.Page) templ.Component {
 		return pages.Home(pages.HomeData{
 			Page:              page,
-			Breadcrumbs:       []partials.Breadcrumb{{Label: "Forums"}},
+			Breadcrumbs:       []partials.Breadcrumb{{Label: "Board index"}},
 			Categories:        sections,
+			Statistics:        stats,
+			CanSearch:         canSearch,
 			CanMarkAllRead:    viewer.IsAuthenticated(),
 			MarkAllReadAction: "/forums/mark-all-read",
 		})
@@ -458,7 +473,13 @@ func forumSummary(listing forum.ForumListing, formatter dateFormatter) pages.For
 		summary.HasLastPost = true
 		summary.LastTopicTitle = listing.LastPost.TopicTitle
 		summary.LastTopicHref = fmt.Sprintf("/t/%d-%s", listing.LastPost.TopicID, url.PathEscape(listing.LastPost.TopicSlug))
-		summary.LastPostTime = formatter.Time(listing.LastPost.At)
+		if listing.LastPost.PostID != nil {
+			summary.LastPostHref = fmt.Sprintf("/p/%d", *listing.LastPost.PostID)
+		}
+		if listing.LastPost.At != nil {
+			summary.LastPostTime = formatter.TimeValue(*listing.LastPost.At)
+			summary.LastPostDateTime = listing.LastPost.At.UTC().Format(time.RFC3339)
+		}
 		if listing.LastPost.Author != nil {
 			summary.LastPosterName = listing.LastPost.Author.Username
 			summary.LastPosterHref = userHref(*listing.LastPost.Author)

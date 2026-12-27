@@ -167,7 +167,7 @@ func TestProductionBinaryWorkflow(t *testing.T) {
 	}).requireRedirect(t, "/admin/categories")
 	categoriesPage := admin.get("/admin/categories").requireStatus(t, http.StatusOK)
 	requireContains(t, categoriesPage.text(), "Category created.", "General")
-	categoryID := firstMatchInt(t, categoriesPage.text(), `href="/admin/categories/(\d+)/edit"`)
+	categoryID := firstMatchInt(t, categoriesPage.text(), `(?s)>General</h3>.*?href="/admin/categories/(\d+)/edit"`)
 
 	admin.get("/admin/forums").requireStatus(t, http.StatusOK)
 	admin.postForm("/admin/forums", url.Values{
@@ -178,7 +178,7 @@ func TestProductionBinaryWorkflow(t *testing.T) {
 	}).requireRedirect(t, "/admin/forums")
 	forumsPage := admin.get("/admin/forums").requireStatus(t, http.StatusOK)
 	requireContains(t, forumsPage.text(), "Forum created.", "General Forum")
-	forumID := firstMatchInt(t, forumsPage.text(), `href="/admin/forums/(\d+)/edit"`)
+	forumID := firstMatchInt(t, forumsPage.text(), `(?s)>General Forum</h3>.*?href="/admin/forums/(\d+)/edit"`)
 	forumPath := fmt.Sprintf("/f/%d-general", forumID)
 	boardPage := guest.get("/").requireStatus(t, http.StatusOK)
 	requireContains(t, boardPage.text(), forumPath, "General Forum")

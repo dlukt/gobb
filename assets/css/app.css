@@ -51,6 +51,396 @@ main > h1 {
   }
 }
 
+.board-index {
+  display: grid;
+  gap: 1.75rem;
+}
+
+.board-index-masthead {
+  --masthead-surface: light-dark(var(--primary), var(--secondary));
+  --masthead-foreground: light-dark(var(--primary-foreground), var(--secondary-foreground));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem 2rem;
+  min-height: 9rem;
+  padding: clamp(1.125rem, 3vw, 2rem);
+  border: 1px solid color-mix(in oklch, var(--masthead-surface) 75%, var(--masthead-foreground));
+  border-radius: calc(var(--radius) * 1.4);
+  background: linear-gradient(115deg, var(--masthead-surface), color-mix(in oklch, var(--masthead-surface) 88%, var(--masthead-foreground)));
+  color: var(--masthead-foreground);
+}
+
+.board-index-title {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.board-index-title nav {
+  margin: 0 0 0.3rem;
+}
+
+.board-index-title nav ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.board-index-title [aria-current="page"],
+.board-index-title p {
+  color: color-mix(in oklch, var(--masthead-foreground) 84%, var(--masthead-surface));
+}
+
+.board-index-title h1 {
+  margin: 0;
+  font-size: clamp(2.125rem, 5vw, 3rem);
+  font-weight: 720;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+}
+
+.board-index-title p {
+  margin: 0.5rem 0 0;
+}
+
+.board-index-search {
+  display: flex;
+  flex: 0 1 24rem;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.board-index-search [data-slot="input"] {
+  height: 2.5rem;
+  border-color: var(--input);
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.board-index-search .board-index-search-button {
+  height: 2.5rem;
+  background: var(--masthead-foreground);
+  color: var(--masthead-surface);
+}
+
+.board-index-search .board-index-search-button:hover {
+  background: color-mix(in oklch, var(--masthead-foreground) 88%, var(--masthead-surface));
+}
+
+.board-index-search :focus-visible {
+  outline: 2px solid var(--masthead-foreground);
+  outline-offset: 3px;
+}
+
+.board-index-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.875rem;
+}
+
+.board-index-toolbar h2 {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.board-index-categories {
+  display: grid;
+  gap: 1.375rem;
+}
+
+.board-index-category {
+  padding: 0.875rem 1.125rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  overflow-wrap: anywhere;
+}
+
+.board-index-category h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.board-index-category a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: inherit;
+}
+
+.board-index-category a svg {
+  flex-shrink: 0;
+}
+
+.board-index-category p {
+  margin: 0.15rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.board-index-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding-block: 1.5rem;
+  text-align: center;
+}
+
+.board-index-empty h3,
+.board-index-empty p {
+  margin: 0;
+}
+
+.board-index-empty p {
+  color: var(--muted-foreground);
+}
+
+.board-index-statistics {
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 1.4);
+  background: var(--card);
+}
+
+.board-index-statistics h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.board-index-statistics h2 svg {
+  color: var(--muted-foreground);
+}
+
+.board-index-statistics dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+.board-index-statistics dl > div + div {
+  border-inline-start: 1px solid var(--border);
+}
+
+.board-index-statistics dt {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.board-index-statistics dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.forum-index-list {
+  --forum-index-columns: minmax(0, 1fr) 4rem 4rem minmax(10rem, 28%);
+  overflow-wrap: anywhere;
+}
+
+.forum-index-columns,
+.forum-index-row {
+  display: grid;
+  grid-template-columns: var(--forum-index-columns);
+  align-items: center;
+  gap: 0.5rem 0.875rem;
+  padding-inline: 1.125rem;
+}
+
+.forum-index-columns {
+  padding-block: 0.55rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklch, var(--muted) 50%, var(--card));
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.forum-index-columns span:nth-child(2),
+.forum-index-columns span:nth-child(3),
+.forum-index-count {
+  text-align: center;
+}
+
+.forum-index-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.forum-index-row {
+  padding-block: 0.85rem;
+}
+
+.forum-index-row + .forum-index-row {
+  border-top: 1px solid var(--border);
+}
+
+.forum-index-row:hover,
+.forum-index-row:focus-within {
+  background: color-mix(in oklch, var(--accent) 42%, var(--card));
+}
+
+.forum-index-forum {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.forum-index-branch {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+
+.forum-index-icon {
+  display: grid;
+  flex: 0 0 2.375rem;
+  place-items: center;
+  height: 2.375rem;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.forum-index-row[data-unread] .forum-index-icon {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.forum-index-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.forum-index-name > a {
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.forum-index-state {
+  padding: 0.025rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 0.6);
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.forum-index-unread {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.forum-index-description,
+.forum-index-post-meta {
+  margin: 0.125rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.forum-index-count {
+  margin: 0;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.forum-index-last-title,
+.forum-index-post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.35rem;
+}
+
+.forum-index-last-title {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.forum-index-last-title a,
+.forum-index-post-meta a {
+  color: inherit;
+}
+
+.board-index-category a,
+.forum-index-list a {
+  text-decoration: none;
+}
+
+.board-index-category a:hover,
+.board-index-category a:focus-visible,
+.forum-index-list a:hover,
+.forum-index-list a:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.forum-index-last-title .forum-index-post-link {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: calc(var(--radius) * 0.6);
+  color: var(--foreground);
+}
+
+.forum-index-post-link:hover {
+  background: var(--accent);
+}
+
+@media (width < 40rem) {
+  .forum-index-columns {
+    display: none;
+  }
+
+  .forum-index-row {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    padding-inline: 0.875rem;
+  }
+
+  .forum-index-forum,
+  .forum-index-last-post {
+    grid-column: 1 / -1;
+  }
+
+  .forum-index-count {
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    text-align: start;
+  }
+
+  .forum-index-last-post {
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--border);
+  }
+}
+
 /* Overlay motion follows the shared tokens, including reduced motion. */
 [data-slot="dialog-overlay"],
 [data-slot="dialog-content"],
