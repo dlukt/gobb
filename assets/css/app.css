@@ -57,6 +57,8 @@ main > h1 {
 }
 
 .board-index-masthead {
+  --masthead-surface: light-dark(var(--primary), var(--secondary));
+  --masthead-foreground: light-dark(var(--primary-foreground), var(--secondary-foreground));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -64,10 +66,10 @@ main > h1 {
   gap: 1.25rem 2rem;
   min-height: 9rem;
   padding: clamp(1.125rem, 3vw, 2rem);
-  border: 1px solid #415792;
+  border: 1px solid color-mix(in oklch, var(--masthead-surface) 75%, var(--masthead-foreground));
   border-radius: calc(var(--radius) * 1.4);
-  background: linear-gradient(115deg, #1d284a, #344d8a);
-  color: #f7f9ff;
+  background: linear-gradient(115deg, var(--masthead-surface), color-mix(in oklch, var(--masthead-surface) 88%, var(--masthead-foreground)));
+  color: var(--masthead-foreground);
 }
 
 .board-index-title {
@@ -88,7 +90,7 @@ main > h1 {
 
 .board-index-title [aria-current="page"],
 .board-index-title p {
-  color: #d7e2ff;
+  color: color-mix(in oklch, var(--masthead-foreground) 84%, var(--masthead-surface));
 }
 
 .board-index-title h1 {
@@ -112,28 +114,23 @@ main > h1 {
 
 .board-index-search [data-slot="input"] {
   height: 2.5rem;
-  border-color: #fff;
-  background: #fff;
-  color: #1d284a;
-  color-scheme: light;
-}
-
-.board-index-search [data-slot="input"]::placeholder {
-  color: #596781;
+  border-color: var(--input);
+  background: var(--card);
+  color: var(--card-foreground);
 }
 
 .board-index-search .board-index-search-button {
   height: 2.5rem;
-  background: #dce5ff;
-  color: #1d284a;
+  background: var(--masthead-foreground);
+  color: var(--masthead-surface);
 }
 
 .board-index-search .board-index-search-button:hover {
-  background: #f0f4ff;
+  background: color-mix(in oklch, var(--masthead-foreground) 88%, var(--masthead-surface));
 }
 
 .board-index-search :focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--masthead-foreground);
   outline-offset: 3px;
 }
 
@@ -161,8 +158,8 @@ main > h1 {
 .board-index-category {
   padding: 0.875rem 1.125rem;
   border-bottom: 1px solid var(--border);
-  background: light-dark(#edf2fc, #242f48);
-  color: light-dark(#293d6a, #dce5ff);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
   overflow-wrap: anywhere;
 }
 
@@ -185,7 +182,7 @@ main > h1 {
 
 .board-index-category p {
   margin: 0.15rem 0 0;
-  color: light-dark(#4a5b74, #b8c7e5);
+  color: var(--muted-foreground);
   font-size: 0.8125rem;
 }
 
@@ -223,7 +220,7 @@ main > h1 {
 }
 
 .board-index-statistics h2 svg {
-  color: light-dark(#2d4b8c, #becfff);
+  color: var(--muted-foreground);
 }
 
 .board-index-statistics dl {
@@ -254,8 +251,6 @@ main > h1 {
 
 .forum-index-list {
   --forum-index-columns: minmax(0, 1fr) 4rem 4rem minmax(10rem, 28%);
-  --forum-index-accent: light-dark(#2d4b8c, #becfff);
-  --forum-index-tint: light-dark(#edf2fc, #283657);
   overflow-wrap: anywhere;
 }
 
@@ -271,7 +266,7 @@ main > h1 {
 .forum-index-columns {
   padding-block: 0.55rem;
   border-bottom: 1px solid var(--border);
-  background: var(--muted);
+  background: color-mix(in oklch, var(--muted) 50%, var(--card));
   color: var(--muted-foreground);
   font-size: 0.6875rem;
   font-weight: 650;
@@ -301,7 +296,7 @@ main > h1 {
 
 .forum-index-row:hover,
 .forum-index-row:focus-within {
-  background: color-mix(in oklch, var(--forum-index-tint) 42%, var(--card));
+  background: color-mix(in oklch, var(--accent) 42%, var(--card));
 }
 
 .forum-index-forum {
@@ -322,13 +317,13 @@ main > h1 {
   place-items: center;
   height: 2.375rem;
   border-radius: var(--radius-md);
-  background: var(--forum-index-tint);
-  color: var(--forum-index-accent);
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 
 .forum-index-row[data-unread] .forum-index-icon {
-  background: var(--forum-index-accent);
-  color: light-dark(#fff, #1d284a);
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 
 .forum-index-name {
@@ -339,7 +334,7 @@ main > h1 {
 }
 
 .forum-index-name > a {
-  color: var(--forum-index-accent);
+  color: var(--foreground);
   font-size: 0.9375rem;
   font-weight: 650;
 }
@@ -355,8 +350,8 @@ main > h1 {
 
 .forum-index-unread {
   border-color: transparent;
-  background: var(--forum-index-tint);
-  color: var(--forum-index-accent);
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 
 .forum-index-description,
@@ -412,11 +407,11 @@ main > h1 {
   width: 1.5rem;
   height: 1.5rem;
   border-radius: calc(var(--radius) * 0.6);
-  color: var(--forum-index-accent);
+  color: var(--foreground);
 }
 
 .forum-index-post-link:hover {
-  background: var(--forum-index-tint);
+  background: var(--accent);
 }
 
 @media (width < 40rem) {
