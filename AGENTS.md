@@ -1,6 +1,6 @@
 # Project instructions
 
-- Keep the starter page minimal. Add application routes, data, and interactions when the project requires them.
+- Add application routes, data, and interactions when the project requires them.
 - Use `cmd/server` for the process entry point, `internal/http` for routing and HTTP behavior, and `internal/views` for server-rendered templ layouts and pages.
 - Edit `.templ` sources and regenerate their checked-in Go files with `make generate`. Run `make fmt` before committing source changes.
 - Reuse the components under `components` and the semantic values in `assets/css/tokens.css`. Run `make css` with the pinned Tailwind CLI when utility classes change. Keep served assets local.
